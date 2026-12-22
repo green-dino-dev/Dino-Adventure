@@ -217,7 +217,7 @@ Dino-Adventure/
 ├─ wrangler.toml                  # Cloudflare Pages 配置（pages_build_output_dir = "./dist"）
 ├─ .node-version                  # 22（供 Cloudflare Pages / 版本管理器读取）
 ├─ .github/workflows/
-│  └─ deploy-cloudflare-pages.yml # 可选：GitHub Actions 构建并部署到 Cloudflare Pages（需配置 Secrets）
+│  └─ deploy-pages.yml             # GitHub Pages：push main 时自动构建并发布 dist/（当前使用）
 ├─ public/
 │  └─ favicon.svg                 # 原创 32×32 像素绿色恐龙头像
 ├─ docs/screenshots/              # README 用截图（真实浏览器测试产出）
@@ -396,7 +396,7 @@ git push origin main
 
 - 核对项目完整，`git status` 干净，保留原有提交 `6c4b12b`；
 - 配置 Git 身份为 GitHub noreply 邮箱 `green-dino-dev <372323168+green-dino-dev@users.noreply.github.com>`（不公开个人邮箱；如需改用其他邮箱：`git config --global user.email "你的邮箱"`），执行 `gh auth setup-git` 将 `gh` 注册为 `https://github.com` 的凭据助手（OAuth 令牌存储在 Windows 凭据管理器，不进入仓库）；
-- 创建 Public 仓库 `green-dino-dev/Dino-Adventure`，添加 `origin`（`https://github.com/green-dino-dev/Dino-Adventure.git`）并推送 `main`（含 3 个提交：初始版本、Pages 工作流、文档更新）；
+- 创建 Public 仓库 `green-dino-dev/Dino-Adventure`，添加 `origin`（`https://github.com/green-dino-dev/Dino-Adventure.git`）并推送 `main`（包含初始版本、Pages 工作流、文档与测试更新等提交）；
 - 通过 REST API `POST /repos/green-dino-dev/Dino-Adventure/pages`（`build_type=workflow`）启用 GitHub Pages；
 - 触发 “Deploy to GitHub Pages” 工作流并确认成功，随后在公开网址上执行完整浏览器回归测试。
 
