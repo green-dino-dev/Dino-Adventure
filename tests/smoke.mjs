@@ -972,6 +972,232 @@ try {
     await pctx.close();
   });
 
+  // ================================================================ 8b. 手机旋转全流程、视口兜底与桌面端回归
+  await step('8b. 手机旋转全流程、视口兜底与桌面端回归', async () => {
+    const mobileUA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
+    const rctx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+      userAgent: mobileUA,
+    });
+    const rp = await rctx.newPage();
+    watch(rp);
+    await gotoRetry(rp, BASE, { waitUntil: 'networkidle' });
+    await waitFn(rp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await rp.waitForTimeout(650);
+
+    const vstate = () => rp.evaluate(() => window.__DINO__.debug.viewport());
+    const stageRect = () => rp.evaluate(() => {
+      const r = document.getElementById('stage').getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight };
+    });
+    const fits = (r) => Math.abs(r.w / r.h - 16 / 9) < 0.02 && r.x >= -1 && r.y >= -1 && r.x + r.w <= r.vw + 1 && r.y + r.h <= r.vh + 1;
+    const hintShown = () => rp.evaluate(() => getComputedStyle(document.getElementById('rotate-hint')).display !== 'none');
+
+    // —— 手机竖屏打开
+    let s0 = await vstate();
+    check(
+      '竖屏打开：识别为 portrait 且显示旋转遮罩',
+      s0.orientation === 'portrait' && s0.showHint === true && (await hintShown()) && (await rp.evaluate(() => document.documentElement.dataset.orientation === 'portrait')),
+      JSON.stringify({ o: s0.orientation, hint: s0.showHint, size: [s0.width, s0.height] })
+    );
+    check('竖屏状态读取到实际视口 390×844', s0.width === 390 && s0.height === 844 && s0.source === 'visual', JSON.stringify({ size: [s0.width, s0.height], src: s0.source }));
+    check('竖屏舞台完整落在视口内且保持 16:9', fits(await stageRect()));
+
+    // —— 兜底出口：方向锁定 / 无法判断时不会被遮罩永久困住
+    await rp.tap('#btn-rotate-continue');
+    await rp.waitForTimeout(260);
+    check(
+      '点击“仍然竖屏继续”后遮罩隐藏且不会误触开始游戏',
+      !(await hintShown()) && (await rp.evaluate(() => window.__DINO__.state === 'menu')) && (await rp.evaluate(() => window.__DINO__.debug.viewport().dismissed === true))
+    );
+    check('竖屏继续后首页按钮可正常操作', await visible(rp, '#btn-start'));
+
+    // —— 手机旋转为横屏
+    await rp.setViewportSize({ width: 844, height: 390 });
+    await waitFn(rp, () => window.__DINO__.debug.viewport().orientation === 'landscape' && document.documentElement.dataset.orientation === 'landscape', null, 2500);
+    await rp.waitForTimeout(600);
+    const s1 = await vstate();
+    const r1 = await stageRect();
+    check(
+      '旋转到横屏后遮罩自动隐藏（无需刷新或点击）',
+      s1.orientation === 'landscape' && s1.showHint === false && !(await hintShown()) && s1.dismissed === false,
+      JSON.stringify({ o: s1.orientation, hint: s1.showHint })
+    );
+    check('旋转到横屏后读取到横屏视口 844×390', s1.width === 844 && s1.height === 390 && s1.source === 'visual', JSON.stringify({ size: [s1.width, s1.height], src: s1.source }));
+    check('旋转到横屏后舞台按横屏视口重新放大适配', fits(r1) && r1.w > 600 && r1.h > 340, `${r1.w.toFixed(0)}×${r1.h.toFixed(0)} @ (${r1.x.toFixed(0)},${r1.y.toFixed(0)})`);
+
+    // —— 横屏后刷新页面
+    await reloadRetry(rp, { waitUntil: 'networkidle' });
+    await waitFn(rp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await rp.waitForTimeout(650);
+    const s2 = await vstate();
+    const r2 = await stageRect();
+    check('横屏状态下刷新页面：保持横屏且不显示遮罩', s2.orientation === 'landscape' && s2.showHint === false && !(await hintShown()), JSON.stringify({ o: s2.orientation, size: [s2.width, s2.height] }));
+    check('横屏刷新后舞台仍完整适配视口', fits(r2) && r2.w > 600, `${r2.w.toFixed(0)}×${r2.h.toFixed(0)}`);
+
+    // —— 横屏状态下重新进入游戏
+    await rp.tap('#btn-start');
+    await waitFn(rp, () => window.__DINO__.state === 'playing', null, 2500);
+    await rp.waitForTimeout(350);
+    check('横屏刷新后重新进入游戏正常并显示触控按钮', (await rp.evaluate(() => window.__DINO__.state === 'playing')) && (await visible(rp, '#touch-controls')));
+    const jumpBox = await rp.locator('#touch-controls [data-action="jump"]').boundingBox();
+    const dirBox = await rp.locator('#touch-controls [data-action="right"]').boundingBox();
+    check(
+      '横屏触控按钮尺寸适合手指点击且位于视口内',
+      Boolean(jumpBox && dirBox) && jumpBox.width >= 60 && jumpBox.height >= 60 && dirBox.width >= 55
+        && jumpBox.x >= 0 && jumpBox.y >= 0 && jumpBox.x + jumpBox.width <= 844 && jumpBox.y + jumpBox.height <= 390,
+      `跳跃 ${jumpBox?.width.toFixed(0)}×${jumpBox?.height.toFixed(0)} · 方向 ${dirBox?.width.toFixed(0)}×${dirBox?.height.toFixed(0)}`
+    );
+
+    // —— 横屏切回竖屏（游戏中）
+    await rp.setViewportSize({ width: 390, height: 844 });
+    await waitFn(rp, () => window.__DINO__.debug.viewport().orientation === 'portrait', null, 2500);
+    await rp.waitForTimeout(600);
+    const s3 = await vstate();
+    const state3 = await rp.evaluate(() => window.__DINO__.state);
+    check(
+      '游戏中切回竖屏：遮罩出现并自动暂停，避免在遮罩后盲跑受伤',
+      s3.showHint === true && (await hintShown()) && state3 === 'paused' && (await visible(rp, '#overlay-pause')),
+      JSON.stringify({ o: s3.orientation, state: state3 })
+    );
+    check('竖屏遮罩出现时触控按钮隐藏且进行中存档保留', !(await visible(rp, '#touch-controls')) && (await rp.evaluate(() => Boolean(window.__DINO__.save.run && window.__DINO__.save.run.active))));
+
+    // —— 再转回横屏
+    await rp.setViewportSize({ width: 844, height: 390 });
+    await waitFn(rp, () => window.__DINO__.debug.viewport().orientation === 'landscape', null, 2500);
+    await rp.waitForTimeout(600);
+    check('从竖屏转回横屏：遮罩自动消失并停留在暂停面板', !(await hintShown()) && (await rp.evaluate(() => window.__DINO__.state === 'paused')) && (await visible(rp, '#overlay-pause')));
+    const r4 = await stageRect();
+    check('切回横屏后舞台尺寸恢复横屏适配', fits(r4) && r4.w > 600, `${r4.w.toFixed(0)}×${r4.h.toFixed(0)}`);
+    await rp.tap('#btn-resume');
+    await waitFn(rp, () => window.__DINO__.state === 'playing', null, 1500);
+    await rp.waitForTimeout(200);
+    check('切回横屏后点继续游戏恢复游玩并重新显示触控按钮', (await rp.evaluate(() => window.__DINO__.state === 'playing')) && (await visible(rp, '#touch-controls')));
+
+    // —— 近正方形视口：方向不明确时不强制遮罩
+    await rp.setViewportSize({ width: 500, height: 514 });
+    await waitFn(rp, () => window.__DINO__.debug.viewport().width === 500 && window.__DINO__.debug.viewport().height === 514, null, 2500);
+    await rp.waitForTimeout(350);
+    const s7 = await vstate();
+    check(
+      '接近正方形的视口不强制显示遮罩（方向不明确时 fail-open）',
+      s7.showHint === false && !(await hintShown()) && s7.orientation === 'portrait',
+      JSON.stringify({ o: s7.orientation, gap: s7.height - s7.width })
+    );
+    await rp.setViewportSize({ width: 844, height: 390 });
+    await waitFn(rp, () => window.__DINO__.debug.viewport().width === 844 && window.__DINO__.debug.viewport().height === 390, null, 2500);
+    await rp.waitForTimeout(400);
+
+    // —— 浏览器重新进入前台后重算
+    await rp.evaluate(() => {
+      const root = document.documentElement;
+      root.style.setProperty('--app-w', '100px');
+      root.style.setProperty('--stage-scale', '0.1');
+      window.dispatchEvent(new Event('pageshow'));
+    });
+    await rp.waitForTimeout(300);
+    const s5 = await vstate();
+    const r5 = await stageRect();
+    check('浏览器重新进入前台（pageshow）后自动重算视口与舞台尺寸', s5.width === 844 && s5.height === 390 && fits(r5) && r5.w > 600, `${r5.w.toFixed(0)}×${r5.h.toFixed(0)} src=${s5.source}`);
+
+    // —— 地址栏 / 底部导航栏占用：可见视口小于窗口时按实际可见高度适配
+    await rp.evaluate(() => {
+      const chrome = { width: 844, height: 340, offsetLeft: 0, offsetTop: 24, scale: 1, pageLeft: 0, pageTop: 0 };
+      Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => chrome });
+      window.dispatchEvent(new Event('resize'));
+    });
+    await rp.waitForTimeout(300);
+    const chromeState = await rp.evaluate(() => {
+      const vp = document.getElementById('viewport').getBoundingClientRect();
+      const r = document.getElementById('stage').getBoundingClientRect();
+      const v = window.__DINO__.debug.viewport();
+      return {
+        vp: { x: vp.x, y: vp.y, w: vp.width, h: vp.height },
+        stage: { x: r.x, y: r.y, w: r.width, h: r.height },
+        v: { width: v.width, height: v.height, offsetY: v.offsetY, scale: v.scale },
+      };
+    });
+    check(
+      '地址栏/导航栏压缩可见视口时，容器与舞台按实际可见区域（340px 高、偏移 24px）适配',
+      chromeState.v.height === 340 && chromeState.v.offsetY === 24 && chromeState.v.width === 844
+        && Math.abs(chromeState.vp.y - 24) < 1 && Math.abs(chromeState.vp.h - 340) < 1
+        && chromeState.stage.h <= 340 && chromeState.stage.y >= 24 - 1 && chromeState.stage.y + chromeState.stage.h <= 24 + 340 + 1
+        && Math.abs(chromeState.stage.w / chromeState.stage.h - 16 / 9) < 0.02,
+      JSON.stringify(chromeState)
+    );
+    await rp.evaluate(() => {
+      delete window.visualViewport;
+      window.dispatchEvent(new Event('resize'));
+    });
+    await rp.waitForTimeout(300);
+    check('恢复完整可见视口后舞台立即回到横屏适配尺寸', (await stageRect()).w > 600 && (await vstate()).height === 390);
+
+    // —— 多来源视口尺寸解析（过期 / 冲突 / 缺失 / 缩放）
+    const metrics = await rp.evaluate(() => {
+      const f = window.__DINO__.debug.measureViewport;
+      return {
+        staleVv: f({ winWidth: 844, winHeight: 390, docWidth: 844, docHeight: 390, visual: { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, scale: 1 }, screenLandscape: true }),
+        staleVvNoSignal: f({ winWidth: 844, winHeight: 390, docWidth: 844, docHeight: 390, visual: { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, scale: 1 }, screenLandscape: null }),
+        staleWindow: f({ winWidth: 390, winHeight: 844, docWidth: 390, docHeight: 844, visual: { width: 844, height: 390, offsetLeft: 0, offsetTop: 0, scale: 1 }, screenLandscape: true }),
+        noVisual: f({ winWidth: 844, winHeight: 390, docWidth: 844, docHeight: 390, visual: null }),
+        zoomed: f({ winWidth: 844, winHeight: 390, docWidth: 844, docHeight: 390, visual: { width: 422, height: 195, scale: 2 }, screenLandscape: true }),
+        invalid: f({ winWidth: 0, winHeight: 0, docWidth: 0, docHeight: 0, visual: null }),
+      };
+    });
+    check('visualViewport 过期且屏幕方向为横屏时采用横屏窗口尺寸', metrics.staleVv.width === 844 && metrics.staleVv.height === 390 && metrics.staleVv.source === 'window', JSON.stringify(metrics.staleVv));
+    check('visualViewport 过期且无屏幕方向信号时仍回退到窗口尺寸', metrics.staleVvNoSignal.width === 844 && metrics.staleVvNoSignal.height === 390, JSON.stringify(metrics.staleVvNoSignal));
+    check('窗口尺寸过期而 visualViewport 与屏幕方向一致时采用 visualViewport', metrics.staleWindow.width === 844 && metrics.staleWindow.height === 390 && metrics.staleWindow.source === 'visual', JSON.stringify(metrics.staleWindow));
+    check('缺少 visualViewport 时回退到窗口尺寸', metrics.noVisual.width === 844 && metrics.noVisual.height === 390 && metrics.noVisual.source === 'window');
+    check('双指缩放（scale>1）时按窗口尺寸布局不抖动', metrics.zoomed.width === 844 && metrics.zoomed.height === 390, JSON.stringify(metrics.zoomed));
+    check('尺寸完全不可用时返回 0×0（不崩溃，交由上层隐藏遮罩）', metrics.invalid.width === 0 && metrics.invalid.height === 0 && metrics.invalid.source === 'none');
+
+    // —— 运行时模拟：visualViewport 持续返回过期竖屏值，再旋转到横屏
+    await rp.setViewportSize({ width: 390, height: 844 });
+    await waitFn(rp, () => window.__DINO__.debug.viewport().orientation === 'portrait', null, 2500);
+    await rp.waitForTimeout(300);
+    await rp.evaluate(() => {
+      const stale = { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, scale: 1, pageLeft: 0, pageTop: 0 };
+      Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => stale });
+    });
+    await rp.setViewportSize({ width: 844, height: 390 });
+    await rp.waitForTimeout(700);
+    const s6 = await vstate();
+    const r6 = await stageRect();
+    check(
+      '运行中 visualViewport 持续返回过期竖屏值时，旋转后舞台仍按横屏适配',
+      s6.orientation === 'landscape' && s6.width === 844 && s6.height === 390 && fits(r6) && r6.w > 600 && !(await hintShown()),
+      JSON.stringify({ size: [s6.width, s6.height], src: s6.source, stage: [Math.round(r6.w), Math.round(r6.h)] })
+    );
+    await rctx.close();
+
+    // —— 桌面端回归：竖长窗口不应被旋转遮罩干扰
+    const dctx = await browser.newContext({ viewport: { width: 640, height: 960 } });
+    const dp = await dctx.newPage();
+    watch(dp);
+    await gotoRetry(dp, BASE, { waitUntil: 'networkidle' });
+    await waitFn(dp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await dp.waitForTimeout(500);
+    const dInfo = await dp.evaluate(() => {
+      const hint = document.getElementById('rotate-hint');
+      const r = document.getElementById('stage').getBoundingClientRect();
+      return {
+        touch: document.body.classList.contains('is-touch'),
+        hint: getComputedStyle(hint).display !== 'none',
+        orientation: window.__DINO__.debug.viewport().orientation,
+        stage: { x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight },
+      };
+    });
+    check('桌面端竖长窗口不显示旋转遮罩、不进入触屏模式', dInfo.touch === false && dInfo.hint === false && dInfo.orientation === 'portrait', JSON.stringify({ touch: dInfo.touch, hint: dInfo.hint, o: dInfo.orientation }));
+    check('桌面端竖长窗口舞台仍保持 16:9 并完整可见', fits(dInfo.stage) && dInfo.stage.x >= 0 && dInfo.stage.y >= 0, `${dInfo.stage.w.toFixed(0)}×${dInfo.stage.h.toFixed(0)} @ (${dInfo.stage.x.toFixed(0)},${dInfo.stage.y.toFixed(0)})`);
+    await dp.click('#btn-start');
+    await waitFn(dp, () => window.__DINO__.state === 'playing', null, 2000);
+    check('桌面端竖长窗口仍可点击开始并正常游玩（无触控按钮）', (await dp.evaluate(() => window.__DINO__.state === 'playing')) && !(await visible(dp, '#touch-controls')));
+    await dctx.close();
+  });
+
   // ================================================================ 9. 运行期错误汇总
   beginSection('9. 运行期错误检查');
   const consoleErrors = bags.flatMap((b) => b.consoleErrors);

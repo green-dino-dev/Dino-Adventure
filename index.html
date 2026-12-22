@@ -247,11 +247,13 @@
       </div>
     </div>
 
-    <!-- 手机竖屏提示 -->
-    <div id="rotate-hint" class="rotate-hint" aria-hidden="true">
+    <!-- 手机竖屏提示（由 ViewportManager 根据实际视口方向显示/隐藏） -->
+    <div id="rotate-hint" class="rotate-hint" role="dialog" aria-modal="true" aria-labelledby="rotate-title" aria-hidden="true">
       <div class="rotate-icon"><span></span></div>
-      <strong>请横屏游玩</strong>
+      <strong id="rotate-title">请横屏游玩</strong>
       <p>把手机横过来，和小恐龙一起进入森林冒险吧。</p>
+      <p class="rotate-tip">如果已经横过来仍看到这个提示，请检查系统是否开启了“方向锁定”。</p>
+      <button id="btn-rotate-continue" class="rotate-continue" type="button">仍然竖屏继续</button>
     </div>
 
     <script type="module" src="/src/main.js"></script>

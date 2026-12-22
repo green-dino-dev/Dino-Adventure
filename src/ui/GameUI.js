@@ -2,6 +2,7 @@
 // Canvas 只负责游戏画面；按钮、弹窗、HUD 均为原生 DOM，便于键盘/触屏操作与自动化测试。
 
 import { FRUIT_TOTAL } from '../game/config.js';
+import { ViewportManager } from './ViewportManager.js';
 
 const HEART_SVG = `<svg viewBox="0 0 7 6" width="21" height="18" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="1" y="0" width="2" height="1"/><rect x="4" y="0" width="2" height="1"/><rect x="0" y="1" width="7" height="2"/><rect x="1" y="3" width="5" height="1"/><rect x="2" y="4" width="3" height="1"/><rect x="3" y="5" width="1" height="1"/></g><rect x="1" y="1" width="1" height="1" fill="rgba(255,255,255,.55)"/></svg>`;
 
@@ -22,7 +23,7 @@ export class GameUI {
     this.saveSystem = saveSystem;
     this.audio = audio;
     this.input = input;
-    this.isTouch = false;
+    this.viewportManager = null;
     this._toastTimer = null;
     this._bannerTimer = null;
     this._resultFocusTimer = null;
@@ -46,6 +47,7 @@ export class GameUI {
       'result-score', 'btn-result-retry', 'btn-result-home',
       'overlay-help', 'overlay-settings', 'overlay-confirm', 'btn-confirm-reset',
       'set-sfx', 'set-sfx-val', 'set-music', 'set-music-val', 'set-muted', 'btn-settings-done', 'btn-reset-save',
+      'rotate-hint', 'btn-rotate-continue',
     ];
     for (const id of ids) {
       this._els[id] = document.getElementById(id);
@@ -104,6 +106,8 @@ export class GameUI {
       setMuted: this._els['set-muted'],
       btnSettingsDone: this._els['btn-settings-done'],
       btnResetSave: this._els['btn-reset-save'],
+      rotateHint: this._els['rotate-hint'],
+      btnRotateContinue: this._els['btn-rotate-continue'],
     };
 
     this.skillEls = {
@@ -114,21 +118,21 @@ export class GameUI {
     this.skillState = {};
     this._cache = {};
 
-    // 舞台缩放
-    this._fitStage();
-    window.addEventListener('resize', () => this._fitStage());
-    window.addEventListener('orientationchange', () => {
-      window.setTimeout(() => this._fitStage(), 120);
+    // 视口 / 屏幕方向 / 舞台缩放 / 触屏模式统一交给 ViewportManager
+    this.viewportManager = new ViewportManager({
+      stage: this.els.stage,
+      viewport: this.els.viewport,
+      hint: this.els.rotateHint,
+      continueButton: this.els.btnRotateContinue,
+      onHintShown: () => {
+        // 游玩中转为竖屏：自动暂停，避免玩家在遮罩后面盲跑受伤
+        if (this.game && this.game.state === 'playing') this.game.pause();
+      },
+      onTouchChange: () => {
+        this.setTouchVisible(Boolean(this.game && this.game.state === 'playing'));
+      },
     });
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', () => this._fitStage());
-    }
-
-    this._updateTouchMode();
-    const coarseQuery = window.matchMedia('(pointer: coarse)');
-    if (coarseQuery.addEventListener) {
-      coarseQuery.addEventListener('change', () => this._updateTouchMode());
-    }
+    this.viewportManager.init();
 
     // 触屏按钮
     this.input.bindTouch(this.els.touch);
@@ -156,18 +160,8 @@ export class GameUI {
 
   // ================================================================== 舞台与基础状态
 
-  _fitStage() {
-    const w = (window.visualViewport && window.visualViewport.width) || window.innerWidth || 960;
-    const h = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 540;
-    const scale = Math.min(w / 960, h / 540) * 0.975;
-    this.els.stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
-  }
-
-  _updateTouchMode() {
-    const coarse = window.matchMedia('(pointer: coarse)').matches
-      || (navigator.maxTouchPoints > 0 && window.matchMedia('(hover: none)').matches);
-    this.isTouch = Boolean(coarse);
-    document.body.classList.toggle('is-touch', this.isTouch);
+  get isTouch() {
+    return Boolean(this.viewportManager && this.viewportManager.isTouch);
   }
 
   _blurActive() {

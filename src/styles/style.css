@@ -26,6 +26,7 @@ body {
   height: 100%;
   margin: 0;
   padding: 0;
+  overscroll-behavior: none;
 }
 
 body {
@@ -34,10 +35,24 @@ body {
   color: var(--cream);
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+}
+
+/* 供 ViewportManager 读取 env(safe-area-inset-*) 的隐藏探针 */
+.safe-area-probe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  visibility: hidden;
+  pointer-events: none;
 }
 
 button {
@@ -48,10 +63,15 @@ button {
   display: none !important;
 }
 
+/* 尺寸由 ViewportManager 按实际可见视口写入 CSS 变量（排除地址栏/底部导航栏影响） */
 #viewport {
   position: fixed;
-  inset: 0;
+  left: var(--app-x, 0px);
+  top: var(--app-y, 0px);
+  width: var(--app-w, 100vw);
+  height: var(--app-h, 100vh);
   overflow: hidden;
+  touch-action: none;
   background:
     radial-gradient(circle at 50% 42%, #1d4a36 0%, #0e2a1f 62%, #07150f 100%);
 }
@@ -69,11 +89,11 @@ button {
 
 #stage {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: var(--stage-x, 50%);
+  top: var(--stage-y, 50%);
   width: 960px;
   height: 540px;
-  transform: translate(-50%, -50%) scale(1);
+  transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
   transform-origin: center center;
   overflow: hidden;
   background: #6fcaf8;
@@ -1687,10 +1707,19 @@ body.is-touch .skill-hud {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 26px;
+  padding:
+    calc(26px + env(safe-area-inset-top, 0px))
+    calc(26px + env(safe-area-inset-right, 0px))
+    calc(26px + env(safe-area-inset-bottom, 0px))
+    calc(26px + env(safe-area-inset-left, 0px));
   background: radial-gradient(circle at 50% 35%, #1e513a 0%, #0b2418 60%, #06130d 100%);
   color: var(--cream);
   text-align: center;
+}
+
+/* 是否显示完全由 JS 根据实际视口方向决定，不再依赖 CSS orientation 媒体查询 */
+.rotate-hint.is-visible {
+  display: flex;
 }
 
 .rotate-hint strong {
@@ -1745,10 +1774,32 @@ body.is-touch .skill-hud {
   62%, 100% { transform: rotate(-90deg); }
 }
 
-@media (orientation: portrait) and (pointer: coarse) {
-  .rotate-hint {
-    display: flex;
-  }
+.rotate-tip {
+  max-width: 300px;
+  color: #9fbfa6 !important;
+  font-size: 12px !important;
+}
+
+.rotate-continue {
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 10px 24px;
+  border: 2px solid #ffe066;
+  border-radius: 999px;
+  background: rgba(255, 224, 102, 0.12);
+  color: #ffe066;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.08s ease, background 0.08s ease;
+}
+
+.rotate-continue:active {
+  transform: translateY(1px);
+  background: rgba(255, 224, 102, 0.26);
 }
 
 @media (prefers-reduced-motion: reduce) {

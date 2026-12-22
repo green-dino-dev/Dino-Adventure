@@ -2,6 +2,30 @@
 
 本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased · 2.0 第一阶段] - 2026-12-22
+
+Dino Adventure 2.0 开发第一阶段：项目检查与移动端横屏适配修复。
+
+### Fixed（修复）
+
+- **手机横屏后无法正常进入游戏**：原实现只有一个 `@media (orientation: portrait) and (pointer: coarse)` 规则控制旋转提示，且舞台缩放只读取一次 `visualViewport`。当浏览器旋转后 `visualViewport` 仍返回旧尺寸（部分 Android 浏览器）时，提示已隐藏但舞台仍停留在竖屏的小尺寸（实测 844×390 窗口下只有 380×214）；若 CSS 方向媒体查询未刷新或系统开启方向锁定，玩家会一直卡在「请横屏游玩」遮罩。
+  - 新增 `src/ui/ViewportManager.js`：综合 `visualViewport`、`innerWidth/innerHeight`、文档客户区与 Screen Orientation API / `window.orientation` 计算实际可见视口；方向冲突时用屏幕方向裁决，无信号时回退窗口尺寸；双指缩放（`scale > 1.05`）时按窗口尺寸布局。
+  - 旋转提示改为由 JS 根据实际视口方向切换 `.is-visible`（`display:flex`），不再依赖 CSS 方向媒体查询；同时监听 `resize`、`orientationchange`、`visualViewport.resize/scroll`、`screen.orientation.change`、`pageshow`、`focus`、`visibilitychange` 与方向媒体查询变化，旋转后按 `[0, 80, 240, 560]ms` 多次延迟重算。
+  - 遮罩新增「仍然竖屏继续」按钮；接近正方形（高宽差 ≤ 24px）或尺寸不可用时默认不显示遮罩（fail-open），不会被遮罩永久困住。
+  - 游玩中转为竖屏时自动暂停并保留进行中存档，转回横屏后停留在暂停面板，点「继续游戏」恢复。
+- **地址栏 / 底部导航栏与安全区**：`#viewport` 宽高与偏移由实际可见视口（CSS 变量 `--app-w/h/x/y`）驱动，舞台缩放与位置按安全区计算（`env(safe-area-inset-*)` 探针）；`#viewport` 增加 `touch-action: none`，避免页面滚动/缩放手势干扰游戏。
+- **桌面端回归**：桌面端不进入触屏模式、不显示旋转遮罩（包括竖长窗口）；原有 1280×720、800×500 适配不变。
+
+### Added（新增）
+
+- `window.__DINO__.debug.viewport()` 返回当前视口状态（宽高、来源、方向、安全区、缩放、是否显示遮罩）；`window.__DINO__.debug.measureViewport(sample)` 暴露纯函数视口解析供测试各种过期/缺失/冲突输入。
+- `tests/smoke.mjs` 新增 **31 项**断言（8b 节）：竖屏打开、手动竖屏继续、旋转到横屏自动隐藏遮罩、横屏刷新、横屏重新进入游戏与触控按钮尺寸、游戏中切回竖屏自动暂停、转回横屏继续、近正方形 fail-open、`pageshow` 前台重算、地址栏压缩可见视口、6 组视口解析纯函数用例、运行时 `visualViewport` 过期模拟、桌面竖长窗口回归；原有 151 项全部保留。
+
+### Verified（本地验收）
+
+- `npm run build` 通过；`npm run test:smoke` 在本地生产构建预览上 **182 / 182 通过**（0 未捕获异常 / 0 `console.error` / 0 资源加载失败）。
+- 诊断复现脚本确认：修复前在 `visualViewport` 过期场景横屏舞台仅 380×214，修复后为 676×380。
+
 ## [0.1.1] - 2026-12-22
 
 正式上线：推送到 GitHub 并部署到 GitHub Pages。

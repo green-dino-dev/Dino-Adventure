@@ -21,7 +21,7 @@
 GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
 
 - 托管：**GitHub Pages**，由 GitHub Actions 在每次推送 `main` 后自动执行 `npm ci`、`npm run build` 并发布 `dist/`。
-- 当前状态：已上线（2026-12-22），公网线上回归测试 **151 / 151 通过**。
+- 当前状态：已上线（2026-12-22）；**2.0 第一阶段（移动端横屏适配修复）已完成**，本地完整回归测试 **182 / 182 通过**。
 - 如果本机因热点网络访问 `github.io` / `github.com` 不稳定，可先 `npm run preview` 在 `http://127.0.0.1:4173/` 游玩（与线上版本一致），或换一个网络后再打开公开网址。
 
 ---
@@ -113,9 +113,11 @@ npm run test:smoke     # 浏览器自动化冒烟测试（需先启动 preview �
 ### 手机 / 平板（触屏）
 
 - **横屏**游玩时自动显示 6 个大按钮：左下 `←` `→`，右下 `尾击`、`跳跃（可二段跳）`、`冲刺`、`吐息`；支持多指同时按（例如按住右 + 跳）。
-- **竖屏**时显示「请横屏游玩」旋转提示，把设备横过来即可。
+- **竖屏**时由 `ViewportManager` 根据实际视口显示「请横屏游玩」提示；把设备横过来后提示自动消失，不需要刷新或点击。游玩中转为竖屏会自动暂停，转回横屏后点「继续游戏」即可。
+- 如果系统开启了「方向锁定」或浏览器暂时没有更新方向，提示中的「仍然竖屏继续」按钮可以跳过遮罩，不会把玩家困在提示界面。
+- 游戏容器按**实际可见视口**（排除地址栏 / 底部导航栏）适配，并通过 `env(safe-area-inset-*)` 避让刘海与圆角；旋转后会多次延迟重算，覆盖浏览器 UI 收起/展开的过渡期。
 - 触屏按钮在首页与暂停时自动隐藏，继续/重新开始后恢复。
-- 电脑端不会显示触屏按钮；使用系统 Edge / Chrome 的移动设备模拟即可测试。
+- 电脑端不会显示触屏按钮和旋转遮罩；使用系统 Edge / Chrome 的移动设备模拟即可测试。
 
 ### HUD 说明
 
@@ -192,7 +194,7 @@ npm run test:smoke     # 浏览器自动化冒烟测试（需先启动 preview �
 - **技术栈**：Vite 8.4.5（开发/构建）+ 原生 ES Modules JavaScript + HTML5 Canvas 2D + 原生 CSS + Web Audio API + localStorage。运行时 **零第三方依赖**，没有使用任何游戏引擎、框架、后端、AI API 或付费服务。
 - **所有美术均为代码绘制**：首页森林、视差背景、地面/平台/蘑菇/石柱/遗迹、主角 8 状态像素精灵、Boss、史莱姆、飞行怪、金币、星星果实、宝箱、屏障、森林之门、粒子、彩带、冲击波，以及 `public/favicon.svg`（手写 SVG 像素恐龙头像）。**没有外部图片 / 音频文件**。
 - **游戏循环**：`src/game/GameLoop.js` 使用 `requestAnimationFrame` + `deltaTime`，单帧 `dt` 上限 0.05 秒（防止切标签页后瞬移），逻辑与帧率解耦。
-- **固定逻辑舞台**：960×540。`#stage` 通过 `translate(-50%, -50%) scale(scale)` 自适应窗口并保持 16:9；Canvas 内部坐标永远 960×540，`imageSmoothingEnabled = false` 保持像素锐利。
+- **固定逻辑舞台**：960×540。`#stage` 通过 `translate(-50%, -50%) scale(scale)` 自适应窗口并保持 16:9；Canvas 内部坐标永远 960×540，`imageSmoothingEnabled = false` 保持像素锐利。外层 `#viewport` 的尺寸/偏移与舞台缩放由 `src/ui/ViewportManager.js` 按实际可见视口和安全区写入 CSS 变量（`--app-w/h/x/y`、`--stage-scale/x/y`），综合 `visualViewport`、窗口尺寸与屏幕方向信号，旋转后延迟重算。
 - **状态机**：`menu → playing ⇄ paused → dying / victory → result → menu / playing`。`paused` 时 `tick()` 不推进任何世界逻辑（时间、角色、粒子、Boss、动画全部冻结，画面逐像素静止）；`menu` 只推进首页动画；结算时只保留彩带等演出。
 - **物理与手感**（集中于 `src/game/config.js` 的 `PLAYER` / `BOSS`）：
   - AABB 碰撞；实体地形水平阻挡 + 顶部落地；单向平台仅在下落且上一帧脚底在平台顶面之上时判定。
@@ -203,7 +205,7 @@ npm run test:smoke     # 浏览器自动化冒烟测试（需先启动 preview �
 - **像素渲染**：`Renderer` 按「视差背景 → 地形/机关 → 收集物 → 移动障碍 → 敌人 → 冲刺残影 → 主角 → 火球 → 屏障 → 粒子/冲击波/飘字 → 前景」的顺序绘制；屏障特意画在主角之后形成「挡在身前」的层次。
 - **输入**：`InputManager` 统一键盘与触屏到逻辑动作 `left/right/jump/dash/attack/fire/pause`；`pressed/released` 边沿事件每帧结束清空；`blur`、`visibilitychange` 时释放所有按键防止「卡键」。
 - **UI / 无障碍**：语义化按钮与 `aria-label`、弹窗 `role="dialog" aria-modal="true"`、`aria-pressed` 静音、`focus-visible` 高亮、`prefers-reduced-motion` 降低动画、弹窗自动聚焦、`aria-live` 提示条；竖屏触屏提示覆盖层。图标（金币/果实/时钟）与像素心均为内联 SVG 或 CSS。
-- **调试句柄**：`window.__DINO__ = game`，并暴露 `window.__DINO__.debug.{teleport, setHp, setPlayerPosition, snapshot}` 供自动化测试贴位/回血；正常游玩不受影响。
+- **调试句柄**：`window.__DINO__ = game`，并暴露 `window.__DINO__.debug.{teleport, setHp, setPlayerPosition, snapshot, viewport, measureViewport}` 供自动化测试贴位/回血与校验视口状态；正常游玩不受影响。
 
 ---
 
@@ -222,12 +224,14 @@ Dino-Adventure/
 │  └─ favicon.svg                 # 原创 32×32 像素绿色恐龙头像
 ├─ docs/screenshots/              # README 用截图（真实浏览器测试产出）
 ├─ tests/
-│  ├─ smoke.mjs                   # Playwright-core + 本机 Edge/Chrome 的 151 项端到端断言
+│  ├─ smoke.mjs                   # Playwright-core + 本机 Edge/Chrome 的 182 项端到端断言
 │  └─ screenshots/                # 运行时截图与 report.json（已 gitignore）
 ├─ src/
 │  ├─ main.js                     # 组装各系统、启动循环、页面离开自动存档、挂载调试句柄
 │  ├─ styles/style.css            # 全部像素森林 UI / HUD / 弹窗 / 触屏 / 响应式样式
-│  ├─ ui/GameUI.js                # DOM 绑定、舞台缩放、HUD 更新、弹窗与结算渲染、触屏检测
+│  ├─ ui/
+│  │  ├─ GameUI.js                # DOM 绑定、HUD 更新、弹窗与结算渲染、触屏显隐
+│  │  └─ ViewportManager.js       # 可见视口测量、横竖屏判定、安全区与舞台缩放、旋转遮罩控制
 │  └─ game/
 │     ├─ config.js                # 全局常量：舞台、世界、玩家手感、Boss 参数、存档键
 │     ├─ Game.js                  # 主控制器：状态机、关卡流程、战斗、收集、机关、存档同步、调试接口
@@ -317,7 +321,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 - 产出：逐项 PASS/FAIL 日志、`tests/screenshots/*.png`（每个关键界面截图）与 `tests/screenshots/report.json`；有失败项时退出码为 1。
 - 说明：极少数用例会用 `window.__DINO__.debug` 做「贴位 / 设置生命值」以缩短跑图时间或防止测试角色意外死亡（例如直接站到敌人身边、把生命设置为 1 测失败、Boss 战前把生命设为 4 验证「击败回血 +1」）；**移动、跳跃、冲刺、尾击、吐息、暂停、按钮与触控全部由真实输入驱动，Boss 的 18 点生命全部来自真实 `J` 键尾击，没有任何对敌人扣血的调试调用**；`Space` 二段跳跨越 120px 深坑同样未使用传送或回血。
 
-### 覆盖范围（151 项断言）
+### 覆盖范围（182 项断言）
 
 1. **首页与菜单（25 项）**：标题、Canvas 960×540 彩色画面、舞台自适应、菜单恐龙动画帧变化、按钮 hover/active 反馈与误触防护、继续按钮无存档禁用、操作说明内容与关闭、设置滑杆/静音即时生效与持久化、重新打开保留数值、Web Audio 上下文创建、窄窗口缩放。
 2. **开始游戏与角色技能（41 项）**：新局状态与 HUD、5 颗心、初始 8 个敌人、idle/run/jump/fall 状态、左右移动/转向/停稳、长按跳跃高度 > 95px、二段跳、禁止三段跳、**真实按键二段跳跨越第一处 120px 深坑并点亮检查点**、冲刺位移与 1 秒冷却（冷却中不可再冲）、HUD 冷却显示与恢复「就绪」、金币拾取与 HUD 同步、星星果实收集（`1/8`）与提示、尾击击败史莱姆与 `defeatedIds`、火球发射/冷却显示/命中击败史莱姆、隐藏宝箱 +8 金币、检查点索引、存档写入。
@@ -326,16 +330,16 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 5. **Boss 与通关（20 项）**：Boss 初始沉睡、检查点 3 唤醒前点亮、越过触发线唤醒、血条与名称、苏醒提示、屏障阻挡与提示、**9 次真实 J 键尾击击败 Boss**、屏障解除、Boss 血条隐藏、击败回血 1 点、终点触发胜利、结算面板文案/3 张统计卡/金币/果实/时间/得分/`NEW RECORD`/时间奖励、累计数据与最佳成绩、重新挑战重置单局并保留累计数据。
 6. **暂停、HUD、失败与重置（20 项）**：`Esc` 暂停（时间/位置/Canvas 像素级冻结）、`Esc` 恢复、暂停面板重新开始与返回主菜单、首页记录最佳成绩与通关次数、继续按钮恢复、HUD 静音按钮切换与持久化、生命归零失败结算（文案/止步区域/按钮/清空进行中存档）、失败后重新挑战、重置全部存档（含确认弹窗、滑杆同步、首页刷新）。
 7. **损坏存档容错（7 项）**：非 JSON 存档不崩溃、默认值写回并提示、继续禁用；非法设置/统计/进行中存档逐字段清洗（含 `fruits` 与 `collected` 一致性）；部分损坏存档仍可继续且状态合法。
-8. **手机横屏触控与竖屏（14 项）**：`is-touch` 识别、横屏触控按钮显隐、844×390 舞台适配、6 个触控按钮、单指按住移动与按下反馈、多指同时移动 + 跳跃、松开回待机、触屏尾击/吐息/冲刺、触屏暂停/继续、390×844 竖屏旋转提示。
-9. **运行期错误检查（4 项）**：全流程 0 个未捕获异常、0 个 `console.error`、0 个资源加载失败、3 个测试上下文全部成功识别游戏。
+8. **手机横屏触控与旋转全流程（45 项）**：`is-touch` 识别、横屏触控按钮显隐、844×390 舞台适配、6 个触控按钮、单指按住移动与按下反馈、多指同时移动 + 跳跃、松开回待机、触屏尾击/吐息/冲刺、触屏暂停/继续、390×844 竖屏旋转提示；新增 8b 节 31 项覆盖竖屏打开、手动竖屏继续、旋转到横屏自动隐藏遮罩、横屏刷新、横屏重新进入游戏与按钮尺寸、游戏中切回竖屏自动暂停、转回横屏继续、近正方形 fail-open、`pageshow` 前台重算、地址栏压缩可见视口、6 组多来源视口解析、运行时 `visualViewport` 过期模拟与桌面竖长窗口回归。
+9. **运行期错误检查（4 项）**：全流程 0 个未捕获异常、0 个 `console.error`、0 个资源加载失败、5 个测试上下文全部成功识别游戏。
 
 ### 本次实测结果
 
 | 被测服务器 | 结果 | 说明 |
 | --- | --- | --- |
-| 生产构建预览 `http://127.0.0.1:4173/`（`npm run build && npm run preview`） | **151 / 151 通过** | 最终交付配置 |
-| 开发服务器 `http://127.0.0.1:5173/`（`npm run dev`） | **151 / 151 通过** | 热更新模式同样通过 |
-| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages） | **151 / 151 通过** | 最终线上验收；本机经代理通道访问，导航偶发连接重置时由脚本自动重试 |
+| 生产构建预览 `http://127.0.0.1:4173/`（`npm run build && npm run preview`） | **182 / 182 通过** | 2.0 第一阶段本地验收 |
+| 开发服务器 `http://127.0.0.1:5173/`（`npm run dev`） | **182 / 182 通过** | 热更新模式同样通过 |
+| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages） | **182 / 182 通过** | 2.0 第一阶段线上验收；本机经代理通道访问，导航偶发连接重置时由脚本自动重试 |
 
 > 测试期间发现并修复的真实问题见 [CHANGELOG.md](CHANGELOG.md)（键盘边沿输入失效、击退 NaN、滚刺球碰撞、存档清洗等）。
 
@@ -358,7 +362,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 | 仓库可见性 / 默认分支 | Public / `main` |
 | Pages 配置 | Source = **GitHub Actions**（`build_type: workflow`），已开启 HTTPS |
 | 部署工作流 | `.github/workflows/deploy-pages.yml`（push 到 `main` 或手动 `workflow_dispatch` 触发） |
-| 最近一次线上验收 | 2026-12-22：HTML、JS、CSS、favicon 均 200；151 / 151 自动化断言通过（0 未捕获异常 / 0 `console.error` / 0 子资源加载失败） |
+| 最近一次线上验收 | 2026-12-22（2.0 第一阶段）：HTML、JS、CSS、favicon 均 200；182 / 182 自动化断言通过（0 未捕获异常 / 0 `console.error` / 0 子资源加载失败） |
 
 ### 部署工作流做了什么
 
