@@ -1,0 +1,50 @@
+# Changelog
+
+本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
+
+## [0.1.0] - 2026-12-22
+
+首个完整可玩版本（`FOREST EDITION · V0.1`）。
+
+### Added（新增）
+
+- **完整游戏流程**：首页 → 开始冒险 / 继续游戏 → 阳光森林 → 蘑菇山谷 → 古老遗迹 → Boss「遗迹守卫 · 苔藓巨像」→ 森林之门 → 通关结算 → 重新挑战 / 返回首页；生命归零进入失败结算。
+- **原创首页**：Canvas 程序绘制的像素绿色小恐龙（呼吸、眨眼、摇尾，约每 7.4 秒交替「打哈欠 / 开心小跳」）、视差森林背景、蝴蝶、落叶；"开始冒险 / 继续游戏 / 操作说明 / 设置" 按钮与冒险日志；按钮 hover 上浮、按下下沉、聚焦高亮、禁用态。
+- **角色与手感**：`idle / run / jump / fall / attack / dash / hurt / victory` 八种状态；长按可变跳高、土狼时间（0.09s）、跳跃缓冲（0.12s）、二段跳（禁止三段跳）；冲刺（0.16s、660px/s、1.0s 冷却、期间无敌 + 残影）；尾击（2 伤害、0.38s 冷却、单次命中判定）；火焰吐息（火球投射物、2 伤害、0.85s 冷却、拖尾 + 爆炸粒子）。
+- **关卡**：960×540 逻辑舞台、世界宽 7300；三段区域主题（阳光森林 / 蘑菇山谷 / 古老遗迹）与视差背景；4 处深坑（宽 120 / 120 / 140 / 110px）、3 处尖刺、2 个往返滚刺球、3 个实体石块、22 个单向平台、4 个检查点、8 颗星星果实、103 枚金币 + 敌人掉落金币、1 个隐藏宝箱（+8 金币）。
+- **敌人与 Boss**：4 只森林史莱姆（2 血）、3 只飞行小怪（1 血）、Boss 遗迹守卫（18 血）；Boss 沉睡/唤醒、跳跃砸地、冲击波（落地时地面 96px 范围伤害）、低血量加速；击败后回复 1 点生命并解除 x=6840 的藤蔓屏障；终点森林之门（x=7040，触发线 7068）。
+- **HUD 与界面**：5 颗生命心、金币、果实 `x/8`、计时、区域标签、Boss 血条、三个技能冷却条（就绪 / 发动 / 秒数 + 进度条）、音效开关、暂停按钮、底部键位提示；区域进入横幅、提示条、受伤红色闪屏、暂停 / 结算 / 操作说明 / 设置 / 重置确认弹窗。
+- **暂停**：`Esc` 或 HUD 暂停按钮，暂停时关卡时间、角色、Boss、粒子、动画与画面渲染完全冻结；暂停面板可继续游戏、重新开始、返回主菜单。
+- **音频**：Web Audio API 实时合成 21 种音效 + 程序化循环背景旋律（菜单 / 游戏两套段落）；首次用户手势解锁；音效 / 音乐独立音量与静音；HUD 静音按钮与设置同步。
+- **存档**：`localStorage` 键 `dino-adventure-save-v1`；累计金币、通关次数、最佳成绩、完成状态、音量设置、进行中关卡（生命、金币、果实、检查点、宝箱、已击败敌人、Boss 血量、时间、收集列表）；1.6 秒周期自动保存 + 关键事件即时保存 + 页面隐藏/离开保存；严格字段清洗与损坏容错；`localStorage` 不可用时内存兜底。
+- **移动端**：触屏检测（`pointer: coarse` / 触摸设备）；横屏 6 个触控大按钮（左 / 右 / 跳跃 / 尾击 / 冲刺 / 吐息），支持多指同时操作与按下反馈；竖屏显示 "请横屏游玩" 提示；舞台等比缩放自适应。
+- **无障碍与细节**：语义化按钮、`aria-label` / `aria-live` / `aria-pressed`、弹窗焦点管理、键盘可达、`prefers-reduced-motion` 支持；`public/favicon.svg` 原创像素恐龙头像。
+- **测试**：`tests/smoke.mjs`（`npm run test:smoke`）基于 `playwright-core` + 本机 Edge/Chrome 的 151 项端到端断言与 20+ 张截图，覆盖首页、操作、技能、收集、机关、检查点、Boss、通关、暂停、失败、重置、存档刷新恢复、损坏存档容错、手机触控与竖屏提示。
+- **部署准备**：`vite.config.js` 使用 `base: './'` 相对资源路径；`wrangler.toml`、`.node-version`、`.github/workflows/deploy-cloudflare-pages.yml`；README 中的 GitHub + Cloudflare Pages 部署与授权说明。
+- **文档**：`README.md`、`CHANGELOG.md`、`docs/screenshots/`。
+
+### Fixed（测试期间发现并修复）
+
+- **键盘边沿输入失效**：`InputManager._onKeyDown` 原先在把按键写入 `keyboard` 之后再判断 `!this.keyboard.has(action)`，导致 `pressed` 永远不会记录，跳跃、二段跳、冲刺、尾击、吐息、Esc 均无法通过键盘触发（移动键因属于持续按住而正常）。改为在写入前判断 `wasDown` 并立即记录 `pressed`。
+- **受伤击退产生 NaN**：`Dinosaur.knockback()` 使用了未定义的 `PLAYER.knockbackVx / knockbackVy`，导致受伤后角色坐标变成 `NaN`、`createRadialGradient` 抛非有限数值异常、后续关卡逻辑（深坑重生、检查点、存档）全部停滞。在 `config.js` 中补充 `knockbackVx: 270`、`knockbackVy: -360`。
+- **滚刺球不造成伤害**：`Game._updateMovers()` 直接把恐龙实例传给 `aabb()`，而恐龙使用 `width/height` 而不是 `w/h`，判定恒为 `false`。改为使用内缩后的 `{x, y, w, h}` 碰撞体。
+- **存档清洗一致性与坏档残留**：`SaveSystem` 构造时若检测到损坏存档，立即把清洗后的默认存档写回 `localStorage`（配合首页 0.5 秒后的提示）；`sanitizeRun()` 的果实数量改为以已收集的合法 `fruit_*` 编号数量为准，避免脏数据导致 HUD 显示 `8/8` 但地图上仍有 7 颗果实的矛盾。
+- **暂停时的残余横幅**：暂停时清空区域横幅与提示条，避免透出暂停面板背景。
+- **首页「最佳纪录」状态遮挡底部键位提示**：收紧 `.menu-panel` 顶部与内边距、按钮间距、`.home-record` 上边距与 `.menu-footer` 底部定位；有最佳纪录时面板底部与提示条保持约 8px 间距。
+- **角色离开平台后 `onGround` 未清除**（开发早期修复）：`Dinosaur._moveVertical` 落地分支改为无条件在未落地时 `onGround = false`。
+- **尾击判定与视觉不一致**（开发早期修复）：`PLAYER.meleeWidth` 从 62 收紧为 54，使判定范围贴合小恐龙身前。
+- **弹窗聚焦时 `Esc` 无法暂停**（开发早期修复）：`InputManager._isInteractiveTarget` 对 `pause` 动作始终返回 `false`。
+- **favicon 在 Vite 根路径下的解析**（开发早期修复）：`index.html` 使用 `/favicon.svg`，构建后自动转换为 `./favicon.svg`。
+
+### Changed（调整）
+
+- 测试相关：`Dinosaur` 的 `knockback` 参数、技能 HUD 文案（`使用中` → `发动`）、`.hud-center` 间距与 Boss 血条宽度、`result-zone` 样式等细节微调。
+- 火焰吐息、尾击等数值均集中在 `src/game/config.js`，便于后续调整。
+
+### Known Issues（已知限制）
+
+- 仅一个完整关卡；暂无多关卡、商店、角色成长、手柄支持。
+- 公网尚未部署（本机无 GitHub / Cloudflare 凭据，未伪造网址）；GitHub 仓库仅完成本地初始化与首次提交，未推送。
+- 未在真实 iOS / Android 设备与 Safari / Firefox 上实测；自动化测试基于 Microsoft Edge（Chromium）与设备模拟。
+- 音频为程序合成，无配音；实际音色听感需在带音频输出的设备上确认。
+- 存档仅保存在当前浏览器 `localStorage`，不跨设备同步。

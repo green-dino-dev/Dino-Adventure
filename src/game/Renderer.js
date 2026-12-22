@@ -1,0 +1,393 @@
+// 渲染器：负责把首页场景与游戏世界按正确层次绘制到 960×540 的 Canvas 上。
+// 背景 → 场景地形 → 收集物/敌人/主角 → 特效 → 前景草叶。暂停时世界时间停止，画面随之静止。
+
+import { VIEW, WORLD } from './config.js';
+import {
+  drawBackdrop,
+  drawBarrier,
+  drawChest,
+  drawCheckpoint,
+  drawForeground,
+  drawGate,
+  drawMenuBackdrop,
+  drawMover,
+  drawTerrain,
+} from './levels/ForestLevel.js';
+import { drawDino } from './entities/Dinosaur.js';
+import { drawCoin, drawFruit } from './entities/Collectible.js';
+
+const TAU = Math.PI * 2;
+
+function hash(n) {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+const MENU_FLOWERS = [
+  { x: 528, y: 486, color: '#ff7c93', h: 16 },
+  { x: 566, y: 498, color: '#ffd44f', h: 20 },
+  { x: 606, y: 490, color: '#ffffff', h: 15 },
+  { x: 792, y: 500, color: '#ff9f5c', h: 20 },
+  { x: 820, y: 488, color: '#ff7c93', h: 16 },
+  { x: 856, y: 502, color: '#ffffff', h: 22 },
+  { x: 892, y: 492, color: '#ffd44f', h: 18 },
+  { x: 926, y: 506, color: '#c9a0ff', h: 20 },
+  { x: 512, y: 505, color: '#fff3d0', h: 18 },
+];
+
+const MENU_MUSHROOMS = [
+  { x: 868, y: 507, s: 1.0 },
+  { x: 600, y: 503, s: 0.72 },
+  { x: 906, y: 497, s: 0.6 },
+];
+
+function drawMenuFlower(ctx, f) {
+  ctx.fillStyle = '#2f8b45';
+  ctx.fillRect(f.x - 2, f.y - f.h, 4, f.h);
+  ctx.fillRect(f.x - 9, f.y - f.h + 8, 8, 3);
+  ctx.fillStyle = f.color;
+  ctx.fillRect(f.x - 8, f.y - f.h - 6, 7, 7);
+  ctx.fillRect(f.x + 3, f.y - f.h - 6, 7, 7);
+  ctx.fillRect(f.x - 3, f.y - f.h - 11, 7, 7);
+  ctx.fillRect(f.x - 13, f.y - f.h - 1, 7, 7);
+  ctx.fillRect(f.x + 8, f.y - f.h - 1, 7, 7);
+  ctx.fillStyle = '#ffe27a';
+  ctx.fillRect(f.x - 2, f.y - f.h - 3, 5, 5);
+}
+
+function drawMenuMushroom(ctx, m) {
+  const { x, y, s } = m;
+  ctx.fillStyle = '#efe2c4';
+  ctx.fillRect(Math.round(x - 8 * s), Math.round(y - 22 * s), Math.round(17 * s), Math.round(22 * s));
+  ctx.fillStyle = '#d8c39d';
+  ctx.fillRect(Math.round(x + 4 * s), Math.round(y - 22 * s), Math.round(5 * s), Math.round(22 * s));
+  ctx.fillStyle = '#e4554c';
+  ctx.fillRect(Math.round(x - 24 * s), Math.round(y - 34 * s), Math.round(48 * s), Math.round(12 * s));
+  ctx.fillRect(Math.round(x - 18 * s), Math.round(y - 42 * s), Math.round(36 * s), Math.round(9 * s));
+  ctx.fillRect(Math.round(x - 8 * s), Math.round(y - 48 * s), Math.round(16 * s), Math.round(7 * s));
+  ctx.fillStyle = '#ff8a7a';
+  ctx.fillRect(Math.round(x - 17 * s), Math.round(y - 40 * s), Math.round(14 * s), Math.round(4 * s));
+  ctx.fillStyle = '#fff2d8';
+  ctx.fillRect(Math.round(x - 12 * s), Math.round(y - 34 * s), Math.round(8 * s), Math.round(6 * s));
+  ctx.fillRect(Math.round(x + 6 * s), Math.round(y - 32 * s), Math.round(7 * s), Math.round(5 * s));
+  ctx.fillRect(Math.round(x - 2 * s), Math.round(y - 42 * s), Math.round(6 * s), Math.round(4 * s));
+}
+
+function drawButterfly(ctx, x, y, time) {
+  const flap = Math.abs(Math.sin(time * 12)) * 0.7 + 0.3;
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  const w = 6 * flap;
+  ctx.fillStyle = '#ffd66b';
+  ctx.fillRect(-w - 4, -5, w, 5);
+  ctx.fillRect(-w - 3, 1, w, 4);
+  ctx.fillStyle = '#ff9f5c';
+  ctx.fillRect(4, -5, w, 5);
+  ctx.fillRect(3, 1, w, 4);
+  ctx.fillStyle = '#fff6d8';
+  ctx.fillRect(-w - 3, -4, 2.5, 2.5);
+  ctx.fillRect(4 + w - 2, -4, 2.5, 2.5);
+  ctx.fillStyle = '#3b2a1c';
+  ctx.fillRect(-1.5, -4, 3, 9);
+  ctx.fillRect(-3, -7, 2, 3);
+  ctx.fillRect(1, -7, 2, 3);
+  ctx.restore();
+}
+
+function drawTinyStars(ctx, x, y, time, seed) {
+  for (let i = 0; i < 5; i += 1) {
+    const px = x + Math.sin(time * 0.9 + i * 2.1 + seed) * (28 + i * 18);
+    const py = y - 90 - i * 22 + Math.cos(time * 1.1 + i + seed) * 16;
+    const alpha = 0.25 + 0.35 * Math.abs(Math.sin(time * 1.7 + i * 1.3));
+    ctx.fillStyle = `rgba(255,244,180,${alpha})`;
+    ctx.fillRect(Math.round(px), Math.round(py), 4, 4);
+    ctx.fillRect(Math.round(px - 3), Math.round(py + 1), 10, 2);
+  }
+}
+
+export class Renderer {
+  constructor(game) {
+    this.game = game;
+    this.ctx = game.ctx;
+  }
+
+  renderMenu(time) {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, VIEW.width, VIEW.height);
+    ctx.imageSmoothingEnabled = false;
+
+    drawMenuBackdrop(ctx, time);
+
+    // 右侧尽头的小树丛
+    ctx.fillStyle = '#2f8b45';
+    ctx.fillRect(0, 0, 0, 0);
+    // 草地上的小花与蘑菇（位于菜单面板右侧的开放区域）
+    for (const m of MENU_MUSHROOMS) drawMenuMushroom(ctx, m);
+    for (const f of MENU_FLOWERS) drawMenuFlower(ctx, f);
+
+    // 草叶
+    ctx.fillStyle = '#2f8b45';
+    for (let i = 0; i < 18; i += 1) {
+      const gx = 496 + hash(i + 3) * 440;
+      const gy = 506 + hash(i + 9) * 12;
+      const h = 8 + hash(i + 30) * 10;
+      ctx.fillRect(Math.round(gx), Math.round(gy - h), 3, Math.round(h));
+      ctx.fillRect(Math.round(gx + 6), Math.round(gy - h * 0.7), 3, Math.round(h * 0.7));
+    }
+
+    // 漂浮的光点
+    drawTinyStars(ctx, 720, 470, time, 0.7);
+
+    // 小恐龙「豆豆」——带呼吸、眨眼、摇尾巴、偶尔打哈欠 / 小跳
+    ctx.fillStyle = 'rgba(20,45,25,0.20)';
+    ctx.beginPath();
+    ctx.ellipse(716, 492, 58, 11, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(20,45,25,0.10)';
+    ctx.beginPath();
+    ctx.ellipse(716, 491, 78, 16, 0, 0, TAU);
+    ctx.fill();
+    drawDino(ctx, 716, 490, {
+      p: 5,
+      facing: 1,
+      state: 'idle',
+      time,
+      homeIdle: true,
+    });
+
+    // 围绕小恐龙飞舞的蝴蝶
+    const bx = 818 + Math.sin(time * 1.25) * 46;
+    const by = 372 + Math.sin(time * 2.3) * 22;
+    drawButterfly(ctx, bx, by, time);
+    const bx2 = 596 + Math.sin(time * 0.95 + 2) * 30;
+    const by2 = 334 + Math.cos(time * 1.9) * 18;
+    drawButterfly(ctx, bx2, by2, time + 1.3);
+
+    // 飘落的叶子
+    for (let i = 0; i < 5; i += 1) {
+      const spd = 20 + i * 5;
+      const x = 540 + i * 86 + Math.sin(time * 1.1 + i) * 26;
+      const y = ((time * spd + i * 97) % 520) + 10;
+      const sway = Math.sin(time * 3 + i) * 3;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,196,86,0.8)' : 'rgba(132,222,122,0.8)';
+      ctx.fillRect(Math.round(x + sway), Math.round(y), 7, 4);
+      ctx.fillRect(Math.round(x + sway + (i % 2 ? 3 : -3)), Math.round(y + 4), 4, 3);
+    }
+  }
+
+  renderGame() {
+    const g = this.game;
+    const ctx = this.ctx;
+    const level = g.level;
+    const cam = g.camera;
+    const time = g.worldTime;
+
+    ctx.clearRect(0, 0, VIEW.width, VIEW.height);
+    ctx.imageSmoothingEnabled = false;
+
+    // 1) 视差背景
+    drawBackdrop(ctx, cam.x, time);
+
+    const shakeX = Math.round(cam.x - cam.offsetX);
+    const shakeY = Math.round(cam.y - cam.offsetY);
+
+    ctx.save();
+    ctx.translate(-shakeX, -shakeY);
+
+    // 2) 地形、机关与场景物件
+    drawTerrain(ctx, level, time);
+    for (const cp of level.checkpoints) drawCheckpoint(ctx, cp, time);
+    drawChest(ctx, level.chest, time);
+    drawGate(ctx, level.gate, time);
+
+    // 3) 收集物
+    for (const coin of level.coins) {
+      if (coin.taken) continue;
+      drawCoin(ctx, coin.x, coin.y, time, hash(coin.x * 0.13 + coin.y * 0.07) * 6.28);
+    }
+    for (const fruit of level.fruits) {
+      if (fruit.taken) continue;
+      const idx = Number(fruit.id.split('_')[1]) || 1;
+      drawFruit(ctx, fruit.x, fruit.y, time, idx * 1.37);
+    }
+
+    // 4) 移动障碍
+    for (const mover of level.movers) drawMover(ctx, mover, time);
+
+    // 5) 敌人
+    for (const enemy of level.enemies) {
+      if (enemy.alive) enemy.draw(ctx, time);
+    }
+
+    // 6) 冲刺残影
+    for (const ghost of g.ghosts) {
+      if (ghost.life <= 0) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ghost.alpha ?? 0.38);
+      drawDino(ctx, ghost.footX, ghost.footY, {
+        p: 2,
+        facing: ghost.facing,
+        state: ghost.state,
+        time,
+        runPhase: ghost.runPhase,
+        ghost: true,
+      });
+      ctx.restore();
+    }
+
+    // 7) 主角
+    if (g.dino) this._drawPlayer(ctx, level, time);
+
+    // 8) 火球
+    for (const projectile of g.projectiles) {
+      if (!projectile.dead) projectile.draw(ctx, time);
+    }
+
+    // 9) 藤蔓屏障（在主角之后绘制，形成“挡在身前”的感觉）
+    drawBarrier(ctx, level.barrier, time);
+
+    // 10) 粒子、冲击波、飘字
+    this._drawEffects(ctx, time);
+
+    ctx.restore();
+
+    // 11) 前景草叶与落叶
+    drawForeground(ctx, cam.x, time);
+
+    // 击败 Boss 后的全屏柔和光晕，提示前方道路已经打开
+    if (level.barrier.open && g.state === 'playing') {
+      const glow = ctx.createLinearGradient(0, 280, 0, 540);
+      glow.addColorStop(0, 'rgba(255,240,170,0)');
+      glow.addColorStop(1, 'rgba(255,240,170,0.08)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 280, VIEW.width, 260);
+    }
+  }
+
+  _surfaceBelow(level, footX, footY) {
+    let best = null;
+    for (const solid of level.solids) {
+      if (footX > solid.x && footX < solid.x + solid.w && solid.y >= footY - 2) {
+        if (best === null || solid.y < best) best = solid.y;
+      }
+    }
+    for (const plat of level.platforms) {
+      if (footX > plat.x && footX < plat.x + plat.w && plat.y >= footY - 2) {
+        if (best === null || plat.y < best) best = plat.y;
+      }
+    }
+    return best;
+  }
+
+  _drawPlayer(ctx, level, time) {
+    const d = this.game.dino;
+    const footX = d.x + d.width / 2;
+    const footY = d.y + d.height;
+
+    // 影子
+    const surfaceY = this._surfaceBelow(level, footX, footY);
+    if (surfaceY !== null) {
+      const gap = Math.max(0, surfaceY - footY);
+      const alpha = 0.26 * Math.max(0.25, 1 - gap / 170);
+      const rx = Math.max(10, 23 - gap * 0.035);
+      ctx.fillStyle = `rgba(18,30,24,${alpha})`;
+      ctx.beginPath();
+      ctx.ellipse(footX, surfaceY + 2, rx, 5, 0, 0, TAU);
+      ctx.fill();
+    }
+
+    // 受伤时的红色光晕
+    if (d.hurtTimer > 0) {
+      const g = ctx.createRadialGradient(footX, footY - 28, 4, footX, footY - 28, 46);
+      g.addColorStop(0, 'rgba(255,96,96,0.32)');
+      g.addColorStop(1, 'rgba(255,96,96,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(footX - 50, footY - 82, 100, 100);
+    }
+
+    // 无敌时间闪烁
+    let alpha = 1;
+    if (d.invulnTimer > 0 && !d.victoryPose) {
+      alpha = Math.floor(time * 18) % 2 === 0 ? 0.32 : 1;
+    }
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    d.draw(ctx, time);
+    ctx.restore();
+  }
+
+  _drawEffects(ctx) {
+    const g = this.game;
+
+    // 地面冲击波（Boss 落地）
+    for (const wave of g.shockwaves) {
+      const t = Math.min(1, wave.age / wave.life);
+      const ease = 1 - (1 - t) * (1 - t);
+      const rx = 26 + wave.maxRadius * ease;
+      const ry = rx * 0.3;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.strokeStyle = 'rgba(255,224,150,0.85)';
+      ctx.lineWidth = Math.max(2, 6 * (1 - t));
+      ctx.beginPath();
+      ctx.ellipse(wave.x, wave.y, rx, ry, 0, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = Math.max(1, 3 * (1 - t));
+      ctx.beginPath();
+      ctx.ellipse(wave.x, wave.y, rx * 0.62, ry * 0.62, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 粒子
+    for (const p of g.particles) {
+      if (p.life <= 0) continue;
+      const fade = p.fade ?? 0.25;
+      const alpha = p.fadeIn ? Math.min(1, (p.maxLife - p.life) / 0.05) * Math.min(1, p.life / fade) : Math.min(1, p.life / fade);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.fillStyle = p.color;
+      if (p.glow) {
+        ctx.globalAlpha = Math.max(0, alpha * 0.28);
+        ctx.fillRect(Math.round(p.x - p.size * 1.3), Math.round(p.y - p.size * 1.3), p.size * 2.6, p.size * 2.6);
+        ctx.globalAlpha = Math.max(0, alpha);
+      }
+      if (p.shape === 'confetti' || p.shape === 'leaf') {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot || 0);
+        if (p.shape === 'leaf') {
+          ctx.fillRect(-p.size * 0.9, -p.size * 0.35, p.size * 1.8, p.size * 0.7);
+        } else {
+          ctx.fillRect(-p.size * 0.75, -p.size * 0.35, p.size * 1.5, p.size * 0.7);
+          ctx.fillStyle = 'rgba(255,255,255,0.25)';
+          ctx.fillRect(-p.size * 0.75, -p.size * 0.35, p.size * 1.5, p.size * 0.22);
+        }
+      } else {
+        ctx.fillRect(Math.round(p.x - p.size / 2), Math.round(p.y - p.size / 2), p.size, p.size);
+        if (p.sparkle) {
+          ctx.fillRect(Math.round(p.x - p.size * 1.2), Math.round(p.y - 1), p.size * 2.4, Math.max(1.5, p.size * 0.35));
+          ctx.fillRect(Math.round(p.x - 1), Math.round(p.y - p.size * 1.2), Math.max(1.5, p.size * 0.35), p.size * 2.4);
+        }
+      }
+      ctx.restore();
+    }
+
+    // 飘字（+1、-1 等）
+    for (const ft of g.floatingTexts) {
+      if (ft.life <= 0) continue;
+      const alpha = Math.min(1, ft.life / 0.35);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.font = `bold ${ft.size || 16}px "Microsoft YaHei", "PingFang SC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(28,40,28,0.9)';
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color || '#fff3c4';
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+  }
+}

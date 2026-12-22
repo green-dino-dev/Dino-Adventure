@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#12372a" />
+    <meta
+      name="description"
+      content="Dino Adventure 小恐龙的大冒险 —— 一款原创的像素森林横版冒险网页游戏。和小恐龙豆豆一起跳跃、冲刺、吐息，穿过阳光森林、蘑菇山谷与古老遗迹！"
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Dino Adventure · 小恐龙的大冒险</title>
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="stage" data-screen="menu" aria-label="Dino Adventure 游戏舞台">
+        <canvas id="game-canvas" width="960" height="540" aria-label="游戏画面"></canvas>
+        <div id="fx-vignette" aria-hidden="true"></div>
+
+        <!-- ============================== 首页 ============================== -->
+        <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
+          <div class="menu-panel">
+            <div class="version-chip"><span class="chip-dot"></span>FOREST EDITION · V0.1</div>
+            <h1 class="logo" aria-label="Dino Adventure">
+              <span class="logo-line logo-dino">DINO</span>
+              <span class="logo-line logo-adventure">ADVENTURE</span>
+            </h1>
+            <p class="logo-cn">小恐龙的大冒险</p>
+            <p class="logo-tagline">A Tiny Dinosaur, A Big Adventure.</p>
+
+            <nav class="menu-buttons" aria-label="主菜单按钮">
+              <button id="btn-start" class="btn btn-primary" type="button">
+                <span class="btn-main">开始冒险</span>
+                <span class="btn-en">START</span>
+              </button>
+              <button id="btn-continue" class="btn btn-secondary" type="button" disabled>
+                <span class="btn-main">继续游戏</span>
+                <span class="btn-en" id="continue-sub">暂无存档</span>
+              </button>
+              <div class="menu-row">
+                <button id="btn-help" class="btn btn-ghost btn-half" type="button">操作说明</button>
+                <button id="btn-settings" class="btn btn-ghost btn-half" type="button">设置</button>
+              </div>
+            </nav>
+
+            <div id="home-record" class="home-record" aria-live="polite"></div>
+          </div>
+
+          <div class="dino-bubble" aria-hidden="true">一起去冒险吧！</div>
+          <div class="menu-footer">← → 移动 · 空格 跳跃 · Shift 冲刺 · J 尾击 · K 吐息 · Esc 暂停</div>
+        </section>
+
+        <!-- ============================== HUD ============================== -->
+        <section id="hud" class="hud hidden" aria-label="游戏状态">
+          <div class="hud-top">
+            <div class="hud-card hud-stats">
+              <div id="hud-hearts" class="hearts" aria-label="生命值"></div>
+              <span class="hud-divider"></span>
+              <div class="hud-metric" title="金币"><span class="icon icon-coin"></span><span id="hud-coins">0</span></div>
+              <div class="hud-metric" title="星星果实"><span class="icon icon-fruit"></span><span id="hud-fruits">0/8</span></div>
+              <span class="hud-divider"></span>
+              <div class="hud-metric hud-time" title="本次冒险用时"><span class="icon icon-clock"></span><span id="hud-time">00:00</span></div>
+            </div>
+
+            <div class="hud-center">
+              <div class="zone-chip"><span class="zone-dot"></span><span id="hud-zone-name">阳光森林</span></div>
+              <div id="boss-bar" class="boss-bar hidden" aria-label="首领生命值">
+                <div class="boss-name"><span id="boss-name">遗迹守卫 · 苔藓巨像</span><span id="boss-hp-text">18 / 18</span></div>
+                <div class="boss-track"><div id="boss-fill" class="boss-fill"></div></div>
+              </div>
+            </div>
+
+            <div class="hud-actions">
+              <button id="btn-mute" class="hud-btn" type="button" aria-label="切换静音">音效 开</button>
+              <button id="btn-pause" class="hud-btn hud-btn-pause" type="button" aria-label="暂停游戏">暂停 Esc</button>
+            </div>
+          </div>
+
+          <div class="skill-hud" aria-label="技能冷却状态">
+            <div class="skill" id="skill-dash">
+              <span class="skill-key">Shift</span><span class="skill-name">冲刺</span><span class="skill-state">就绪</span><i class="skill-bar"></i>
+            </div>
+            <div class="skill" id="skill-attack">
+              <span class="skill-key">J</span><span class="skill-name">尾击</span><span class="skill-state">就绪</span><i class="skill-bar"></i>
+            </div>
+            <div class="skill" id="skill-fire">
+              <span class="skill-key">K</span><span class="skill-name">吐息</span><span class="skill-state">就绪</span><i class="skill-bar"></i>
+            </div>
+          </div>
+
+          <div class="hud-tip">← → 移动 · 空格 跳跃 / 二段跳 · Shift 冲刺 · J 尾击 · K 吐息</div>
+        </section>
+
+        <!-- ============================== 区域横幅 ============================== -->
+        <div id="zone-banner" class="zone-banner" aria-live="polite">
+          <span id="zone-banner-en" class="zone-banner-en">SUNLIT WOODS</span>
+          <strong id="zone-banner-name" class="zone-banner-name">阳光森林</strong>
+          <span id="zone-banner-desc" class="zone-banner-desc">熟悉跳跃、冲刺和尾巴横扫吧</span>
+        </div>
+
+        <!-- ============================== 提示条 ============================== -->
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+        <!-- ============================== 触屏控制 ============================== -->
+        <div id="touch-controls" class="touch-controls hidden" aria-label="触屏操作按钮">
+          <div class="touch-left">
+            <button class="tbtn tbtn-dir" data-action="left" type="button" aria-label="向左移动"><span class="arrow arrow-left"></span></button>
+            <button class="tbtn tbtn-dir" data-action="right" type="button" aria-label="向右移动"><span class="arrow arrow-right"></span></button>
+          </div>
+          <div class="touch-right">
+            <button class="tbtn tbtn-fire" data-action="fire" type="button"><span>吐息</span></button>
+            <button class="tbtn tbtn-attack" data-action="attack" type="button"><span>尾击</span></button>
+            <button class="tbtn tbtn-dash" data-action="dash" type="button"><span>冲刺</span></button>
+            <button class="tbtn tbtn-jump" data-action="jump" type="button"><span>跳跃</span><small>可二段跳</small></button>
+          </div>
+        </div>
+
+        <!-- ============================== 暂停 ============================== -->
+        <div id="overlay-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+          <div class="panel panel-pause">
+            <div class="panel-kicker">PAUSED</div>
+            <h2 id="pause-title">游戏暂停</h2>
+            <p class="panel-desc">休息一下，森林会在这里等你。</p>
+            <div class="panel-actions">
+              <button id="btn-resume" class="btn btn-primary" type="button"><span class="btn-main">继续游戏</span><span class="btn-en">RESUME</span></button>
+              <button id="btn-restart" class="btn btn-secondary" type="button"><span class="btn-main">重新开始</span><span class="btn-en">RESTART</span></button>
+              <button id="btn-pause-home" class="btn btn-ghost" type="button">返回主菜单</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================== 结算 ============================== -->
+        <div id="overlay-result" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+          <div id="result-panel" class="panel panel-result">
+            <div id="result-kicker" class="panel-kicker">ADVENTURE COMPLETE</div>
+            <h2 id="result-title">冒险成功！</h2>
+            <p id="result-desc" class="panel-desc">小恐龙豆豆抵达了传说中的森林之门。</p>
+            <div id="result-stats" class="result-stats"></div>
+            <div id="result-score" class="result-score"></div>
+            <div class="panel-actions panel-actions-row">
+              <button id="btn-result-retry" class="btn btn-primary" type="button">重新挑战</button>
+              <button id="btn-result-home" class="btn btn-secondary" type="button">返回首页</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================== 操作说明 ============================== -->
+        <div id="overlay-help" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+          <div class="panel panel-help">
+            <button class="panel-close" data-close="help" type="button" aria-label="关闭操作说明">×</button>
+            <div class="panel-kicker">HOW TO PLAY</div>
+            <h2 id="help-title">操作说明</h2>
+            <p class="panel-desc">电脑用键盘冒险；手机横屏后使用屏幕上的大按钮。</p>
+
+            <div class="help-grid">
+              <div class="help-item">
+                <div class="help-keys"><span class="key">←</span><span class="key">→</span><span class="key-or">或</span><span class="key">A</span><span class="key">D</span></div>
+                <div class="help-label">左右移动</div>
+                <div class="help-desc">按住持续奔跑，松开自然停下，小恐龙会面朝移动方向。</div>
+              </div>
+              <div class="help-item">
+                <div class="help-keys"><span class="key">空格</span><span class="key-or">/</span><span class="key">↑</span><span class="key-or">/</span><span class="key">W</span></div>
+                <div class="help-label">跳跃 · 二段跳</div>
+                <div class="help-desc">空中再按一次可二段跳；轻点小跳，按住跳得更高。</div>
+              </div>
+              <div class="help-item">
+                <div class="help-keys"><span class="key">Shift</span></div>
+                <div class="help-label">冲刺</div>
+                <div class="help-desc">朝面朝方向快速冲刺，冲刺时短暂无敌，冷却 1 秒。</div>
+              </div>
+              <div class="help-item">
+                <div class="help-keys"><span class="key">J</span></div>
+                <div class="help-label">普通攻击 · 尾巴横扫</div>
+                <div class="help-desc">近距离横扫，击败巡逻的史莱姆与蝙蝠，还能打落金币。</div>
+              </div>
+              <div class="help-item">
+                <div class="help-keys"><span class="key">K</span></div>
+                <div class="help-label">火焰吐息</div>
+                <div class="help-desc">向面朝方向发射火球，可以远程消耗遗迹守卫。</div>
+              </div>
+              <div class="help-item">
+                <div class="help-keys"><span class="key">Esc</span><span class="key-or">/</span><span class="key">暂停按钮</span></div>
+                <div class="help-label">暂停游戏</div>
+                <div class="help-desc">暂停时游戏逻辑与计时完全停止，可继续、重开或返回主菜单。</div>
+              </div>
+            </div>
+
+            <div class="help-tips">
+              <span><b>小贴士</b></span>
+              <span>点亮石灯笼会记录检查点</span>
+              <span>掉进深坑会扣 1 点生命并回到检查点</span>
+              <span>站在高台可以躲开巨像的砸地冲击</span>
+              <span>集齐 8 颗星星果实，别漏掉隐藏宝箱</span>
+            </div>
+
+            <div class="panel-actions">
+              <button class="btn btn-primary" data-close="help" type="button">知道啦，出发！</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================== 设置 ============================== -->
+        <div id="overlay-settings" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <div class="panel panel-settings">
+            <button class="panel-close" data-close="settings" type="button" aria-label="关闭设置">×</button>
+            <div class="panel-kicker">SETTINGS</div>
+            <h2 id="settings-title">设置</h2>
+
+            <div class="setting-row">
+              <label class="setting-label" for="set-sfx">音效音量</label>
+              <input id="set-sfx" class="slider" type="range" min="0" max="100" step="1" value="70" />
+              <output id="set-sfx-val" class="setting-val" for="set-sfx">70%</output>
+            </div>
+            <div class="setting-row">
+              <label class="setting-label" for="set-music">音乐音量</label>
+              <input id="set-music" class="slider" type="range" min="0" max="100" step="1" value="35" />
+              <output id="set-music-val" class="setting-val" for="set-music">35%</output>
+            </div>
+            <div class="setting-row setting-row-inline">
+              <label class="check-label" for="set-muted"><input id="set-muted" type="checkbox" /> 静音全部声音</label>
+              <span class="setting-note">音效与音乐由浏览器实时合成，无需下载素材</span>
+            </div>
+
+            <div class="settings-actions">
+              <button id="btn-settings-done" class="btn btn-primary" type="button">完成</button>
+              <button id="btn-reset-save" class="btn btn-danger-ghost" type="button">重置全部存档</button>
+            </div>
+            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录和进行中的冒险。</p>
+          </div>
+        </div>
+
+        <!-- ============================== 重置确认 ============================== -->
+        <div id="overlay-confirm" class="overlay overlay-top hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+          <div class="panel panel-confirm">
+            <div class="panel-kicker">RESET SAVE</div>
+            <h2 id="confirm-title">重置全部存档？</h2>
+            <p class="panel-desc">累计金币、最佳纪录、进行中的冒险和音量设置都会被清空，此操作无法撤销。</p>
+            <div class="panel-actions panel-actions-row">
+              <button class="btn btn-ghost" data-close="confirm" type="button">取消</button>
+              <button id="btn-confirm-reset" class="btn btn-danger" type="button">确认重置</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 手机竖屏提示 -->
+    <div id="rotate-hint" class="rotate-hint" aria-hidden="true">
+      <div class="rotate-icon"><span></span></div>
+      <strong>请横屏游玩</strong>
+      <p>把手机横过来，和小恐龙一起进入森林冒险吧。</p>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,962 @@
+// Dino Adventure — 冒烟测试（真实浏览器 + 真实 rAF + 真实键鼠/触控输入）
+// 运行方式：先启动 `npm run preview`（或 `npm run dev`），再执行 `npm run test:smoke`
+// 可用环境变量：DINO_URL（默认 http://127.0.0.1:4173/）、DINO_BROWSER（浏览器可执行文件路径）
+
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const BASE = process.env.DINO_URL || 'http://127.0.0.1:4173/';
+const BROWSER =
+  process.env.DINO_BROWSER ||
+  [
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  ].find((p) => fs.existsSync(p));
+const SAVE_KEY = 'dino-adventure-save-v1';
+const SHOTS = path.resolve('tests/screenshots');
+fs.mkdirSync(SHOTS, { recursive: true });
+
+if (!BROWSER) {
+  console.error('找不到可用的 Chromium 内核浏览器，请设置 DINO_BROWSER。');
+  process.exit(1);
+}
+
+// ------------------------------------------------------------------ 测试工具
+const results = [];
+let currentSection = '';
+function beginSection(name) {
+  currentSection = name;
+  console.log(`\n=== ${name} ===`);
+}
+function check(name, ok, detail = '') {
+  const passed = Boolean(ok);
+  results.push({ section: currentSection, name, passed, detail: String(detail) });
+  console.log(`${passed ? 'PASS' : 'FAIL'}  ${name}${detail !== '' ? `  — ${detail}` : ''}`);
+  return passed;
+}
+async function step(name, fn) {
+  beginSection(name);
+  try {
+    await fn();
+  } catch (err) {
+    check('该环节完整执行', false, String(err?.message || err).split('\n')[0]);
+  }
+}
+
+const bags = [];
+function watch(page) {
+  const bag = { consoleErrors: [], pageErrors: [], failed: [] };
+  page.on('console', (m) => {
+    if (m.type() === 'error') bag.consoleErrors.push(m.text());
+  });
+  page.on('pageerror', (e) => bag.pageErrors.push(`${e.message} :: ${(e.stack || '').split('\n').slice(0, 4).join(' <- ')}`));
+  page.on('requestfailed', (r) => bag.failed.push(`${r.url()} ${r.failure()?.errorText || ''}`));
+  bags.push(bag);
+  return bag;
+}
+
+const snap = (page) => page.evaluate(() => window.__DINO__.debug.snapshot());
+const blur = (page) => page.evaluate(() => {
+  if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+});
+const tp = (page, x, y = null) =>
+  page.evaluate(({ x, y }) => {
+    const dbg = window.__DINO__.debug;
+    return y == null ? dbg.teleport(x) : dbg.teleport(x, y);
+  }, { x, y });
+const place = (page, x, y, options) =>
+  page.evaluate(({ x, y, options }) => window.__DINO__.debug.setPlayerPosition(x, y, options), { x, y, options });
+const setHp = (page, hp) => page.evaluate((v) => window.__DINO__.debug.setHp(v), hp);
+const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name) });
+const waitFn = (page, fn, arg, timeout = 3000) => page.waitForFunction(fn, arg, { timeout, polling: 16 });
+const text = (page, sel) => page.locator(sel).textContent();
+const visible = (page, sel) => page.locator(sel).isVisible();
+const readSave = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null'), SAVE_KEY);
+const dataUrl = (page) => page.evaluate(() => document.getElementById('game-canvas').toDataURL());
+const holdKey = async (page, key, ms) => {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(ms);
+  await page.keyboard.up(key);
+};
+
+const browser = await chromium.launch({
+  executablePath: BROWSER,
+  headless: true,
+  args: ['--disable-gpu', '--autoplay-policy=no-user-gesture-required'],
+});
+
+let winScore = 0;
+let menuBag = null;
+
+try {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  menuBag = watch(page);
+
+  // ================================================================ 1. 首页与菜单
+  await step('1. 首页加载、菜单与弹窗', async () => {
+    await page.goto(BASE, { waitUntil: 'networkidle' });
+    await waitFn(page, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await page.waitForTimeout(700);
+
+    const info = await page.evaluate(() => {
+      const c = document.getElementById('game-canvas');
+      const data = c.getContext('2d').getImageData(0, 0, 960, 540).data;
+      const colors = new Set();
+      for (let i = 0; i < data.length && colors.size < 80; i += 4 * 211) {
+        colors.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+      }
+      const r = document.getElementById('stage').getBoundingClientRect();
+      return {
+        title: document.title,
+        colors: colors.size,
+        stage: { x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight },
+        canvas: { w: c.width, h: c.height },
+        resources: performance.getEntriesByType('resource').length,
+        bg: getComputedStyle(document.body).backgroundColor,
+      };
+    });
+    check('页面标题包含游戏名', /Dino|小恐龙/i.test(info.title), info.title);
+    check('Canvas 为 960×540', info.canvas.w === 960 && info.canvas.h === 540, JSON.stringify(info.canvas));
+    check('首页 Canvas 已绘制彩色像素画面', info.colors >= 20, `${info.colors} 种采样颜色`);
+    const st = info.stage;
+    check(
+      '舞台按 16:9 等比缩放并完整落在窗口内',
+      Math.abs(st.w / st.h - 16 / 9) < 0.02 && st.x >= -1 && st.y >= -1 && st.x + st.w <= st.vw + 1 && st.y + st.h <= st.vh + 1,
+      `${st.w.toFixed(0)}×${st.h.toFixed(0)} @ (${st.x.toFixed(0)},${st.y.toFixed(0)})`
+    );
+    check('菜单状态正确', (await snap(page)).state === 'menu');
+    check('CSS 已生效（viewport 非透明背景）', info.bg !== 'rgba(0, 0, 0, 0)' && info.resources >= 2, `${info.bg} / ${info.resources} 个资源`);
+
+    // 菜单恐龙呼吸/摇尾动画：画面随时间变化
+    const f1 = await dataUrl(page);
+    await page.waitForTimeout(500);
+    const f2 = await dataUrl(page);
+    check('首页恐龙与背景动画持续运行', f1 !== f2);
+
+    // 按钮初始状态
+    check('“开始冒险”按钮可见可用', await visible(page, '#btn-start') && !(await page.locator('#btn-start').isDisabled()));
+    check('无存档时“继续游戏”按钮禁用', await page.locator('#btn-continue').isDisabled());
+    check('“继续游戏”副标题显示暂无存档', (await text(page, '#continue-sub')).includes('暂无存档'));
+    check('“操作说明”“设置”按钮可见', (await visible(page, '#btn-help')) && (await visible(page, '#btn-settings')));
+    check('首页冒险日志已渲染', (await text(page, '#home-record')).includes('冒险日志'));
+    check('桌面端默认不显示触屏按钮', !(await page.evaluate(() => document.body.classList.contains('is-touch'))) && !(await visible(page, '#touch-controls')));
+    await shot(page, '01-menu.png');
+
+    // hover / active 反馈
+    const before = await page.evaluate(() => getComputedStyle(document.getElementById('btn-help')).transform);
+    await page.hover('#btn-help');
+    await page.waitForTimeout(160);
+    const hovered = await page.evaluate(() => getComputedStyle(document.getElementById('btn-help')).transform);
+    check('按钮 hover 有位移反馈', hovered !== before && hovered !== 'none', `${before} → ${hovered}`);
+    const box = await page.locator('#btn-help').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(170);
+    const pressed = await page.evaluate(() => getComputedStyle(document.getElementById('btn-help')).transform);
+    check('按钮按下有下沉反馈', pressed !== hovered, `${hovered} → ${pressed}`);
+    await page.mouse.move(8, 8, { steps: 3 });
+    await page.mouse.up();
+    check('按下后移出松开不会误触发按钮', !(await visible(page, '#overlay-help')));
+
+    // 操作说明
+    await page.click('#btn-help');
+    await page.waitForSelector('#overlay-help', { state: 'visible' });
+    await page.waitForTimeout(300);
+    const helpText = await text(page, '#overlay-help');
+    check('操作说明弹窗打开并列出按键', ['空格', 'Shift', 'J', 'K', 'Esc'].every((k) => helpText.includes(k)));
+    await shot(page, '02-help.png');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#overlay-help', { state: 'hidden' });
+
+    // 设置：即时生效并写入 localStorage
+    await page.click('#btn-settings');
+    await page.waitForSelector('#overlay-settings', { state: 'visible' });
+    await page.waitForTimeout(400);
+    await shot(page, '03-settings.png');
+    await page.locator('#set-sfx').fill('40');
+    check('音效滑杆调整后显示 40%', (await text(page, '#set-sfx-val')) === '40%', await text(page, '#set-sfx-val'));
+    check('音效设置即时写入存档', (await snap(page)).settings.sfx === 0.4 && (await readSave(page)).settings.sfx === 0.4);
+    await page.locator('#set-music').fill('20');
+    check('音乐滑杆调整后显示 20%', (await text(page, '#set-music-val')) === '20%');
+    await page.locator('#set-muted').check();
+    check('静音复选框写入设置', (await snap(page)).settings.muted === true);
+    await page.locator('#set-muted').uncheck();
+    await page.click('#btn-settings-done');
+    await page.waitForSelector('#overlay-settings', { state: 'hidden' });
+    await page.click('#btn-settings');
+    await page.waitForSelector('#overlay-settings', { state: 'visible' });
+    check('重新打开设置仍保留上次数值', (await page.locator('#set-sfx').inputValue()) === '40' && (await page.locator('#set-music').inputValue()) === '20');
+    await page.locator('#set-sfx').fill('70');
+    await page.locator('#set-music').fill('35');
+    await page.click('#btn-settings-done');
+    await page.waitForSelector('#overlay-settings', { state: 'hidden' });
+    check('设置恢复默认值并持久化', (await snap(page)).settings.sfx === 0.7 && (await readSave(page)).settings.music === 0.35);
+
+    const audio = await page.evaluate(() => {
+      const a = window.__DINO__.audio;
+      return { hasCtx: Boolean(a.ctx), state: a.ctx ? a.ctx.state : null };
+    });
+    check('用户手势后已创建 Web Audio 上下文', audio.hasCtx, `state=${audio.state}`);
+
+    // 窄窗口缩放
+    await page.setViewportSize({ width: 800, height: 500 });
+    await page.waitForTimeout(250);
+    const narrow = await page.evaluate(() => {
+      const r = document.getElementById('stage').getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight };
+    });
+    check(
+      '窗口缩小时舞台自动适配且不溢出',
+      Math.abs(narrow.w / narrow.h - 16 / 9) < 0.02 && narrow.x >= -1 && narrow.y >= -1 && narrow.x + narrow.w <= narrow.vw + 1 && narrow.y + narrow.h <= narrow.vh + 1,
+      `${narrow.w.toFixed(0)}×${narrow.h.toFixed(0)}`
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(250);
+  });
+
+  // ================================================================ 2. 新游戏与基础操作
+  await step('2. 开始游戏、角色移动与技能', async () => {
+    await page.click('#btn-start');
+    await waitFn(page, () => window.__DINO__.state === 'playing', null, 2000);
+    await blur(page);
+    let s = await snap(page);
+    check('点击开始进入游戏', s.state === 'playing' && s.hp === 5 && s.coins === 0 && s.fruits === 0, `hp=${s.hp}`);
+    check('HUD 显示、主菜单隐藏', (await visible(page, '#hud')) && !(await visible(page, '#screen-menu')));
+    check('新局立即写入进行中存档', s.saveRunActive === true && (await readSave(page)).run.active === true);
+    check('初始敌人包含 4 史莱姆 + 3 飞行怪 + Boss', s.enemiesAlive.length === 8 && ['slime_1', 'slime_4', 'bat_1', 'bat_3', 'boss'].every((id) => s.enemiesAlive.some((e) => e.id === id)), s.enemiesAlive.map((e) => e.id).join(','));
+    check('HUD 显示 5 颗心', (await page.locator('#hud-hearts .heart').count()) === 5 && (await page.locator('#hud-hearts .heart.empty').count()) === 0);
+    check('区域横幅初始显示阳光森林', (await text(page, '#hud-zone-name')).trim() === '阳光森林');
+    await page.waitForTimeout(350);
+    check('角色落地待机状态为 idle', (await snap(page)).player.state === 'idle', (await snap(page)).player.state);
+    await shot(page, '04-game-start.png');
+
+    // 向右移动 → 跑动 → 松开减速
+    const x0 = (await snap(page)).player.x;
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(220);
+    const running = await snap(page);
+    check('按住 → 进入 run 状态并向右加速', running.player.state === 'run' && running.player.vx > 150 && running.player.facing === 1, `vx=${running.player.vx}`);
+    await page.waitForTimeout(280);
+    await page.keyboard.up('ArrowRight');
+    const x1 = (await snap(page)).player.x;
+    check('向右移动产生明显位移', x1 - x0 > 70, `Δx=${(x1 - x0).toFixed(1)}`);
+    await page.waitForTimeout(380);
+    const stopped = await snap(page);
+    check('松开方向键后角色减速停稳', Math.abs(stopped.player.vx) <= 1 && stopped.player.onGround, `vx=${stopped.player.vx}`);
+    const x2 = stopped.player.x;
+    await page.keyboard.down('ArrowLeft');
+    await page.waitForTimeout(420);
+    await page.keyboard.up('ArrowLeft');
+    const left = await snap(page);
+    check('按左键向左移动并转向', left.player.x < x2 - 45 && left.player.facing === -1, `Δx=${(left.player.x - x2).toFixed(1)}`);
+
+    // 跳跃：长按达到完整高度
+    await tp(page, 300);
+    await page.waitForTimeout(120);
+    const floorY = (await snap(page)).player.y;
+    await page.keyboard.down('Space');
+    let minY = floorY;
+    for (let i = 0; i < 30; i += 1) {
+      await page.waitForTimeout(25);
+      const cur = await snap(page);
+      if (cur.player.y < minY) minY = cur.player.y;
+    }
+    await page.keyboard.up('Space');
+    await waitFn(page, () => window.__DINO__.debug.snapshot().player.onGround, null, 1500);
+    check('长按跳跃可跃起超过 95px', floorY - minY > 95, `高度 ${(floorY - minY).toFixed(1)}px`);
+    check('落地后回到地面高度', Math.abs((await snap(page)).player.y - floorY) < 0.5 && (await snap(page)).player.jumpsUsed === 0);
+
+    // 二段跳与禁止三段跳
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(110);
+    const j1 = await snap(page);
+    await page.keyboard.up('Space');
+    check('首次跳跃离地并进入 jump 状态', !j1.player.onGround && j1.player.vy < 0 && j1.player.jumpsUsed === 1 && j1.player.state === 'jump', JSON.stringify({ vy: j1.player.vy, state: j1.player.state }));
+    await page.waitForTimeout(80);
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(70);
+    const j2 = await snap(page);
+    check('空中再次按跳触发二段跳', j2.player.jumpsUsed === 2 && j2.player.vy < 0, `vy=${j2.player.vy} jumps=${j2.player.jumpsUsed}`);
+    await page.keyboard.up('Space');
+    await page.waitForTimeout(60);
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(70);
+    const j3 = await snap(page);
+    await page.keyboard.up('Space');
+    check('空中第三次按跳不会触发三段跳', j3.player.jumpsUsed === 2 && j3.player.vy > j2.player.vy, `vy=${j3.player.vy} jumps=${j3.player.jumpsUsed}`);
+    await waitFn(page, () => {
+      const p = window.__DINO__.debug.snapshot().player;
+      return !p.onGround && p.vy > 60 && p.state === 'fall';
+    }, null, 1800);
+    check('下落过程进入 fall 状态', true);
+    await waitFn(page, () => window.__DINO__.debug.snapshot().player.onGround, null, 1800);
+
+    // 真实按键二段跳跨过第一处深坑（x 2500~2620，宽 120px）
+    await tp(page, 2380);
+    await page.waitForTimeout(100);
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(150);
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(230);
+    await page.keyboard.up('Space');
+    await page.waitForTimeout(20);
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(60);
+    await page.keyboard.up('Space');
+    await page.waitForTimeout(620);
+    await page.keyboard.up('ArrowRight');
+    await waitFn(page, () => {
+      const q = window.__DINO__.debug.snapshot();
+      return q.player.onGround && q.player.x > 2630;
+    }, null, 1500);
+    await page.waitForTimeout(80);
+    const crossed = await snap(page);
+    check('真实按键二段跳跨过第一处深坑（宽 120px）且不受伤', crossed.hp === 5 && crossed.player.onGround && crossed.player.x > 2630 && crossed.player.x < 2800, `x=${crossed.player.x} hp=${crossed.hp}`);
+    check('跨过深坑落地后点亮检查点 1', crossed.checkpointIndex === 1);
+    await shot(page, '04b-pit-crossed.png');
+
+    // 冲刺及冷却
+    await tp(page, 300);
+    await place(page, 300, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await page.waitForTimeout(150);
+    const d0 = await snap(page);
+    await page.keyboard.down('ShiftLeft');
+    await page.waitForTimeout(35);
+    const dashing = await snap(page);
+    await page.keyboard.up('ShiftLeft');
+    check('Shift 触发冲刺（dash 状态、高速前冲）', dashing.player.state === 'dash' && dashing.player.dashTimer > 0 && Math.abs(dashing.player.vx) >= 640, JSON.stringify({ state: dashing.player.state, vx: dashing.player.vx }));
+    await page.waitForTimeout(240);
+    const d1 = await snap(page);
+    check('冲刺产生约 100~140px 位移', d1.player.x - d0.player.x > 95 && d1.player.x - d0.player.x < 140, `Δx=${(d1.player.x - d0.player.x).toFixed(1)}`);
+    check('冲刺后进入冷却且 HUD 显示冷却', d1.player.dashCooldown > 0.4 && (await page.locator('#skill-dash .skill-state').textContent()).match(/s$/) !== null, `${d1.player.dashCooldown.toFixed(2)}s / ${await page.locator('#skill-dash .skill-state').textContent()}`);
+    await page.keyboard.down('ShiftLeft');
+    await page.waitForTimeout(40);
+    await page.keyboard.up('ShiftLeft');
+    const d2 = await snap(page);
+    check('冷却期间再次冲刺无效', d2.player.x - d1.player.x < 12 && d2.player.state !== 'dash', `Δx=${(d2.player.x - d1.player.x).toFixed(1)}`);
+    await page.waitForTimeout(700);
+    check('冷却结束后 HUD 恢复“就绪”', (await page.locator('#skill-dash .skill-state').textContent()) === '就绪');
+    await page.keyboard.down('ShiftLeft');
+    await page.waitForTimeout(40);
+    const d3 = await snap(page);
+    await page.keyboard.up('ShiftLeft');
+    check('冷却结束后可以再次冲刺', d3.player.state === 'dash' && d3.player.dashTimer > 0);
+    await page.waitForTimeout(350);
+
+    // 金币：沿地面行走拾取
+    await tp(page, 268);
+    await page.waitForTimeout(60);
+    await holdKey(page, 'ArrowRight', 480);
+    await page.waitForTimeout(120);
+    let sCoin = await snap(page);
+    check('走过金币行自动拾取金币', sCoin.coins >= 3, `coins=${sCoin.coins}`);
+    check('HUD 金币数量与逻辑一致', (await text(page, '#hud-coins')) === String(sCoin.coins) && (await page.evaluate(() => window.__DINO__.save.stats.totalCoins)) === sCoin.coins, `HUD=${await text(page, '#hud-coins')}`);
+    const coinsOnMapAfterRow = sCoin.coinsOnMap;
+
+    // 星星果实（林间高台）
+    await tp(page, 770, 266);
+    await waitFn(page, () => window.__DINO__.debug.snapshot().fruits >= 1, null, 1500);
+    const sFruit = await snap(page);
+    check('接触星星果实完成收集（1/8）', sFruit.fruits === 1 && sFruit.fruitsOnMap === 7 && sFruit.collectedIds.includes('fruit_1'));
+    check('果实 HUD 与提示更新', (await text(page, '#hud-fruits')) === '1/8' && (await text(page, '#toast')).includes('星星果实'), await text(page, '#toast'));
+
+    // 尾击击败史莱姆
+    await tp(page, 1000);
+    await page.waitForTimeout(80);
+    let cur = await snap(page);
+    const slime1 = cur.enemiesAlive.find((e) => e.id === 'slime_1');
+    await setHp(page, 5);
+    await place(page, slime1.x - 58, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await page.waitForTimeout(20);
+    await page.keyboard.down('KeyJ');
+    await page.waitForTimeout(55);
+    const attacking = await snap(page);
+    await page.keyboard.up('KeyJ');
+    check('按 J 进入 attack 状态并开始冷却', attacking.player.state === 'attack' && attacking.player.attackTimer > 0, `state=${attacking.player.state}`);
+    await waitFn(page, () => window.__DINO__.debug.snapshot().defeatedIds.includes('slime_1'), null, 700);
+    cur = await snap(page);
+    check('尾击命中两次伤害击败森林史莱姆', !cur.enemiesAlive.some((e) => e.id === 'slime_1') && cur.hp === 5);
+    check('击败敌人写入 defeatedIds', cur.defeatedIds.includes('slime_1'));
+    check('攻击冷却期间 HUD 反映冷却', (await page.locator('#skill-attack .skill-state').textContent()) !== '就绪' || attacking.player.attackCooldown > 0);
+    await page.waitForTimeout(120);
+    await shot(page, '05-slime-combat.png');
+
+    // 火焰吐息：空放火球
+    await page.waitForTimeout(350);
+    await tp(page, 2000);
+    await place(page, 2000, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await page.waitForTimeout(40);
+    await page.keyboard.press('KeyK');
+    await waitFn(page, () => window.__DINO__.debug.snapshot().projectiles >= 1, null, 500);
+    const fireShoot = await snap(page);
+    check('按 K 发射火球投射物', fireShoot.projectiles >= 1 && fireShoot.player.fireCooldown > 0.5, `projectiles=${fireShoot.projectiles}`);
+    const fireState = await page.locator('#skill-fire .skill-state').textContent();
+    check('吐息技能 HUD 显示发动 / 冷却秒数', fireState === '发动' || /^\d\.\ds$/.test(fireState), fireState);
+    await page.waitForTimeout(280);
+    const fireState2 = await page.locator('#skill-fire .skill-state').textContent();
+    check('吐息结束后技能 HUD 显示冷却倒计时', /^\d\.\ds$/.test(fireState2), fireState2);
+    await shot(page, '06-firebreath.png');
+    await waitFn(page, () => window.__DINO__.debug.snapshot().projectiles === 0, null, 1800);
+
+    // 火球击败另一只史莱姆
+    await page.waitForTimeout(900);
+    cur = await snap(page);
+    const slime2 = cur.enemiesAlive.find((e) => e.id === 'slime_2');
+    await place(page, slime2.x - 72, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await page.waitForTimeout(25);
+    await page.keyboard.press('KeyK');
+    await waitFn(page, () => window.__DINO__.debug.snapshot().defeatedIds.includes('slime_2'), null, 900);
+    cur = await snap(page);
+    check('火球命中并击败蘑菇山谷史莱姆', !cur.enemiesAlive.some((e) => e.id === 'slime_2') && cur.defeatedIds.includes('slime_2'));
+
+    // 隐藏宝箱
+    await tp(page, 1200);
+    await page.waitForTimeout(100);
+    const beforeChest = await snap(page);
+    await tp(page, 4846, 236);
+    await waitFn(page, () => window.__DINO__.debug.snapshot().chestOpened === true, null, 1500);
+    await page.waitForTimeout(80);
+    const afterChest = await snap(page);
+    check('接触隐藏宝箱打开并获得 8 金币', afterChest.chestOpened && afterChest.coins === beforeChest.coins + 8, `${beforeChest.coins} → ${afterChest.coins}`);
+    check('宝箱提示与 HUD 更新', (await text(page, '#toast')).includes('宝箱') && (await text(page, '#hud-coins')) === String(afterChest.coins), await text(page, '#toast'));
+    check('未越过检查点 2 时检查点索引保持为 1', afterChest.checkpointIndex === 1, `checkpointIndex=${afterChest.checkpointIndex}`);
+    check('宝箱与收集进度写入存档', (await readSave(page)).run.chestOpened === true && (await readSave(page)).run.fruits === 1);
+    await shot(page, '07-chest.png');
+    await tp(page, 1200);
+    await page.waitForTimeout(200);
+  });
+
+  // ================================================================ 3. 伤害、深坑与检查点
+  await step('3. 尖刺、深坑、滚刺球与检查点', async () => {
+    // 尖刺
+    await tp(page, 1200);
+    await setHp(page, 5);
+    await page.waitForTimeout(100);
+    await tp(page, 1300);
+    await waitFn(page, () => window.__DINO__.debug.snapshot().hp < 5, null, 1200);
+    const hit = await snap(page);
+    check('踩到尖刺扣 1 点生命并进入受伤无敌', hit.hp === 4 && hit.player.invulnTimer > 0, `hp=${hit.hp} invuln=${hit.player.invulnTimer.toFixed(2)}`);
+    check('受伤状态为 hurt、HUD 心减少 1 颗', hit.player.state === 'hurt' && (await page.locator('#hud-hearts .heart.empty').count()) === 1, hit.player.state);
+    await page.waitForTimeout(320);
+    const afterHit = await snap(page);
+    check('无敌时间内不会连续扣血', afterHit.hp === 4, `hp=${afterHit.hp}`);
+
+    // 深坑 → 回到最近检查点（检查点 1：x=2660）
+    await tp(page, 1200);
+    await setHp(page, 5);
+    await place(page, 2555, 560, { onGround: false, vx: 0, vy: 200, facing: 1 });
+    await waitFn(page, () => {
+      const s = window.__DINO__.debug.snapshot();
+      return s.hp === 4 && s.player.x < 2800 && s.player.onGround;
+    }, null, 3000);
+    await page.waitForTimeout(80);
+    const pit = await snap(page);
+    check('掉进深坑扣 1 点生命并回到最近检查点', pit.hp === 4 && pit.player.x > 2630 && pit.player.x < 2680, `x=${pit.player.x} hp=${pit.hp}`);
+    check('深坑重生后有短暂无敌与提示', pit.player.invulnTimer > 0.8 && (await text(page, '#toast')).includes('深坑'), `invuln=${pit.player.invulnTimer.toFixed(2)} / ${await text(page, '#toast')}`);
+
+    // 移动障碍：滚刺球
+    await tp(page, 1400);
+    await setHp(page, 5);
+    await page.waitForTimeout(80);
+    await tp(page, 4700);
+    await waitFn(page, () => window.__DINO__.debug.snapshot().hp < 5, null, 8000);
+    const roller = await snap(page);
+    check('被移动滚刺球撞到会扣血', roller.hp === 4, `hp=${roller.hp}`);
+    await tp(page, 4450);
+    await page.waitForTimeout(150);
+
+    // 区域切换：古老遗迹
+    await setHp(page, 5);
+    await tp(page, 5510);
+    await waitFn(page, () => window.__DINO__.debug.snapshot().zoneIndex === 2, null, 1000);
+    await page.waitForTimeout(150);
+    const zone = await snap(page);
+    check('进入第三区域古老遗迹', zone.zoneIndex === 2 && (await text(page, '#hud-zone-name')).trim() === '古老遗迹', await text(page, '#hud-zone-name'));
+    check('区域切换触发区域横幅', (await visible(page, '#zone-banner')) && (await text(page, '#zone-banner-name')).trim() === '古老遗迹', await text(page, '#zone-banner-name'));
+    check('经过检查点 2 后检查点索引为 2', zone.checkpointIndex === 2, `checkpointIndex=${zone.checkpointIndex}`);
+    await page.waitForTimeout(260);
+    await shot(page, '08-ruins-zone.png');
+  });
+
+  // ================================================================ 4. 存档刷新与继续游戏
+  let beforeReload = null;
+  await step('4. 自动存档、刷新页面与继续游戏', async () => {
+    await setHp(page, 4);
+    await page.waitForTimeout(1950); // 等待自动存档（1.6s 周期）
+    const raw = await readSave(page);
+    beforeReload = await snap(page);
+    check('进行中存档自动写入 localStorage', raw && raw.run && raw.run.active === true);
+    check('存档记录生命、金币、果实、检查点、宝箱', raw.run.hp === 4 && raw.run.coins === beforeReload.coins && raw.run.fruits === 1 && raw.run.checkpointIndex === 2 && raw.run.chestOpened === true, JSON.stringify({ hp: raw.run.hp, coins: raw.run.coins, fruits: raw.run.fruits, cp: raw.run.checkpointIndex }));
+    check('累计金币、已击败敌人随存档保存', raw.stats.totalCoins === beforeReload.coins && raw.run.defeated.includes('slime_1') && raw.run.defeated.includes('slime_2'));
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitFn(page, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await page.waitForTimeout(450);
+    check('刷新后回到主菜单', (await snap(page)).state === 'menu');
+    check('刷新后“继续游戏”按钮启用', !(await page.locator('#btn-continue').isDisabled()));
+    const sub = await text(page, '#continue-sub');
+    check('继续按钮显示检查点段数与金币', sub.includes('第 3 段') && sub.includes(`${beforeReload.coins} 金币`), sub);
+    await shot(page, '09-menu-continue.png');
+
+    await page.click('#btn-continue');
+    await waitFn(page, () => window.__DINO__.state === 'playing', null, 2000);
+    await blur(page);
+    await page.waitForTimeout(180);
+    const resumed = await snap(page);
+    check('继续游戏恢复到上次进度', resumed.state === 'playing' && resumed.hp === 4 && resumed.fruits === 1 && resumed.checkpointIndex === 2 && resumed.coins >= beforeReload.coins && resumed.coins <= beforeReload.coins + 2, JSON.stringify({ hp: resumed.hp, coins: resumed.coins, savedCoins: beforeReload.coins, fruits: resumed.fruits, cp: resumed.checkpointIndex }));
+    const collectedKept = beforeReload.collectedIds.every((id) => resumed.collectedIds.includes(id));
+    check('继续游戏恢复收集物与敌人状态', resumed.chestOpened === true && resumed.fruitsOnMap === 7 && collectedKept && resumed.defeatedIds.includes('slime_1') && resumed.defeatedIds.includes('slime_2') && !resumed.enemiesAlive.some((e) => e.id === 'slime_1' || e.id === 'slime_2') && resumed.coinsOnMap <= beforeReload.coinsOnMap && resumed.coinsOnMap >= beforeReload.coinsOnMap - 8, `fruitsOnMap=${resumed.fruitsOnMap} coinsOnMap=${resumed.coinsOnMap}/${beforeReload.coinsOnMap} collectedKept=${collectedKept}`);
+    check('继续游戏从最近检查点出生且时间延续', resumed.player.x > 5400 && resumed.player.x < 5450 && resumed.time >= beforeReload.time, `x=${resumed.player.x} time=${resumed.time.toFixed(1)}s`);
+    check('恢复进度后 HUD 同步', (await text(page, '#hud-coins')) === String(resumed.coins) && (await text(page, '#hud-fruits')) === '1/8' && (await page.locator('#hud-hearts .heart.empty').count()) === 1);
+    check('继续游戏提示恢复成功', (await text(page, '#toast')).includes('恢复'), await text(page, '#toast'));
+    await page.waitForTimeout(250);
+    await shot(page, '10-resumed-ruins.png');
+  });
+
+  // ================================================================ 5. Boss 与通关结算
+  await step('5. Boss 战、屏障、终点与通关结算', async () => {
+    let s = await snap(page);
+    check('读档后 Boss 尚未唤醒且血量为 18', s.bossState === 'sleep' && s.bossHp === 18 && s.barrierOpen === false, `bossState=${s.bossState} hp=${s.bossHp}`);
+
+    // 先走到检查点 3（x=5980），此时还没越过唤醒线 6040
+    await tp(page, 5990);
+    await waitFn(page, () => window.__DINO__.debug.snapshot().checkpointIndex === 3, null, 1200);
+    await page.waitForTimeout(120);
+    s = await snap(page);
+    check('检查点 3 在 Boss 苏醒前点亮', s.checkpointIndex === 3 && s.bossAwake === false, `cp=${s.checkpointIndex} bossState=${s.bossState}`);
+
+    await tp(page, 6100);
+    await waitFn(page, () => window.__DINO__.debug.snapshot().bossAwake === true, null, 1200);
+    await page.waitForTimeout(120);
+    s = await snap(page);
+    check('越过触发线唤醒遗迹守卫', s.bossAwake === true, `bossState=${s.bossState}`);
+    check('Boss 血条出现且名称正确', (await visible(page, '#boss-bar')) && (await text(page, '#boss-name')).includes('苔藓巨像') && (await text(page, '#boss-hp-text')).includes('18'), `${await text(page, '#boss-name')} / ${await text(page, '#boss-hp-text')}`);
+    check('Boss 苏醒提示出现', (await text(page, '#toast')).includes('守卫'), await text(page, '#toast'));
+    await shot(page, '11-boss-awake.png');
+
+    // 屏障阻挡
+    await place(page, 6800, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(650);
+    await page.keyboard.up('ArrowRight');
+    const blocked = await snap(page);
+    check('未击败 Boss 时屏障挡住去路', blocked.player.x <= 6816 && blocked.player.x >= 6808 && blocked.barrierOpen === false, `x=${blocked.player.x}`);
+    check('屏障阻挡期间出现提示', (await text(page, '#toast')).length > 0, await text(page, '#toast'));
+
+    // 真实按键尾击 Boss（调试接口仅用于贴位与回血兜底，伤害全部来自真实 J 键）
+    let hits = 0;
+    let guardHeals = 0;
+    let finalHpBefore = null;
+    for (let i = 0; i < 30 && hits < 9; i += 1) {
+      let cur = await snap(page);
+      if (cur.state !== 'playing') break;
+      const boss = cur.enemiesAlive.find((e) => e.id === 'boss');
+      if (!boss) break;
+      if (cur.player.attackCooldown > 0.03) {
+        await page.waitForTimeout(120);
+        continue;
+      }
+      if (cur.hp <= 1) {
+        await setHp(page, 5);
+        guardHeals += 1;
+        cur = await snap(page);
+      }
+      await place(page, boss.x - 58, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+      await page.waitForTimeout(18);
+      if (cur.bossHp <= 2) {
+        await setHp(page, 4);
+        finalHpBefore = 4;
+      }
+      const prevHp = cur.bossHp;
+      await page.keyboard.press('KeyJ');
+      try {
+        await waitFn(page, (prev) => {
+          const x = window.__DINO__.debug.snapshot();
+          const b = x.enemiesAlive.find((e) => e.id === 'boss');
+          return !b || x.bossHp <= prev - 2;
+        }, prevHp, 650);
+        hits += 1;
+      } catch {
+        /* 攻击被 Boss 位移躲开或处于冷却，下一轮重试 */
+      }
+      await page.waitForTimeout(80);
+    }
+    await waitFn(page, () => window.__DINO__.debug.snapshot().bossDefeated === true, null, 1500);
+    await page.waitForTimeout(120);
+    s = await snap(page);
+    check('通过真实尾击按键对 Boss 造成 9 次有效伤害', hits === 9, `hits=${hits} guardHeals=${guardHeals}`);
+    check('Boss 被击败、屏障解除', s.bossDefeated === true && s.barrierOpen === true && !s.enemiesAlive.some((e) => e.id === 'boss') && s.defeatedIds.includes('boss') && s.bossHp === 0);
+    check('击败 Boss 后回复 1 点生命（4 → 5）', finalHpBefore === 4 && s.hp === 5, `hp=${s.hp}`);
+    await page.waitForFunction(() => document.getElementById('boss-bar').classList.contains('hidden'), null, { timeout: 800 });
+    check('Boss 击败后血条隐藏', await page.evaluate(() => document.getElementById('boss-bar').classList.contains('hidden')));
+    await shot(page, '12-boss-defeated.png');
+
+    // 走向森林之门
+    await tp(page, 6950);
+    await page.waitForTimeout(80);
+    await page.keyboard.down('ArrowRight');
+    await waitFn(page, () => ['victory', 'result'].includes(window.__DINO__.state), null, 2200);
+    await page.keyboard.up('ArrowRight');
+    const vic = await snap(page);
+    check('越过终点触发胜利演出', vic.state === 'victory' || vic.state === 'result', `state=${vic.state}`);
+    if (vic.state === 'victory') {
+      await page.waitForTimeout(350);
+      await shot(page, '13-victory.png');
+    }
+    await waitFn(page, () => window.__DINO__.state === 'result', null, 3500);
+    await page.waitForTimeout(300);
+    s = await snap(page);
+    winScore = s.lastResult?.score || 0;
+    check('通关结算界面出现且判定为胜利', s.state === 'result' && s.resultType === 'win' && s.lastResult?.won === true);
+    const resUi = await page.evaluate(() => ({
+      visible: !document.getElementById('overlay-result').classList.contains('hidden'),
+      title: document.getElementById('result-title').textContent,
+      kicker: document.getElementById('result-kicker').textContent,
+      desc: document.getElementById('result-desc').textContent,
+      stats: document.querySelectorAll('#result-stats .result-stat').length,
+      score: document.getElementById('result-score').textContent.replace(/\s+/g, ' ').trim(),
+      panelClass: document.getElementById('result-panel').className,
+      retryText: document.getElementById('btn-result-retry').textContent,
+      homeText: document.getElementById('btn-result-home').textContent,
+      hudHidden: document.getElementById('hud').classList.contains('hidden'),
+    }));
+    check('结算面板文案与统计卡完整', resUi.visible && resUi.title.includes('冒险成功') && resUi.stats === 3 && resUi.hudHidden, `${resUi.kicker} / ${resUi.title} / ${resUi.stats} 张统计卡`);
+    check('结算显示金币、果实、通关时间与得分', s.lastResult.fruits === 1 && s.lastResult.coins >= 8 && s.lastResult.time > 1 && winScore > 0 && s.lastResult.chestOpened === true, JSON.stringify({ coins: s.lastResult.coins, fruits: s.lastResult.fruits, time: +s.lastResult.time.toFixed(1), score: winScore }));
+    check('结算面板显示新纪录与时间奖励', s.lastResult.isNewBest === true && resUi.score.includes('NEW RECORD') && resUi.score.includes('时间奖励') && s.lastResult.score === s.lastResult.bestScore, resUi.score);
+    check('通关写入累计数据与最佳成绩', s.saveCompleted === true && s.saveBest.score === winScore && s.saveStats.wins === 1 && s.saveRunActive === false, JSON.stringify({ best: s.saveBest.score, wins: s.saveStats.wins }));
+    check('结算按钮文案正确', resUi.retryText === '重新挑战' && resUi.homeText === '返回首页', `${resUi.retryText} / ${resUi.homeText}`);
+    await shot(page, '14-result-win.png');
+
+    const winResult = s.lastResult;
+    // 重新挑战：重置关卡与单局数据，但保留累计数据
+    await page.click('#btn-result-retry');
+    await waitFn(page, () => window.__DINO__.state === 'playing', null, 2000);
+    await blur(page);
+    await page.waitForTimeout(150);
+    s = await snap(page);
+    check('结算界面“重新挑战”开始全新一局', s.state === 'playing' && s.hp === 5 && s.coins === 0 && s.fruits === 0 && s.time < 0.9 && s.checkpointIndex === 0 && s.bossHp === 18 && s.bossDefeated === false && s.barrierOpen === false && s.chestOpened === false && s.fruitsOnMap === 8 && s.enemiesAlive.length === 8, JSON.stringify({ hp: s.hp, coins: s.coins, time: +s.time.toFixed(2), enemies: s.enemiesAlive.length }));
+    check('重新挑战保留累计金币、最佳成绩与通关次数', s.saveCompleted === true && s.saveBest.score === winScore && s.saveStats.wins === 1 && s.saveStats.totalCoins >= winResult.coins && s.saveRunActive === true, `totalCoins=${s.saveStats.totalCoins} winCoins=${winResult.coins}`);
+    await page.waitForTimeout(250);
+    await shot(page, '15-fresh-retry.png');
+  });
+
+  // ================================================================ 6. 暂停、HUD 按钮、静音、失败与重置
+  await step('6. 暂停冻结、HUD 按钮、静音、失败结算与重置', async () => {
+    // Esc 暂停
+    await page.keyboard.press('Escape');
+    await waitFn(page, () => window.__DINO__.state === 'paused', null, 1000);
+    await page.waitForTimeout(80);
+    check('Esc 暂停并弹出暂停面板', (await visible(page, '#overlay-pause')) === true);
+    const p1 = await snap(page);
+    const pauseCanvas1 = await dataUrl(page);
+    await page.waitForTimeout(550);
+    const p2 = await snap(page);
+    const pauseCanvas2 = await dataUrl(page);
+    check('暂停时关卡时间与角色位置完全冻结', Math.abs(p2.time - p1.time) < 0.0001 && p2.player.x === p1.player.x && p2.player.y === p1.player.y, `Δt=${(p2.time - p1.time).toFixed(4)}`);
+    check('暂停时画面静止（逻辑与渲染均停止）', pauseCanvas1 === pauseCanvas2);
+    await shot(page, '16-pause.png');
+    await page.keyboard.press('Escape');
+    await waitFn(page, () => window.__DINO__.state === 'playing', null, 1000);
+    await page.waitForTimeout(320);
+    const p3 = await snap(page);
+    check('再次按 Esc 恢复游戏且计时继续', p3.state === 'playing' && p3.time > p1.time + 0.15 && !(await visible(page, '#overlay-pause')), `Δt=${(p3.time - p1.time).toFixed(2)}s`);
+
+    // HUD 暂停按钮 → 重新开始
+    await page.click('#btn-pause');
+    await waitFn(page, () => window.__DINO__.state === 'paused', null, 1000);
+    await page.waitForSelector('#overlay-pause', { state: 'visible' });
+    await page.click('#btn-restart');
+    await waitFn(page, () => window.__DINO__.state === 'playing', null, 1000);
+    await blur(page);
+    await page.waitForTimeout(300);
+    let s = await snap(page);
+    check('暂停面板“重新开始”重置本局并关闭面板', s.state === 'playing' && s.time < 0.8 && s.coins === 0 && s.checkpointIndex === 0 && !(await visible(page, '#overlay-pause')));
+
+    // HUD 暂停按钮 → 返回主菜单
+    await page.click('#btn-pause');
+    await waitFn(page, () => window.__DINO__.state === 'paused', null, 1000);
+    await page.waitForSelector('#overlay-pause', { state: 'visible' });
+    await page.click('#btn-pause-home');
+    await waitFn(page, () => window.__DINO__.state === 'menu', null, 1000);
+    await page.waitForTimeout(200);
+    check('暂停面板“返回主菜单”回到首页', (await visible(page, '#screen-menu')) && !(await visible(page, '#hud')) && !(await visible(page, '#overlay-pause')));
+    check('存在进行中存档时继续按钮启用并显示段数', !(await page.locator('#btn-continue').isDisabled()) && (await text(page, '#continue-sub')).includes('第 1 段'), await text(page, '#continue-sub'));
+    const homeRecord = await text(page, '#home-record');
+    check('首页记录展示最佳成绩与通关次数', homeRecord.includes('最佳纪录') && homeRecord.includes(`${winScore} 分`) && homeRecord.includes('已通关 1 次'), homeRecord.replace(/\s+/g, ' ').trim().slice(0, 80));
+    await shot(page, '17-menu-record.png');
+
+    // 从首页继续
+    await page.click('#btn-continue');
+    await waitFn(page, () => window.__DINO__.state === 'playing', null, 2000);
+    await blur(page);
+    await page.waitForTimeout(200);
+    s = await snap(page);
+    check('返回首页后仍可继续刚才重新开始的一局', s.state === 'playing' && s.saveRunActive === true && s.time < 2 && s.hp === 5, `time=${s.time.toFixed(2)}`);
+
+    // HUD 静音按钮
+    const mutedBefore = (await snap(page)).settings.muted;
+    await page.click('#btn-mute');
+    await page.waitForTimeout(100);
+    s = await snap(page);
+    const muteBtn = await page.evaluate(() => {
+      const b = document.getElementById('btn-mute');
+      return { pressed: b.getAttribute('aria-pressed'), text: b.textContent.trim(), muted: b.classList.contains('is-muted') };
+    });
+    check('HUD 静音按钮切换静音设置并持久化', s.settings.muted === !mutedBefore && (await readSave(page)).settings.muted === !mutedBefore && muteBtn.pressed === 'true', JSON.stringify(muteBtn));
+    await page.click('#btn-mute');
+    await page.waitForTimeout(100);
+    check('再次点击静音按钮恢复声音', (await snap(page)).settings.muted === false && (await page.evaluate(() => document.getElementById('btn-mute').getAttribute('aria-pressed'))) === 'false');
+
+    // 失败流程
+    await setHp(page, 1);
+    await place(page, 2555, 560, { onGround: false, vx: 0, vy: 200, facing: 1 });
+    await waitFn(page, () => ['dying', 'result'].includes(window.__DINO__.state), null, 1500);
+    await waitFn(page, () => window.__DINO__.state === 'result', null, 3500);
+    await page.waitForTimeout(300);
+    s = await snap(page);
+    const loseUi = await page.evaluate(() => ({
+      title: document.getElementById('result-title').textContent,
+      kicker: document.getElementById('result-kicker').textContent,
+      desc: document.getElementById('result-desc').textContent,
+      zone: document.querySelector('#result-score .result-zone')?.textContent || '',
+      stats: document.querySelectorAll('#result-stats .result-stat').length,
+      panelClass: document.getElementById('result-panel').className,
+      retryText: document.getElementById('btn-result-retry').textContent,
+      homeText: document.getElementById('btn-result-home').textContent,
+      visible: !document.getElementById('overlay-result').classList.contains('hidden'),
+    }));
+    check('生命归零进入失败结算', s.state === 'result' && s.resultType === 'lose' && s.lastResult?.won === false && s.hp === 0);
+    check('失败面板显示“游戏结束”与止步区域', loseUi.visible && loseUi.title === '游戏结束' && loseUi.kicker.includes('FAILED') && loseUi.stats === 3 && loseUi.zone.length > 0 && loseUi.desc.includes('倒下了'), `${loseUi.kicker} / ${loseUi.title} / ${loseUi.desc}`);
+    check('失败后清除进行中存档但保留累计数据', s.saveRunActive === false && s.saveRunActive === false && s.saveStats.wins === 1 && s.saveBest.score === winScore);
+    check('失败面板按钮文案为重新挑战 / 返回主菜单', loseUi.retryText === '重新挑战' && loseUi.homeText === '返回主菜单', `${loseUi.retryText} / ${loseUi.homeText}`);
+    await shot(page, '18-result-lose.png');
+
+    await page.click('#btn-result-retry');
+    await waitFn(page, () => window.__DINO__.state === 'playing', null, 2000);
+    await blur(page);
+    await page.waitForTimeout(250);
+    s = await snap(page);
+    check('失败结算“重新挑战”开始新一局', s.state === 'playing' && s.hp === 5 && s.coins === 0 && s.time < 0.9 && s.saveRunActive === true && s.lastResult === null);
+    await page.click('#btn-pause');
+    await waitFn(page, () => window.__DINO__.state === 'paused', null, 1000);
+    await page.waitForSelector('#overlay-pause', { state: 'visible' });
+    await page.click('#btn-pause-home');
+    await waitFn(page, () => window.__DINO__.state === 'menu', null, 1000);
+    await page.waitForTimeout(150);
+
+    // 重置全部存档
+    await page.click('#btn-settings');
+    await page.waitForSelector('#overlay-settings', { state: 'visible' });
+    await page.locator('#set-sfx').fill('55');
+    await page.locator('#set-music').fill('15');
+    await page.click('#btn-reset-save');
+    await page.waitForSelector('#overlay-confirm', { state: 'visible' });
+    await shot(page, '19-confirm-reset.png');
+    await page.click('#btn-confirm-reset');
+    await page.waitForTimeout(250);
+    s = await snap(page);
+    const afterReset = await readSave(page);
+    check('确认重置后存档恢复初始值', s.saveCompleted === false && s.saveBest === null && s.saveStats.totalCoins === 0 && s.saveStats.wins === 0 && s.saveRunActive === false && s.settings.sfx === 0.7 && s.settings.music === 0.35 && s.settings.muted === false, JSON.stringify({ settings: s.settings, stats: s.saveStats }));
+    check('重置确认与设置弹窗关闭', !(await visible(page, '#overlay-confirm')) && !(await visible(page, '#overlay-settings')));
+    check('重置后首页继续按钮禁用且数值刷新', (await page.locator('#btn-continue').isDisabled()) && (await text(page, '#continue-sub')).includes('暂无存档') && (await page.locator('#home-record').textContent()).includes('冒险日志') && (await readSave(page)).run === null, (await text(page, '#home-record')).replace(/\s+/g, ' ').trim().slice(0, 60));
+    await page.click('#btn-settings');
+    await page.waitForSelector('#overlay-settings', { state: 'visible' });
+    check('设置滑杆随重置同步回默认', (await page.locator('#set-sfx').inputValue()) === '70' && (await text(page, '#set-sfx-val')) === '70%' && (await page.locator('#set-music').inputValue()) === '35');
+    await page.click('#btn-settings-done');
+    await page.waitForSelector('#overlay-settings', { state: 'hidden' });
+  });
+
+  // ================================================================ 7. 损坏存档容错
+  await step('7. localStorage 损坏与非法规存档容错', async () => {
+    await page.evaluate((key) => localStorage.setItem(key, '{ this is not json !!!'), SAVE_KEY);
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitFn(page, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await page.waitForTimeout(850);
+    let s = await snap(page);
+    const corrupted = await page.evaluate(() => ({ flag: window.__DINO__.saveSystem.corrupted, toast: document.getElementById('toast').textContent, saved: localStorage.getItem('dino-adventure-save-v1') }));
+    check('损坏 JSON 不会导致崩溃，安全回到默认存档', s.state === 'menu' && s.saveCompleted === false && s.saveBest === null && s.saveRunActive === false && s.saveStats.totalCoins === 0 && corrupted.flag === true);
+    check('损坏存档被默认值覆盖并给出提示', corrupted.saved && JSON.parse(corrupted.saved).version === 1 && corrupted.toast.length > 0, `toast: ${corrupted.toast}`);
+    check('损坏存档下继续按钮禁用', await page.locator('#btn-continue').isDisabled());
+
+    // 部分字段非法的存档：逐字段清洗
+    const dirty = {
+      version: 1,
+      settings: { sfx: 99, music: -3, muted: 'yes' },
+      stats: { totalCoins: 'abc', wins: -4, runsStarted: 'x' },
+      completed: 1,
+      best: { score: 'NaN', time: -5 },
+      run: { active: true, coins: -50, hp: 99, checkpointIndex: 99, fruits: 500, time: -10, collected: [1, 'fruit_1', null], defeated: 'oops', chestOpened: 0 },
+    };
+    await page.evaluate(({ key, dirty }) => localStorage.setItem(key, JSON.stringify(dirty)), { key: SAVE_KEY, dirty });
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitFn(page, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await page.waitForTimeout(300);
+    s = await snap(page);
+    const dirtyRun = await page.evaluate(() => { const run = window.__DINO__.save.run; return { run: run ? { ...run } : null }; });
+    check('非法设置/统计字段被清洗并夹紧范围', s.settings.sfx === 1 && s.settings.music === 0 && s.settings.muted === true && s.saveStats.totalCoins === 0 && s.saveStats.wins === 0 && s.saveBest === null, JSON.stringify({ settings: s.settings, stats: s.saveStats }));
+    check('非法的进行中存档被清洗为合法数值', dirtyRun.run.active === true && dirtyRun.run.coins === 0 && dirtyRun.run.hp === 5 && dirtyRun.run.checkpointIndex === 3 && dirtyRun.run.fruits === 1, JSON.stringify({ active: dirtyRun.run.active, coins: dirtyRun.run.coins, hp: dirtyRun.run.hp, cp: dirtyRun.run.checkpointIndex, fruits: dirtyRun.run.fruits }));
+    check('部分损坏存档仍可继续', !(await page.locator('#btn-continue').isDisabled()));
+    await page.click('#btn-continue');
+    await waitFn(page, () => window.__DINO__.state === 'playing', null, 2000);
+    await blur(page);
+    await page.waitForTimeout(250);
+    s = await snap(page);
+    check('从清洗后的存档继续游戏不崩溃且状态合法', s.state === 'playing' && s.hp === 5 && s.checkpointIndex === 3 && s.player.x > 5900 && s.player.x < 6000, `x=${s.player.x} cp=${s.checkpointIndex}`);
+    await page.evaluate((key) => localStorage.removeItem(key), SAVE_KEY);
+  });
+
+  await context.close();
+
+  // ================================================================ 8. 手机横屏触控与竖屏提示
+  await step('8. 手机横屏触控与竖屏旋转提示', async () => {
+    const mobileBag = [];
+    const mctx = await browser.newContext({
+      viewport: { width: 844, height: 390 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 1,
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36',
+    });
+    const mp = await mctx.newPage();
+    const mb = watch(mp);
+    mobileBag.push(mb);
+    await mp.goto(BASE, { waitUntil: 'networkidle' });
+    await waitFn(mp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await mp.waitForTimeout(600);
+    check('触屏设备识别为 is-touch 模式', await mp.evaluate(() => document.body.classList.contains('is-touch') && matchMedia('(pointer: coarse)').matches));
+    check('横屏时触控按钮在首页隐藏、旋转提示隐藏', !(await visible(mp, '#touch-controls')) && !(await visible(mp, '#rotate-hint')));
+    const ms = await mp.evaluate(() => {
+      const r = document.getElementById('stage').getBoundingClientRect();
+      return { w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, x: r.x, y: r.y };
+    });
+    check('手机横屏舞台适配 844×390 窗口', ms.w <= ms.vw && ms.h <= ms.vh && ms.x >= -1 && ms.y >= -1 && Math.abs(ms.w / ms.h - 16 / 9) < 0.02, `${ms.w.toFixed(0)}×${ms.h.toFixed(0)}`);
+
+    await mp.tap('#btn-start');
+    await waitFn(mp, () => window.__DINO__.state === 'playing', null, 2500);
+    await mp.waitForTimeout(350);
+    check('点按开始后横屏显示触控按钮', await visible(mp, '#touch-controls'));
+    const btnCount = await mp.locator('#touch-controls [data-action]').count();
+    check('触控按钮包含左右/跳/尾击/冲刺/吐息 6 个', btnCount === 6, `${btnCount} 个`);
+    await shot(mp, '20-mobile-landscape.png');
+
+    const cdp = await mctx.newCDPSession(mp);
+    const center = async (sel) => {
+      const b = await mp.locator(sel).boundingBox();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const rightC = await center('#touch-controls [data-action="right"]');
+    const jumpC = await center('#touch-controls [data-action="jump"]');
+    const attackC = await center('#touch-controls [data-action="attack"]');
+    const fireC = await center('#touch-controls [data-action="fire"]');
+    const dashC = await center('#touch-controls [data-action="dash"]');
+
+    // 单指按住右移
+    const m0 = await snap(mp);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rightC.x, y: rightC.y, id: 1 }] });
+    await mp.waitForTimeout(60);
+    const pressedClass = await mp.evaluate(() => document.querySelector('#touch-controls [data-action="right"]').classList.contains('is-down'));
+    await mp.waitForTimeout(420);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await mp.waitForTimeout(80);
+    const m1 = await snap(mp);
+    check('触屏按住右键角色持续右移并有按下反馈', m1.player.x - m0.player.x > 50 && m1.player.facing === 1 && pressedClass, `Δx=${(m1.player.x - m0.player.x).toFixed(1)} pressed=${pressedClass}`);
+    await mp.waitForTimeout(350);
+
+    // 多指：按住右键同时点跳
+    const m2 = await snap(mp);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rightC.x, y: rightC.y, id: 1 }] });
+    await mp.waitForTimeout(120);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rightC.x, y: rightC.y, id: 1 }, { x: jumpC.x, y: jumpC.y, id: 2 }] });
+    await mp.waitForTimeout(90);
+    const mJump = await snap(mp);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check('触屏支持多指同时移动与跳跃', mJump.player.jumpsUsed >= 1 && !mJump.player.onGround && mJump.player.vx > 0, JSON.stringify({ jumpsUsed: mJump.player.jumpsUsed, onGround: mJump.player.onGround, vx: mJump.player.vx }));
+    await mp.waitForTimeout(1100);
+    check('松开触控后角色回到待机', (await snap(mp)).player.state === 'idle' || (await snap(mp)).player.state === 'run', (await snap(mp)).player.state);
+    await waitFn(mp, () => window.__DINO__.debug.snapshot().player.onGround, null, 1500);
+
+    // 触屏点按：尾击、吐息、冲刺
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: attackC.x, y: attackC.y, id: 3 }] });
+    await mp.waitForTimeout(50);
+    const mAtk = await snap(mp);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check('触屏尾击按钮触发攻击', mAtk.player.state === 'attack' && mAtk.player.attackCooldown > 0, `state=${mAtk.player.state}`);
+    await mp.waitForTimeout(420);
+
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: fireC.x, y: fireC.y, id: 4 }] });
+    await mp.waitForTimeout(110);
+    const mFire = await snap(mp);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check('触屏吐息按钮发射火球', mFire.projectiles >= 1 && mFire.player.fireCooldown > 0, `projectiles=${mFire.projectiles}`);
+    await mp.waitForTimeout(300);
+
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: dashC.x, y: dashC.y, id: 5 }] });
+    await waitFn(mp, () => {
+      const p = window.__DINO__.debug.snapshot().player;
+      return p.dashTimer > 0 || p.dashCooldown > 0.5;
+    }, null, 600);
+    const mDash = await snap(mp);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check('触屏冲刺按钮触发冲刺', mDash.player.dashTimer > 0 || mDash.player.dashCooldown > 0.5, `state=${mDash.player.state} dashTimer=${mDash.player.dashTimer.toFixed(2)} cd=${mDash.player.dashCooldown.toFixed(2)}`);
+
+    // 暂停按钮（触屏点按）
+    await mp.waitForTimeout(400);
+    await mp.tap('#btn-pause');
+    await waitFn(mp, () => window.__DINO__.state === 'paused', null, 1200);
+    check('触屏点按 HUD 暂停按钮可暂停并隐藏触控按钮', (await mp.evaluate(() => window.__DINO__.state === 'paused')) && !(await visible(mp, '#touch-controls')) && (await visible(mp, '#overlay-pause')));
+    await mp.tap('#btn-resume');
+    await waitFn(mp, () => window.__DINO__.state === 'playing', null, 1200);
+    check('触屏点按继续游戏恢复并重新显示触控按钮', await visible(mp, '#touch-controls'));
+    await mctx.close();
+
+    // 竖屏提示
+    const pctx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    });
+    const pp = await pctx.newPage();
+    watch(pp);
+    await pp.goto(BASE, { waitUntil: 'networkidle' });
+    await waitFn(pp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await pp.waitForTimeout(500);
+    const rotate = await pp.evaluate(() => {
+      const el = document.getElementById('rotate-hint');
+      const cs = getComputedStyle(el);
+      return { display: cs.display, visible: cs.display !== 'none' && cs.visibility !== 'hidden', text: el.textContent.replace(/\s+/g, ' ').trim() };
+    });
+    check('手机竖屏显示“请旋转设备”提示', rotate.visible, rotate.text);
+    await shot(pp, '21-mobile-portrait.png');
+    await pctx.close();
+  });
+
+  // ================================================================ 9. 运行期错误汇总
+  beginSection('9. 运行期错误检查');
+  const consoleErrors = bags.flatMap((b) => b.consoleErrors);
+  const pageErrors = bags.flatMap((b) => b.pageErrors);
+  const failedRequests = bags.flatMap((b) => b.failed);
+  check('全流程无未捕获运行时异常', pageErrors.length === 0, pageErrors.join(' | '));
+  check('全流程无 console.error', consoleErrors.length === 0, consoleErrors.join(' | '));
+  check('全流程无资源加载失败', failedRequests.length === 0, failedRequests.join(' | '));
+  check('所有测试页面均成功识别游戏实例', bags.length >= 3, `${bags.length} 个页面`);
+} catch (err) {
+  check('测试脚本未预期中断', false, String(err?.stack || err).split('\n').slice(0, 3).join(' / '));
+} finally {
+  await browser.close();
+}
+
+// ------------------------------------------------------------------ 汇总
+const failed = results.filter((r) => !r.passed);
+console.log(`\n================ 测试汇总 ================`);
+console.log(`通过 ${results.length - failed.length} / ${results.length}，失败 ${failed.length}`);
+if (failed.length) {
+  console.log('失败项：');
+  for (const f of failed) console.log(`  ✗ [${f.section}] ${f.name}${f.detail ? ` — ${f.detail}` : ''}`);
+}
+fs.writeFileSync(path.join(SHOTS, 'report.json'), JSON.stringify({ when: new Date().toISOString(), base: BASE, browser: BROWSER, results }, null, 2));
+process.exitCode = failed.length ? 1 : 0;

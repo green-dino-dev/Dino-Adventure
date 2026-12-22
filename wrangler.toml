@@ -1,0 +1,6 @@
+# Cloudflare Pages 配置
+# 方式一：Cloudflare Dashboard 连接 GitHub 仓库时填写 Build command = `npm run build`，输出目录 = `dist`
+# 方式二：`npx wrangler login` 后执行 `npx wrangler pages deploy dist --project-name=dino-adventure`
+name = "dino-adventure"
+compatibility_date = "2026-12-22"
+pages_build_output_dir = "./dist"

@@ -1,0 +1,713 @@
+// 主角小恐龙「豆豆」：物理运动 + 操作手感 + 原创像素精灵绘制。
+// 精灵完全由 Canvas 2D 像素块拼成，未使用任何外部或商业游戏素材。
+
+import { PLAYER, WORLD } from '../config.js';
+
+function approach(value, target, delta) {
+  if (value < target) return Math.min(value + delta, target);
+  if (value > target) return Math.max(value - delta, target);
+  return target;
+}
+
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), max);
+}
+
+const NORMAL_PALETTE = {
+  body: '#5fcf5a',
+  bodyDark: '#3da34c',
+  bodyLight: '#95ea82',
+  belly: '#dcf394',
+  bellyShadow: '#b9df77',
+  spike: '#ffb84d',
+  spikeDark: '#e88f2f',
+  eye: '#ffffff',
+  pupil: '#1b3529',
+  mouth: '#294a36',
+  cheek: '#ff9a9a',
+  foot: '#f2e79a',
+  tongue: '#ff8e8e',
+};
+
+const GHOST_PALETTE = {
+  body: '#8fe7ff',
+  bodyDark: '#62c9e8',
+  bodyLight: '#d9fbff',
+  belly: '#c9f6ff',
+  bellyShadow: '#a7e6f5',
+  spike: '#ffe6b8',
+  spikeDark: '#f4c68f',
+  eye: '#e6fcff',
+  pupil: '#3a9ab5',
+  mouth: '#3a9ab5',
+  cheek: '#8fe7ff',
+  foot: '#e6fcff',
+  tongue: '#a9edff',
+};
+
+export class Dinosaur {
+  constructor(spawn = { x: 120, y: 400 }) {
+    this.width = PLAYER.width;
+    this.height = PLAYER.height;
+    this.reset(spawn);
+  }
+
+  reset(spawn = { x: 120, y: 400 }) {
+    this.x = spawn.x;
+    this.y = spawn.y;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = 1;
+    this.onGround = false;
+    this.jumpsUsed = 0;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.canJumpCut = false;
+
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
+    this.dashDir = 1;
+    this.ghostTimer = 0;
+
+    this.attackTimer = 0;
+    this.attackCooldown = 0;
+    this.breathTimer = 0;
+    this.fireCooldown = 0;
+
+    this.invulnTimer = 0;
+    this.hurtTimer = 0;
+    this.landTimer = 0;
+
+    this.runPhase = 0;
+    this.blinkTimer = 1.6 + Math.random() * 2.2;
+    this.blinkDuration = 0;
+    this.victoryPose = false;
+    this.jumpCount = 0;
+  }
+
+  get centerX() {
+    return this.x + this.width / 2;
+  }
+
+  get bottom() {
+    return this.y + this.height;
+  }
+
+  isInvulnerable() {
+    return this.invulnTimer > 0 || this.dashTimer > 0 || this.victoryPose;
+  }
+
+  get isBlinking() {
+    return this.blinkDuration > 0;
+  }
+
+  get attackProgress() {
+    return 1 - clamp(this.attackTimer / PLAYER.attackTime, 0, 1);
+  }
+
+  /**
+   * 每帧更新。input 为 null 时表示“失去控制”（胜利/失败动画阶段），仍保留重力与碰撞。
+   */
+  update(dt, input, game) {
+    const control = Boolean(input) && !this.victoryPose && game.state === 'playing';
+
+    // ---------- 计时器
+    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    this.attackTimer = Math.max(0, this.attackTimer - dt);
+    this.breathTimer = Math.max(0, this.breathTimer - dt);
+    this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+    this.landTimer = Math.max(0, this.landTimer - dt);
+    this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+
+    // 眨眼
+    this.blinkTimer -= dt;
+    if (this.blinkTimer <= 0) {
+      this.blinkDuration = 0.12;
+      this.blinkTimer = 2.1 + Math.random() * 2.8;
+    }
+    this.blinkDuration = Math.max(0, this.blinkDuration - dt);
+
+    // ---------- 输入（仅可操控时）
+    if (control) {
+      const left = input.isDown('left');
+      const right = input.isDown('right');
+      const move = (right ? 1 : 0) - (left ? 1 : 0);
+      const canAct = this.hurtTimer <= 0;
+
+      // 水平移动
+      if (this.dashTimer <= 0) {
+        if (canAct && move !== 0) {
+          this.facing = move;
+          const target = move * PLAYER.runSpeed;
+          const accel = this.onGround ? PLAYER.groundAccel : PLAYER.airAccel;
+          const reversing = this.vx !== 0 && Math.sign(this.vx) !== move;
+          this.vx = approach(this.vx, target, accel * (reversing ? 1.7 : 1) * dt);
+        } else {
+          const decel = this.onGround ? (canAct ? PLAYER.groundFriction : 1100) : PLAYER.airDrag;
+          this.vx = approach(this.vx, 0, decel * dt);
+        }
+      }
+
+      // 跳跃输入缓冲 & 可变跳跃高度
+      if (input.consumePressed('jump') && canAct) {
+        this.jumpBufferTimer = PLAYER.jumpBuffer;
+      }
+      if (this.canJumpCut && !input.isDown('jump') && this.vy < 0) {
+        this.vy *= PLAYER.jumpCutMultiplier;
+        this.canJumpCut = false;
+      }
+
+      // 土狼时间
+      if (this.onGround) this.coyoteTimer = PLAYER.coyoteTime;
+      else this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+
+      if (this.jumpBufferTimer > 0 && this.dashTimer <= 0 && canAct) {
+        if (this.coyoteTimer > 0) {
+          this._doJump(PLAYER.jumpVelocity, game, false);
+          this.jumpsUsed = 1;
+          this.coyoteTimer = 0;
+          this.jumpBufferTimer = 0;
+        } else if (this.jumpsUsed < 2) {
+          this._doJump(PLAYER.doubleJumpVelocity, game, true);
+          this.jumpsUsed = 2;
+          this.jumpBufferTimer = 0;
+        }
+      }
+
+      // 冲刺
+      if (input.consumePressed('dash') && canAct && this.dashTimer <= 0 && this.dashCooldown <= 0) {
+        this.dashTimer = PLAYER.dashTime;
+        this.dashCooldown = PLAYER.dashCooldown;
+        this.dashDir = this.facing;
+        this.vy = 0;
+        this.vx = this.dashDir * PLAYER.dashSpeed;
+        this.ghostTimer = 0;
+        this.attackTimer = 0;
+        this.canJumpCut = false;
+        this.jumpBufferTimer = 0;
+        game.onDashStart(this);
+      }
+
+      // 普通攻击（尾巴横扫）
+      if (input.consumePressed('attack') && canAct && this.attackCooldown <= 0 && this.attackTimer <= 0) {
+        this.attackTimer = PLAYER.attackTime;
+        this.attackCooldown = PLAYER.attackCooldown;
+        game.onMeleeStart(this);
+      }
+
+      // 火焰吐息
+      if (input.consumePressed('fire') && canAct && this.fireCooldown <= 0 && this.dashTimer <= 0) {
+        this.fireCooldown = PLAYER.fireCooldown;
+        this.breathTimer = 0.24;
+        game.onFireBreath(this);
+      }
+    } else {
+      // 失去控制时清除跳跃输入缓冲
+      this.jumpBufferTimer = 0;
+      if (this.dashTimer <= 0) {
+        this.vx = approach(this.vx, 0, (this.onGround ? 1000 : 160) * dt);
+      }
+    }
+
+    // ---------- 冲刺状态
+    const dashing = this.dashTimer > 0 && !this.victoryPose;
+    if (dashing) {
+      this.vx = this.dashDir * PLAYER.dashSpeed;
+      this.vy = 0;
+      this.ghostTimer -= dt;
+      if (this.ghostTimer <= 0) {
+        this.ghostTimer = 0.028;
+        game.onDashGhost(this);
+      }
+    } else if (!this.victoryPose) {
+      this.vy = Math.min(this.vy + PLAYER.gravity * dt, PLAYER.maxFallSpeed);
+    } else {
+      this.vx = approach(this.vx, 0, 1500 * dt);
+      this.vy = Math.min(this.vy + PLAYER.gravity * dt, PLAYER.maxFallSpeed);
+    }
+
+    // ---------- 移动与碰撞
+    this._moveHorizontal(dt, game.level);
+    this._moveVertical(dt, game.level, game);
+
+    if (dashing) {
+      this.dashTimer = Math.max(0, this.dashTimer - dt);
+      if (this.dashTimer === 0) {
+        this.vx = this.dashDir * PLAYER.runSpeed * 0.9;
+      }
+    }
+
+    // 掉出地图底部
+    if (this.y > 620) {
+      game.respawnFromPit();
+      return;
+    }
+
+    // 跑步动画相位
+    if (this.onGround && Math.abs(this.vx) > 28 && !this.victoryPose) {
+      this.runPhase += dt * (8 + Math.abs(this.vx) * 0.024);
+    }
+  }
+
+  _doJump(velocity, game, isDouble) {
+    this.vy = velocity;
+    this.onGround = false;
+    this.coyoteTimer = 0;
+    this.canJumpCut = true;
+    this.jumpCount += 1;
+    game.onPlayerJump(this, isDouble);
+  }
+
+  _moveHorizontal(dt, level) {
+    this.x += this.vx * dt;
+
+    for (const solid of level.solids) {
+      // 只有垂直方向确实重叠时才进行水平阻挡（站在地面顶部时不会互相阻挡）
+      const verticalOverlap = this.y + this.height - 1 > solid.y && this.y + 1 < solid.y + solid.h;
+      if (!verticalOverlap) continue;
+      const overlap = this.x + this.width > solid.x && this.x < solid.x + solid.w;
+      if (!overlap) continue;
+      if (this.vx > 0) {
+        this.x = solid.x - this.width;
+      } else if (this.vx < 0) {
+        this.x = solid.x + solid.w;
+      } else {
+        // 被移动/击退推入时，选择较浅的一侧推出
+        const fromLeft = Math.abs(this.x + this.width - solid.x);
+        const fromRight = Math.abs(solid.x + solid.w - this.x);
+        this.x = fromLeft < fromRight ? solid.x - this.width : solid.x + solid.w;
+      }
+      if (this.dashTimer > 0) this.dashTimer = 0;
+      this.vx = 0;
+    }
+
+    this.x = clamp(this.x, 0, WORLD.width - this.width);
+  }
+
+  _moveVertical(dt, level, game) {
+    const prevBottom = this.y + this.height;
+    const prevTop = this.y;
+    this.y += this.vy * dt;
+    const newBottom = this.y + this.height;
+    const newTop = this.y;
+
+    let landed = false;
+    let landingImpact = 0;
+
+    if (this.vy >= 0) {
+      let bestTop = null;
+      const consider = (top) => {
+        if (bestTop === null || top < bestTop) bestTop = top;
+      };
+
+      // 实体地面和石块
+      for (const solid of level.solids) {
+        const overlapX = this.x + this.width > solid.x + 0.5 && this.x < solid.x + solid.w - 0.5;
+        if (!overlapX) continue;
+        if (prevBottom <= solid.y + 0.75 && newBottom >= solid.y) consider(solid.y);
+      }
+      // 单向平台（只从上方落到平台顶面）
+      for (const plat of level.platforms) {
+        const overlapX = this.x + this.width > plat.x + 1 && this.x < plat.x + plat.w - 1;
+        if (!overlapX) continue;
+        if (prevBottom <= plat.y + 0.75 && newBottom >= plat.y) consider(plat.y);
+      }
+
+      if (bestTop !== null) {
+        landingImpact = this.vy;
+        this.y = bestTop - this.height;
+        this.vy = 0;
+        landed = true;
+      }
+    } else {
+      // 上升时只与实体石块底部碰撞
+      for (const solid of level.solids) {
+        if (solid.kind === 'ground') continue;
+        const overlapX = this.x + this.width > solid.x + 1 && this.x < solid.x + solid.w - 1;
+        if (!overlapX) continue;
+        const solidBottom = solid.y + solid.h;
+        if (prevTop >= solidBottom - 0.75 && newTop <= solidBottom) {
+          this.y = solidBottom;
+          this.vy = 0;
+        }
+      }
+      // 不要飞出画面顶部太高
+      if (this.y < -180) {
+        this.y = -180;
+        if (this.vy < 0) this.vy = 0;
+      }
+    }
+
+    if (landed) {
+      const wasAirborne = !this.onGround;
+      this.onGround = true;
+      this.jumpsUsed = 0;
+      this.coyoteTimer = PLAYER.coyoteTime;
+      this.canJumpCut = false;
+      if (wasAirborne) {
+        this.landTimer = 0.12;
+        if (landingImpact > 320) game.onPlayerLand(this, landingImpact);
+      }
+    } else {
+      this.onGround = false;
+    }
+  }
+
+  /** 被敌人/危险击中时调用：击退 + 进入无敌时间。 */
+  knockback(sourceX) {
+    const dir = this.centerX < sourceX ? -1 : 1;
+    this.vx = dir * PLAYER.knockbackVx;
+    this.vy = PLAYER.knockbackVy;
+    this.onGround = false;
+    this.dashTimer = 0;
+    this.attackTimer = 0;
+    this.canJumpCut = false;
+    this.jumpBufferTimer = 0;
+    this.invulnTimer = PLAYER.invulnTime;
+    this.hurtTimer = PLAYER.hurtTime;
+    this.jumpsUsed = Math.max(this.jumpsUsed, 1);
+  }
+
+  /** 掉入深坑后的传送（位置由 Game 设置）。 */
+  teleportSafe(spawn, invuln = PLAYER.respawnInvuln) {
+    this.x = spawn.x;
+    this.y = spawn.y;
+    this.vx = 0;
+    this.vy = 0;
+    this.onGround = false;
+    this.dashTimer = 0;
+    this.attackTimer = 0;
+    this.hurtTimer = 0.18;
+    this.invulnTimer = invuln;
+    this.canJumpCut = false;
+    this.jumpBufferTimer = 0;
+    this.jumpsUsed = 0;
+  }
+
+  getVisualState() {
+    if (this.victoryPose) return 'victory';
+    if (this.hurtTimer > 0) return 'hurt';
+    if (this.dashTimer > 0) return 'dash';
+    if (this.attackTimer > 0) return 'attack';
+    if (!this.onGround) return this.vy < 0 ? 'jump' : 'fall';
+    if (Math.abs(this.vx) > 28) return 'run';
+    return 'idle';
+  }
+
+  draw(ctx, time, options = {}) {
+    const footX = this.x + this.width / 2;
+    const footY = this.y + this.height;
+    drawDino(ctx, footX, footY, {
+      p: 2,
+      facing: this.facing,
+      state: this.getVisualState(),
+      time,
+      runPhase: this.runPhase,
+      attackProgress: this.attackProgress,
+      blinking: this.isBlinking,
+      breath: this.breathTimer > 0,
+      ...options,
+    });
+  }
+}
+
+/**
+ * 绘制像素小恐龙。坐标系：脚底中心为原点，x 朝角色前方，y 向上为负。
+ * p 为每个“精灵像素”对应的画布像素数（游戏内 p=2，首页 p=5）。
+ */
+export function drawDino(ctx, footX, footY, options = {}) {
+  const {
+    p = 2,
+    facing = 1,
+    state = 'idle',
+    time = 0,
+    runPhase = 0,
+    attackProgress = 0,
+    blinking = false,
+    breath = false,
+    homeIdle = false,
+    ghost = false,
+  } = options;
+
+  const C = ghost ? GHOST_PALETTE : NORMAL_PALETTE;
+  const R = (x, y, w, h, color) => {
+    ctx.fillStyle = color || C.body;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // ---------- 首页待机的小动作：偶尔打哈欠 / 小跳
+  let yawn = false;
+  let happy = state === 'victory';
+  let hop = 0;
+  if (homeIdle) {
+    const cycle = 7.4;
+    const round = Math.floor(time / cycle);
+    const local = time % cycle;
+    if (round % 2 === 0) {
+      if (local > 5.5 && local < 6.45) {
+        yawn = true;
+        happy = true;
+      }
+    } else if (local > 5.15 && local < 5.85) {
+      const ph = (local - 5.15) / 0.7;
+      hop = Math.sin(ph * Math.PI) * 6.5;
+      happy = true;
+    }
+  }
+  if (state === 'victory') {
+    hop = Math.abs(Math.sin(time * 7.5)) * 4.8;
+  }
+
+  const blink =
+    !ghost &&
+    (blinking || yawn || (state === 'idle' && (time % 4.7) > 4.52) || (homeIdle && (time % 4.1) > 3.92));
+
+  // 呼吸 / 跑步起伏
+  let upperY = 0;
+  if (state === 'idle') upperY = Math.sin(time * 2.4) * 0.55;
+  else if (state === 'run') upperY = -Math.abs(Math.sin(runPhase)) * 1.1;
+  if (state === 'hurt') upperY = -0.5;
+  if (yawn) upperY = -0.6;
+
+  let leanX = 0;
+  if (state === 'attack') leanX = 1.2;
+  else if (state === 'hurt') leanX = -1.1;
+  else if (state === 'run') leanX = 0.5;
+  else if (state === 'dash') leanX = 0.8;
+
+  const bodyOpenMouth =
+    yawn || happy || state === 'hurt' || state === 'attack' || (breath && state !== 'dash') || state === 'fall';
+
+  // ---------- 变换
+  ctx.save();
+  ctx.translate(Math.round(footX), Math.round(footY) - hop * p);
+  ctx.scale(facing * p, p);
+  if (state === 'dash') ctx.scale(1.08, 0.94);
+
+  const runSwing = state === 'run' ? Math.sin(runPhase) : 0;
+
+  // ---------- 腿（不跟随身体呼吸）
+  const drawLeg = (lx, ly, lw, lh, color, fx, fy, fw, fh) => {
+    R(lx, ly, lw, lh, color);
+    R(fx, fy, fw, fh, C.foot);
+    R(fx + fw - 2, fy, 2, fh, C.bodyDark);
+  };
+
+  if (state === 'run') {
+    const phase = Math.sin(runPhase);
+    const backLift = Math.max(0, -phase) * 2.2;
+    const frontLift = Math.max(0, phase) * 2.2;
+    drawLeg(-7 - 2.2 * phase, -6 - backLift, 5, 6, C.bodyDark, -9 - 2.2 * phase, -backLift, 6, 2);
+    drawLeg(2 + 2.2 * phase, -6 - frontLift, 5, 6, C.bodyDark, 4 + 2.2 * phase, -frontLift, 6, 2);
+  } else if (state === 'jump') {
+    drawLeg(-7, -7, 5, 4, C.bodyDark, -9, -4, 4, 2);
+    drawLeg(2, -7, 5, 4, C.bodyDark, 6, -5, 4, 2);
+  } else if (state === 'fall') {
+    drawLeg(-8, -6, 4, 7, C.bodyDark, -10, -1, 5, 2);
+    drawLeg(3, -6, 4, 7, C.bodyDark, 6, -1, 5, 2);
+  } else if (state === 'dash') {
+    drawLeg(-10, -6, 6, 4, C.bodyDark, -13, -3, 4, 2);
+    drawLeg(4, -6, 5, 4, C.bodyDark, 6, -5, 4, 2);
+  } else if (state === 'attack') {
+    drawLeg(-9, -6, 5, 6, C.bodyDark, -11, -1, 6, 2);
+    drawLeg(4, -6, 5, 6, C.bodyDark, 6, -1, 6, 2);
+  } else if (state === 'hurt') {
+    drawLeg(-8, -6, 5, 6, C.bodyDark, -10, -1, 6, 2);
+    drawLeg(1, -7, 5, 5, C.bodyDark, 3, -2, 5, 2);
+  } else {
+    drawLeg(-7, -6, 5, 6, C.bodyDark, -9, -1, 6, 2);
+    drawLeg(2, -6, 5, 6, C.bodyDark, 3, -1, 6, 2);
+  }
+
+  // ---------- 上半身（尾巴、背刺、身体、头、手臂）
+  ctx.save();
+  ctx.translate(leanX, upperY);
+
+  // 尾巴（攻击状态时改为从身前横扫）
+  if (state !== 'attack') {
+    let tip;
+    if (state === 'run') tip = Math.sin(time * 10 + runPhase) * 1.8;
+    else if (state === 'victory') tip = Math.sin(time * 12) * 2.6;
+    else if (state === 'dash') tip = 2.6;
+    else if (state === 'jump') tip = 2.4;
+    else if (state === 'fall') tip = -0.8;
+    else if (state === 'hurt') tip = -2;
+    else tip = Math.sin(time * 3.1) * 1.7;
+
+    R(-13, -11 - tip * 0.15, 7, 6, C.body);
+    R(-18, -14 - tip * 0.45, 6, 5, C.body);
+    R(-22, -18 - tip, 5, 4, C.body);
+    R(-23, -19 - tip, 2, 2, C.bodyLight);
+    R(-13, -7 - tip * 0.15, 6, 2, C.bodyDark);
+    R(-19, -10 - tip * 0.45, 4, 1.4, C.bodyDark);
+  }
+
+  // 背部与头顶的橙色小尖刺（画在身体后面，露出尖端）
+  R(-12, -25, 4, 3, C.spike);
+  R(-14, -27, 2, 2, C.spike);
+  R(-10, -24, 2, 2, C.spikeDark);
+  R(-8, -29, 4, 3, C.spike);
+  R(-9, -32, 2, 3, C.spike);
+  R(-6, -28, 2, 2, C.spikeDark);
+  R(-2, -33, 5, 2, C.spike);
+  R(-1, -35, 3, 2, C.spike);
+
+  // 胜利姿势时举起的小后手
+  if (state === 'victory' && !ghost) {
+    R(-5, -18, 3, 3, C.body);
+    R(-7, -21, 2, 3, C.bodyDark);
+    R(-8, -22, 2, 2, C.foot);
+  }
+
+  // 圆润的身体
+  R(-8, -21, 15, 14, C.body);
+  R(-10, -19, 19, 10, C.body);
+  R(-8, -9, 15, 2, C.body);
+  R(-7, -7, 15, 1, C.bodyDark);
+  R(-10, -13, 2, 4, C.bodyDark);
+  // 高光
+  R(-7, -20, 7, 2, C.bodyLight);
+  R(-9, -18, 2, 3, C.bodyLight);
+  // 浅色肚皮
+  R(1, -15, 7, 2, C.belly);
+  R(0, -13, 8, 5, C.belly);
+  R(1, -8, 7, 1, C.bellyShadow);
+  R(8, -13, 1, 5, C.bodyDark);
+
+  // 头部
+  const headDy = yawn ? -0.6 : 0;
+  ctx.save();
+  ctx.translate(0, headDy);
+  R(-3, -30, 12, 13, C.body);
+  R(-1, -32, 8, 2, C.body);
+  R(8, -28, 5, 9, C.body);
+  R(11, -25, 3, 5, C.body);
+  R(8, -31, 2, 3, C.body);
+  R(-3, -18, 12, 1, C.bodyDark);
+  // 头部高光
+  R(-1, -31, 6, 2, C.bodyLight);
+  R(-2, -29, 2, 3, C.bodyLight);
+  R(3, -31, 2, 1, '#c7f7aa');
+  // 鼻孔
+  R(12, -25, 1, 1, C.mouth);
+  // 腮红
+  if (!ghost) R(1, -22, 3, 2, C.cheek);
+
+  // 眼睛
+  if (ghost) {
+    R(4, -27, 5, 3, C.eye);
+    R(8, -27, 2, 2, C.pupil);
+  } else if (state === 'hurt') {
+    const px = C.pupil;
+    R(5, -27, 1, 1, px); R(6, -26, 1, 1, px); R(7, -25, 1, 1, px); R(8, -24, 1, 1, px); R(9, -23, 1, 1, px);
+    R(9, -27, 1, 1, px); R(8, -26, 1, 1, px); R(7, -25, 1, 1, px); R(6, -24, 1, 1, px); R(5, -23, 1, 1, px);
+  } else if (happy && !yawn) {
+    // 开心弯月眼
+    R(5, -24, 1, 1, C.pupil);
+    R(6, -25, 2, 1, C.pupil);
+    R(8, -25, 2, 1, C.pupil);
+    R(10, -24, 1, 1, C.pupil);
+  } else if (yawn) {
+    R(5, -24, 2, 1, C.pupil);
+    R(7, -25, 2, 1, C.pupil);
+    R(9, -24, 1, 1, C.pupil);
+  } else if (blink) {
+    R(4, -26, 6, 1, C.bodyLight);
+    R(4, -25, 6, 1, C.pupil);
+  } else if (state === 'dash') {
+    R(4, -28, 6, 1, C.pupil);
+    R(4, -27, 5, 3, C.eye);
+    R(8, -27, 2, 3, C.pupil);
+    R(4, -26, 2, 1, C.eye);
+  } else if (state === 'jump') {
+    R(4, -29, 5, 7, C.eye);
+    R(7, -28, 2, 5, C.pupil);
+    R(7, -28, 1, 1, C.eye);
+  } else if (state === 'fall') {
+    R(4, -28, 5, 6, C.eye);
+    R(6, -24, 2, 4, C.pupil);
+    R(6, -24, 1, 1, C.eye);
+    R(8, -27, 1, 1, C.eye);
+  } else {
+    // 常规大眼睛
+    R(4, -28, 5, 6, C.eye);
+    R(7, -27, 2, 4, C.pupil);
+    R(7, -27, 1, 1, C.eye);
+    R(5, -23, 2, 1, '#d5e9dd');
+  }
+
+  // 嘴巴
+  if (bodyOpenMouth) {
+    if (ghost) {
+      R(7, -19, 6, 1, C.mouth);
+    } else {
+      R(7, -21, 7, 4, C.mouth);
+      R(9, -19, 4, 2, C.tongue);
+      R(8, -17, 5, 1, C.mouth);
+      R(8, -16, 4, 1, C.bodyDark);
+      if (yawn) {
+        R(12, -20, 1, 1, '#fff7e0');
+      }
+    }
+  } else {
+    R(7, -19, 6, 1, C.mouth);
+    R(6, -20, 1, 1, C.mouth);
+    R(12, -20, 1, 1, C.mouth);
+  }
+  ctx.restore();
+
+  // 小短手
+  const armY = state === 'victory' ? -3 : state === 'jump' || state === 'fall' ? -2.5 : 0;
+  if (state === 'dash') {
+    R(2, -13, 4, 2, C.body);
+    R(0, -13, 2, 3, C.bodyDark);
+  } else if (state === 'victory') {
+    R(5, -17, 3, 4, C.body);
+    R(6, -21, 2, 4, C.bodyDark);
+    R(6, -22, 2, 2, C.foot);
+  } else if (state === 'attack') {
+    R(6, -15, 4, 2, C.body);
+    R(9, -14, 2, 3, C.bodyDark);
+  } else if (state === 'hurt') {
+    R(4, -17, 4, 2, C.body);
+    R(7, -19, 2, 2, C.bodyDark);
+  } else if (state === 'fall') {
+    R(5, -17, 4, 2, C.body);
+    R(8, -19, 2, 2, C.bodyDark);
+  } else {
+    const swing = runSwing * 1.6;
+    R(5 + swing, -14 + armY, 4, 2, C.body);
+    R(8 + swing, -13 + armY, 2, 3, C.bodyDark);
+  }
+
+  // 攻击时从身前扫过的尾巴 + 弧形轨迹
+  if (state === 'attack' && !ghost) {
+    const ap = clamp(attackProgress, 0, 1);
+    const arcAlpha = Math.max(0, 0.65 * (1 - Math.abs(ap - 0.5) * 1.25));
+    if (arcAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = arcAlpha;
+      ctx.strokeStyle = '#efffd6';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(2, -13, 19 + ap * 4, -1.22, 0.9);
+      ctx.stroke();
+      ctx.restore();
+    }
+    R(7, -11, 7, 5, C.body);
+    R(12, -13 - ap * 1.8, 6, 5, C.body);
+    R(17, -16 - ap * 2.6, 5, 4, C.body);
+    R(21, -20 - ap * 3, 5, 3, C.body);
+    R(25, -23 - ap * 3, 3, 2, C.bodyLight);
+    R(11, -9 - ap * 1.8, 4, 1, C.bodyDark);
+    R(17, -13 - ap * 2.6, 3, 1, C.bodyDark);
+    // 尾巴尖的小刺
+    R(23, -28 - ap * 3, 2, 2, C.spike);
+  }
+
+  ctx.restore(); // 上半身
+  ctx.restore(); // 整体
+}

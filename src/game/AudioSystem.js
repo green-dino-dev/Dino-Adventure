@@ -1,0 +1,307 @@
+// 音频系统：全部音效与背景音乐均由 Web Audio API 实时合成，不依赖任何外部音频文件。
+// - 首次用户交互后才创建 AudioContext（符合浏览器自动播放策略）
+// - sfx / music 两条独立音量总线，支持静音
+
+const MELODY = [
+  // 32 步循环，每步约 0.27s，C 大调五声音阶，轻柔的森林小调
+  523.25, null, 659.25, null, 783.99, null, 659.25, null,
+  587.33, null, 698.46, null, 880.0, null, 698.46, null,
+  523.25, null, 659.25, 783.99, 880.0, null, 783.99, 659.25,
+  587.33, null, 659.25, 587.33, 523.25, null, null, null,
+];
+
+const BASS = [
+  130.81, null, null, null, 130.81, null, null, null,
+  98.0, null, null, null, 110.0, null, null, null,
+  130.81, null, null, null, 174.61, null, null, null,
+  146.83, null, null, null, 130.81, null, null, null,
+];
+
+export class AudioSystem {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.sfxGain = null;
+    this.musicGain = null;
+    this.noiseBuffer = null;
+    this.settings = { sfx: 0.7, music: 0.35, muted: false };
+    this.musicTimer = null;
+    this.musicStep = 0;
+    this.musicPlaying = false;
+    this.musicMode = 'game';
+    this._unlocked = false;
+  }
+
+  applySettings(settings, immediate = false) {
+    this.settings = {
+      sfx: Number.isFinite(settings?.sfx) ? Math.min(Math.max(settings.sfx, 0), 1) : 0.7,
+      music: Number.isFinite(settings?.music) ? Math.min(Math.max(settings.music, 0), 1) : 0.35,
+      muted: Boolean(settings?.muted),
+    };
+    this._applyGains(immediate);
+  }
+
+  _applyGains(immediate = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const sfx = this.settings.muted ? 0 : this.settings.sfx;
+    const music = this.settings.muted ? 0 : this.settings.music * 0.55;
+    if (immediate) {
+      this.sfxGain.gain.value = sfx;
+      this.musicGain.gain.value = music;
+    } else {
+      this.sfxGain.gain.setTargetAtTime(sfx, now, 0.03);
+      this.musicGain.gain.setTargetAtTime(music, now, 0.05);
+    }
+  }
+
+  /** 必须在用户手势（点击/按键）后调用。 */
+  unlock() {
+    if (!this._unlocked) {
+      this._unlocked = true;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+        this.ctx = new AudioCtx();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.9;
+        this.master.connect(this.ctx.destination);
+
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.connect(this.master);
+        this.musicGain = this.ctx.createGain();
+        this.musicGain.connect(this.master);
+
+        // 预生成一段白噪声，用于打击、冲刺、火焰等音效
+        const length = Math.floor(this.ctx.sampleRate * 0.6);
+        this.noiseBuffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+        const channel = this.noiseBuffer.getChannelData(0);
+        for (let i = 0; i < length; i += 1) channel[i] = Math.random() * 2 - 1;
+
+        this._applyGains(true);
+      } catch {
+        this.ctx = null;
+        return false;
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return Boolean(this.ctx);
+  }
+
+  // ------------------------------------------------------------------ 基础合成
+
+  _tone({ freq = 440, to = null, type = 'square', dur = 0.12, vol = 0.15, delay = 0, attack = 0.006, bus = 'sfx' }) {
+    if (!this.ctx) return;
+    const destination = bus === 'music' ? this.musicGain : this.sfxGain;
+    if (!destination) return;
+    const t0 = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, freq), t0);
+    if (to && Number.isFinite(to)) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + dur);
+    }
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + Math.max(0.002, attack));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain);
+    gain.connect(destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.03);
+  }
+
+  _noise({ dur = 0.15, vol = 0.15, delay = 0, filterType = 'bandpass', freq = 1200, to = null, q = 0.8 }) {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const t0 = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(Math.max(40, freq), t0);
+    if (to && Number.isFinite(to)) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, to), t0 + dur);
+    }
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    src.start(t0, Math.random() * 0.2);
+    src.stop(t0 + dur + 0.03);
+  }
+
+  // ------------------------------------------------------------------ 界面与角色音效
+
+  click() {
+    this._tone({ freq: 620, to: 880, type: 'square', dur: 0.07, vol: 0.07 });
+  }
+
+  jump() {
+    this._tone({ freq: 310, to: 620, type: 'square', dur: 0.15, vol: 0.11 });
+    this._tone({ freq: 620, to: 930, type: 'triangle', dur: 0.11, vol: 0.05, delay: 0.03 });
+  }
+
+  doubleJump() {
+    this._tone({ freq: 460, to: 860, type: 'square', dur: 0.12, vol: 0.1 });
+    this._tone({ freq: 740, to: 1240, type: 'triangle', dur: 0.14, vol: 0.07, delay: 0.05 });
+  }
+
+  land() {
+    this._noise({ dur: 0.09, vol: 0.12, filterType: 'lowpass', freq: 380, to: 120 });
+    this._tone({ freq: 130, to: 70, type: 'sine', dur: 0.09, vol: 0.12 });
+  }
+
+  dash() {
+    this._noise({ dur: 0.2, vol: 0.16, filterType: 'bandpass', freq: 2200, to: 500, q: 1.2 });
+    this._tone({ freq: 240, to: 560, type: 'sawtooth', dur: 0.12, vol: 0.05 });
+  }
+
+  attack() {
+    this._noise({ dur: 0.15, vol: 0.16, filterType: 'bandpass', freq: 1100, to: 320, q: 1.1 });
+    this._tone({ freq: 190, to: 95, type: 'square', dur: 0.1, vol: 0.07 });
+  }
+
+  fire() {
+    this._noise({ dur: 0.28, vol: 0.16, filterType: 'lowpass', freq: 1900, to: 320, q: 2 });
+    this._tone({ freq: 170, to: 68, type: 'sawtooth', dur: 0.22, vol: 0.07 });
+  }
+
+  hit() {
+    this._tone({ freq: 250, to: 90, type: 'square', dur: 0.1, vol: 0.14 });
+    this._noise({ dur: 0.08, vol: 0.12, filterType: 'highpass', freq: 1400 });
+  }
+
+  enemyDie() {
+    this._tone({ freq: 430, to: 85, type: 'square', dur: 0.22, vol: 0.11 });
+    this._noise({ dur: 0.2, vol: 0.13, filterType: 'bandpass', freq: 1400, to: 320, q: 0.8 });
+  }
+
+  hurt() {
+    this._tone({ freq: 230, to: 72, type: 'sawtooth', dur: 0.28, vol: 0.15 });
+    this._noise({ dur: 0.12, vol: 0.1, filterType: 'lowpass', freq: 900, to: 300 });
+  }
+
+  coin() {
+    this._tone({ freq: 988, type: 'square', dur: 0.06, vol: 0.065 });
+    this._tone({ freq: 1319, type: 'square', dur: 0.13, vol: 0.07, delay: 0.055 });
+  }
+
+  fruit() {
+    [659.25, 783.99, 987.77, 1318.51].forEach((freq, i) => {
+      this._tone({ freq, type: 'triangle', dur: 0.2, vol: 0.11, delay: i * 0.07 });
+      this._tone({ freq: freq / 2, type: 'square', dur: 0.1, vol: 0.035, delay: i * 0.07 });
+    });
+  }
+
+  chest() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      this._tone({ freq, type: 'square', dur: 0.16, vol: 0.075, delay: i * 0.08 });
+    });
+    this._noise({ dur: 0.35, vol: 0.06, filterType: 'highpass', freq: 4000 });
+  }
+
+  checkpoint() {
+    [392, 523.25, 659.25].forEach((freq, i) => {
+      this._tone({ freq, type: 'triangle', dur: 0.4, vol: 0.1, delay: i * 0.11 });
+    });
+  }
+
+  bossWake() {
+    this._tone({ freq: 82, to: 46, type: 'sawtooth', dur: 0.7, vol: 0.15 });
+    this._tone({ freq: 118, to: 62, type: 'square', dur: 0.55, vol: 0.06, delay: 0.08 });
+    this._noise({ dur: 0.6, vol: 0.12, filterType: 'lowpass', freq: 420, to: 160 });
+  }
+
+  bossJump() {
+    this._tone({ freq: 130, to: 70, type: 'square', dur: 0.16, vol: 0.08 });
+    this._noise({ dur: 0.16, vol: 0.08, filterType: 'lowpass', freq: 500, to: 200 });
+  }
+
+  bossSlam() {
+    this._tone({ freq: 95, to: 38, type: 'sine', dur: 0.38, vol: 0.24 });
+    this._noise({ dur: 0.34, vol: 0.2, filterType: 'lowpass', freq: 520, to: 90 });
+  }
+
+  bossHit() {
+    this._tone({ freq: 150, to: 62, type: 'square', dur: 0.12, vol: 0.14 });
+    this._noise({ dur: 0.1, vol: 0.12, filterType: 'bandpass', freq: 720, to: 240 });
+  }
+
+  barrierBreak() {
+    [392, 493.88, 587.33, 783.99, 987.77].forEach((freq, i) => {
+      this._tone({ freq, type: 'triangle', dur: 0.45, vol: 0.1, delay: i * 0.08 });
+    });
+    this._noise({ dur: 0.6, vol: 0.1, filterType: 'highpass', freq: 2400, to: 5200 });
+  }
+
+  victory() {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.51];
+    const times = [0, 0.13, 0.26, 0.39, 0.58, 0.71, 0.9];
+    notes.forEach((freq, i) => {
+      this._tone({ freq, type: 'square', dur: 0.27, vol: 0.09, delay: times[i] });
+      this._tone({ freq: freq / 2, type: 'triangle', dur: 0.3, vol: 0.1, delay: times[i] });
+    });
+    this._tone({ freq: 523.25, type: 'triangle', dur: 0.9, vol: 0.07, delay: 1.12 });
+    this._tone({ freq: 659.25, type: 'triangle', dur: 0.9, vol: 0.06, delay: 1.12 });
+    this._tone({ freq: 783.99, type: 'triangle', dur: 0.9, vol: 0.06, delay: 1.12 });
+  }
+
+  gameover() {
+    [392, 329.63, 261.63, 196].forEach((freq, i) => {
+      this._tone({ freq, type: 'triangle', dur: 0.42, vol: 0.12, delay: i * 0.22 });
+      this._tone({ freq: freq / 2, type: 'square', dur: 0.3, vol: 0.035, delay: i * 0.22 });
+    });
+  }
+
+  // ------------------------------------------------------------------ 背景音乐（程序化循环）
+
+  startMusic(mode = 'game') {
+    if (!this.ctx) return;
+    this.musicMode = mode;
+    if (this.musicPlaying) return;
+    this.musicPlaying = true;
+    this.musicTimer = window.setInterval(() => this._musicTick(), 270);
+    this._musicTick();
+  }
+
+  stopMusic() {
+    this.musicPlaying = false;
+    if (this.musicTimer) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+
+  pauseMusic() {
+    this.stopMusic();
+  }
+
+  resumeMusic() {
+    if (!this.musicPlaying) this.startMusic(this.musicMode);
+  }
+
+  _musicTick() {
+    if (!this.ctx || !this.musicPlaying) return;
+    if (this.ctx.state === 'suspended') return;
+    const step = this.musicStep % MELODY.length;
+    const melody = MELODY[step];
+    const bass = BASS[step];
+    if (melody) {
+      this._tone({ freq: melody, type: 'triangle', dur: 0.36, vol: 0.075, bus: 'music', attack: 0.02 });
+      this._tone({ freq: melody * 2, type: 'sine', dur: 0.18, vol: 0.018, bus: 'music', delay: 0.02 });
+    }
+    if (bass) {
+      this._tone({ freq: bass, type: 'triangle', dur: 0.7, vol: 0.085, bus: 'music', attack: 0.04 });
+    }
+    if (step % 8 === 4) {
+      this._tone({ freq: 2093, type: 'sine', dur: 0.1, vol: 0.012, bus: 'music' });
+    }
+    this.musicStep = (this.musicStep + 1) % MELODY.length;
+  }
+}

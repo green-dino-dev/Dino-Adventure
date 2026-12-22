@@ -1,0 +1,1511 @@
+// 游戏主控制器：状态机、关卡运行、战斗判定、收集、存档与界面联动。
+// 状态：menu → playing ⇄ paused → dying/victory → result → menu/playing
+
+import {
+  BOSS,
+  FRUIT_TOTAL,
+  PLAYER,
+  VIEW,
+  WORLD,
+} from './config.js';
+import { GameLoop } from './GameLoop.js';
+import { Camera } from './Camera.js';
+import { Renderer } from './Renderer.js';
+import {
+  GROUND_TOP,
+  REGIONS,
+  createLevelState,
+  getRegionIndex,
+} from './levels/ForestLevel.js';
+import { Dinosaur } from './entities/Dinosaur.js';
+import { Enemy } from './entities/Enemy.js';
+import { Projectile } from './entities/Projectile.js';
+
+const RESULT_COLORS = ['#ff7c93', '#ffd44f', '#63cf5c', '#7fd6ff', '#ff9f5c', '#c9a0ff', '#ffffff'];
+const HIT_COLORS = ['#fff3b0', '#ffd34d', '#ffffff', '#ffe27a'];
+const FIRE_COLORS = ['#ff7b3a', '#ffb347', '#ffd75e', '#fff1a8'];
+const DUST_COLORS = ['#d9c7a0', '#c4aa7c', '#efe2c4'];
+
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function aabb(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function rectsOverlap(a, b, pad = 0) {
+  return a.x - pad < b.x + b.w && a.x + a.w + pad > b.x && a.y - pad < b.y + b.h && a.y + a.h + pad > b.y;
+}
+
+export class Game {
+  constructor({ canvas, input, audio, saveSystem }) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.input = input;
+    this.audio = audio;
+    this.saveSystem = saveSystem;
+    this.save = saveSystem.data;
+    this.ui = null;
+
+    this.camera = new Camera({ width: WORLD.width, height: WORLD.height }, VIEW);
+    this.renderer = new Renderer(this);
+    this.loop = new GameLoop((dt, now) => this.tick(dt, now));
+
+    this.state = 'menu';
+    this.resultType = null;
+    this.menuTime = 0;
+    this.worldTime = 0;
+    this.runTime = 0;
+    this.level = null;
+    this.dino = null;
+    this.run = null;
+
+    this.maxHp = PLAYER.maxHp;
+    this.hp = PLAYER.maxHp;
+    this.coins = 0;
+    this.fruits = 0;
+    this.checkpointIndex = 0;
+    this.zoneIndex = 0;
+    this.bossDefeated = false;
+    this.bossHpCache = BOSS.maxHp;
+
+    this.collectedIds = new Set();
+    this.defeatedIds = new Set();
+    this.meleeHitIds = new Set();
+    this.dropCounter = 0;
+    this.projectileSerial = 0;
+
+    this.projectiles = [];
+    this.particles = [];
+    this.ghosts = [];
+    this.floatingTexts = [];
+    this.shockwaves = [];
+
+    this.dyingTimer = 0;
+    this.victoryTimer = 0;
+    this.confettiTimer = 0;
+    this.autosaveTimer = 0;
+    this.lastBarrierHintAt = -99;
+    this.lastResult = null;
+
+    this.audio.applySettings(this.save.settings);
+    this._createDebugApi();
+  }
+
+  setUI(ui) {
+    this.ui = ui;
+  }
+
+  start() {
+    this.loop.start();
+  }
+
+  // ================================================================== 主循环
+
+  tick(dt, now) {
+    if (this.state === 'playing') {
+      if (this.input.consumePressed('pause')) {
+        this.pause();
+      } else {
+        this.updatePlaying(dt);
+      }
+    } else if (this.state === 'paused') {
+      if (this.input.consumePressed('pause')) this.resume();
+    } else if (this.state === 'menu') {
+      this.menuTime += dt;
+    } else if (this.state === 'dying') {
+      this.updateDying(dt);
+    } else if (this.state === 'victory') {
+      this.updateVictory(dt);
+    } else if (this.state === 'result') {
+      this.updateResult(dt);
+    }
+
+    this.input.clearFrame();
+    this.render(now);
+  }
+
+  render() {
+    if (this.state === 'menu' || !this.level) {
+      this.renderer.renderMenu(this.menuTime);
+    } else {
+      this.renderer.renderGame();
+    }
+  }
+
+  // ================================================================== 开始 / 继续 / 暂停 / 重开 / 返回首页
+
+  /** 新开一局（会覆盖进行中的存档，但保留累计金币、最佳纪录与设置）。 */
+  newGame() {
+    if (this.state !== 'menu') return;
+    this.audio.unlock();
+    this._startFreshRun();
+  }
+
+  continueGame() {
+    this.audio.unlock();
+    const saved = this.save.run;
+    if (!saved || !saved.active) {
+      this.ui?.syncHome();
+      return;
+    }
+    if (this.state !== 'menu') return;
+    const copy = {
+      ...saved,
+      collected: [...saved.collected],
+      defeated: [...saved.defeated],
+    };
+    this.run = copy;
+    this.save.run = copy;
+    this._beginGame(true);
+    this.audio.startMusic('game');
+  }
+
+  _startFreshRun() {
+    const freshRun = {
+      active: true,
+      checkpointIndex: 0,
+      coins: 0,
+      fruits: 0,
+      hp: PLAYER.maxHp,
+      maxHp: PLAYER.maxHp,
+      time: 0,
+      collected: [],
+      defeated: [],
+      chestOpened: false,
+      bossHp: BOSS.maxHp,
+      bossDefeated: false,
+      updatedAt: Date.now(),
+    };
+    this.run = freshRun;
+    this.save.run = freshRun;
+    this.save.stats.runsStarted = (this.save.stats.runsStarted || 0) + 1;
+    this._beginGame(false);
+    this.audio.startMusic('game');
+  }
+
+  _beginGame(isContinue) {
+    const run = this.run;
+
+    this.state = 'playing';
+    this.resultType = null;
+    this.lastResult = null;
+    this.level = createLevelState();
+
+    this.collectedIds = new Set(run.collected);
+    this.defeatedIds = new Set(run.defeated);
+    this.maxHp = PLAYER.maxHp;
+    this.hp = clamp(Math.round(run.hp), 1, this.maxHp);
+    this.coins = Math.max(0, run.coins || 0);
+    this.fruits = clamp(run.fruits || 0, 0, FRUIT_TOTAL);
+    this.checkpointIndex = clamp(run.checkpointIndex || 0, 0, this.level.checkpoints.length - 1);
+    this.bossDefeated = Boolean(run.bossDefeated);
+    this.bossHpCache = this.bossDefeated ? 0 : clamp(run.bossHp || BOSS.maxHp, 1, BOSS.maxHp);
+    this.runTime = Math.max(0, run.time || 0);
+    this.worldTime = 0;
+
+    // 根据存档过滤已收集的收集物 / 已击败的敌人，并恢复宝箱、屏障和 Boss 血量
+    this.level.coins = this.level.coins.filter((c) => !this.collectedIds.has(c.id));
+    this.level.fruits = this.level.fruits.filter((f) => !this.collectedIds.has(f.id));
+    this.level.chest.opened = Boolean(run.chestOpened);
+    this.level.barrier.open = this.bossDefeated;
+
+    this.level.enemies = this.level.enemies
+      .filter((def) => {
+        if (def.id === 'boss') {
+          if (this.bossDefeated) return false;
+          return !this.defeatedIds.has('boss');
+        }
+        return !this.defeatedIds.has(def.id);
+      })
+      .map((def) => new Enemy(def, { bossHp: def.id === 'boss' ? this.bossHpCache : undefined }));
+
+    // 检查点：恢复已点亮的灯笼
+    for (let i = 0; i < this.level.checkpoints.length; i += 1) {
+      this.level.checkpoints[i].active = i <= this.checkpointIndex;
+    }
+    const cp = this.level.checkpoints[this.checkpointIndex];
+    const spawnX = cp.x - PLAYER.width / 2;
+    const spawnY = GROUND_TOP - PLAYER.height;
+
+    this.dino = new Dinosaur({ x: spawnX, y: spawnY });
+    this.dino.onGround = true;
+    this.dino.coyoteTimer = PLAYER.coyoteTime;
+    if (isContinue) this.dino.invulnTimer = 0.9;
+
+    this.zoneIndex = getRegionIndex(this.dino.centerX);
+    this.projectiles = [];
+    this.particles = [];
+    this.ghosts = [];
+    this.floatingTexts = [];
+    this.shockwaves = [];
+    this.meleeHitIds.clear();
+    this.dropCounter = 0;
+    this.dyingTimer = 0;
+    this.victoryTimer = 0;
+    this.confettiTimer = 0;
+    this.autosaveTimer = 1.2;
+    this.lastBarrierHintAt = -99;
+
+    this.camera.snapTo(this.dino);
+
+    this.ui?.enterGameplay();
+    this.ui?.updateHUD(this.getHudInfo());
+    this.ui?.showZoneBanner(REGIONS[this.zoneIndex], true);
+    if (isContinue) {
+      this.ui?.toast('已恢复上次的冒险进度，继续出发吧！', 'success', 2200);
+    }
+
+    this._syncRun();
+    this.persist();
+  }
+
+  pause() {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    this.audio.pauseMusic();
+    this._syncRun();
+    this.persist();
+    this.ui?.showPause();
+  }
+
+  resume() {
+    if (this.state !== 'paused') return;
+    this.state = 'playing';
+    this.audio.resumeMusic();
+    this.ui?.hidePause();
+    this.audio.uiClick?.();
+  }
+
+  /** 重新开始（暂停界面 / 结算界面）。 */
+  restart() {
+    if (!['paused', 'result', 'victory', 'dying'].includes(this.state)) return;
+    this.audio.unlock();
+    this._startFreshRun();
+  }
+
+  returnToHome() {
+    if (this.state === 'playing') return;
+    if (this.state === 'paused') this.persist();
+    this.state = 'menu';
+    this.resultType = null;
+    this.level = null;
+    this.dino = null;
+    this.run = null;
+    this.projectiles = [];
+    this.particles = [];
+    this.ghosts = [];
+    this.floatingTexts = [];
+    this.shockwaves = [];
+    this.meleeHitIds.clear();
+    this.audio.stopMusic();
+    if (this.audio.ctx) this.audio.startMusic('menu');
+    this.ui?.enterMenu();
+  }
+
+  // ================================================================== 每帧更新
+
+  updatePlaying(dt) {
+    const d = this.dino;
+    const level = this.level;
+
+    this.worldTime += dt;
+    this.runTime += dt;
+
+    // 1) 主角
+    d.update(dt, this.input, this);
+
+    // 2) 被封死的藤蔓屏障挡住去路（Boss 未击败时不可通过）
+    if (this.state === 'playing' && !level.barrier.open) {
+      const limit = level.barrier.x - d.width;
+      if (d.x > limit) {
+        d.x = limit;
+        if (d.vx > 0) d.vx = 0;
+        if (this.worldTime - this.lastBarrierHintAt > 2.6) {
+          this.lastBarrierHintAt = this.worldTime;
+          this.ui?.toast('藤蔓封印挡住了去路，先击败遗迹守卫！', 'warn', 2000);
+        }
+      }
+    }
+
+    this.camera.update(dt, d);
+
+    if (this.state !== 'playing') {
+      this._updateEffects(dt);
+      return;
+    }
+
+    // 3) 唤醒 Boss
+    const boss = level.enemies.find((e) => e.id === 'boss');
+    if (boss && boss.alive && boss.state === 'sleep' && d.x + d.width > BOSS.triggerX) {
+      if (boss.wake()) this._onBossWake(boss);
+    }
+
+    // 4) 尾巴横扫命中
+    this._updateMelee();
+
+    // 5) 火球
+    this._updateProjectiles(dt);
+    if (this.state !== 'playing') {
+      this._updateEffects(dt);
+      this._updateHud();
+      return;
+    }
+
+    // 6) 敌人 AI 与接触伤害
+    for (const enemy of level.enemies) {
+      if (enemy.alive) enemy.update(dt, this);
+    }
+    if (this.state === 'playing') this._checkEnemyContacts();
+    if (this.state !== 'playing') {
+      this._updateEffects(dt);
+      this._updateHud();
+      return;
+    }
+
+    // 7) 移动荆棘球、尖刺
+    this._updateMovers(dt);
+    if (this.state === 'playing') this._checkHazards();
+    if (this.state !== 'playing') {
+      this._updateEffects(dt);
+      this._updateHud();
+      return;
+    }
+
+    // 8) 收集物、检查点、区域、终点
+    this._updateCollectibles(dt);
+    this._updateCheckpoints();
+    this._updateZone();
+    this._updateGate();
+    if (this.state !== 'playing') {
+      this._updateEffects(dt);
+      return;
+    }
+
+    // 9) 特效、界面、自动存档
+    this._updateEffects(dt);
+    this._updateHud();
+
+    this.autosaveTimer -= dt;
+    if (this.autosaveTimer <= 0) {
+      this.autosaveTimer = 1.6;
+      this._syncRun();
+      this.persist();
+    }
+  }
+
+  updateDying(dt) {
+    this.worldTime += dt;
+    this.dyingTimer -= dt;
+    const d = this.dino;
+    d.update(dt, null, this);
+    this.camera.update(dt, d);
+    this._updateEffects(dt);
+    if (this.dyingTimer <= 0) {
+      this.state = 'result';
+      this.resultType = 'lose';
+      this.ui?.showResult(this.lastResult);
+      this.audio.gameover();
+    }
+  }
+
+  updateVictory(dt) {
+    this.worldTime += dt;
+    this.victoryTimer -= dt;
+    const d = this.dino;
+    d.update(dt, null, this);
+    this.camera.update(dt, d);
+    this._updateEffects(dt);
+    this.confettiTimer -= dt;
+    if (this.confettiTimer <= 0) {
+      this.confettiTimer = 0.12;
+      this._spawnConfetti(5, false);
+    }
+    if (this.victoryTimer <= 0) {
+      this.state = 'result';
+      this.resultType = 'win';
+      this.ui?.showResult(this.lastResult);
+    }
+  }
+
+  updateResult(dt) {
+    if (this.resultType !== 'win') return;
+    // 胜利结算界面背后继续保持庆祝动画
+    this.worldTime += dt;
+    const d = this.dino;
+    if (d) {
+      d.update(dt, null, this);
+      this.camera.update(dt, d);
+    }
+    this._updateEffects(dt);
+    this.confettiTimer -= dt;
+    if (this.confettiTimer <= 0) {
+      this.confettiTimer = 0.16;
+      this._spawnConfetti(3, false);
+    }
+  }
+
+  // ================================================================== 战斗
+
+  _updateMelee() {
+    const d = this.dino;
+    if (d.attackTimer <= 0.04) return;
+    const facing = d.facing;
+    const hitbox = {
+      x: facing > 0 ? d.x + d.width - 4 : d.x - PLAYER.meleeWidth + 4,
+      y: d.y - 2,
+      w: PLAYER.meleeWidth,
+      h: PLAYER.meleeHeight,
+    };
+    for (const enemy of this.level.enemies) {
+      if (!enemy.alive || this.meleeHitIds.has(enemy.id)) continue;
+      if (aabb(hitbox, enemy.getHitRect())) {
+        this.meleeHitIds.add(enemy.id);
+        this._hitEnemy(enemy, PLAYER.attackDamage, facing, 'melee');
+        if (this.state !== 'playing') return;
+      }
+    }
+  }
+
+  _updateProjectiles(dt) {
+    const level = this.level;
+    for (const p of this.projectiles) {
+      if (p.dead) continue;
+      p.update(dt, this);
+      if (p.dead) continue;
+      const rect = p.getHitRect();
+
+      // 撞地形
+      let hitSolid = false;
+      for (const solid of level.solids) {
+        if (aabb(rect, solid)) {
+          hitSolid = true;
+          break;
+        }
+      }
+      if (hitSolid) {
+        this._explodeFire(p, false);
+        continue;
+      }
+
+      // 撞屏障
+      if (!level.barrier.open) {
+        const barrierRect = { x: level.barrier.x - 18, y: 0, w: 50, h: GROUND_TOP };
+        if (aabb(rect, barrierRect)) {
+          this._explodeFire(p, false);
+          continue;
+        }
+      }
+
+      // 撞敌人
+      for (const enemy of level.enemies) {
+        if (!enemy.alive) continue;
+        if (aabb(rect, enemy.getHitRect())) {
+          this._explodeFire(p, true);
+          this._hitEnemy(enemy, PLAYER.fireDamage, p.dir, 'fire');
+          break;
+        }
+      }
+    }
+    this.projectiles = this.projectiles.filter((p) => !p.dead);
+  }
+
+  _explodeFire(p, hitEnemy) {
+    if (p.dead) return;
+    p.dead = true;
+    this.spawnBurst(p.x, p.y, hitEnemy ? 10 : 6, FIRE_COLORS, hitEnemy ? 170 : 120, {
+      gravity: 160,
+      lifeMin: 0.2,
+      lifeMax: 0.45,
+      sizeMin: 3,
+      sizeMax: 6,
+      glow: true,
+      floor: GROUND_TOP,
+    });
+  }
+
+  _hitEnemy(enemy, damage, dir, source) {
+    if (!enemy.alive) return;
+    const died = enemy.takeDamage(damage, dir);
+    const cx = enemy.centerX;
+    const cy = enemy.centerY;
+    this.spawnBurst(cx, cy, enemy.isBoss ? 8 : 6, HIT_COLORS, 150, {
+      gravity: 120,
+      lifeMin: 0.2,
+      lifeMax: 0.45,
+      sizeMin: 3,
+      sizeMax: 5,
+      glow: true,
+      sparkle: source === 'melee',
+    });
+    this.addFloatingText(cx, enemy.y - 6, `-${damage}`, source === 'melee' ? '#fff1a8' : '#ffd0a0', enemy.isBoss ? 18 : 15);
+    this.camera.addShake(enemy.isBoss ? 4.5 : 4, 0.12);
+    if (enemy.isBoss) this.audio.bossHit();
+    else this.audio.hit();
+
+    if (died) this._onEnemyDefeated(enemy, dir);
+  }
+
+  _onEnemyDefeated(enemy, dir) {
+    this.defeatedIds.add(enemy.id);
+    this.audio.enemyDie();
+    this.camera.addShake(enemy.isBoss ? 16 : 5, enemy.isBoss ? 0.55 : 0.22);
+
+    const burstColors = enemy.isBoss
+      ? ['#8ff4ff', '#ffd36a', '#a8b3ab', '#ffffff', '#61bf5a']
+      : enemy.type === 'bat'
+        ? ['#b79bf0', '#ffe066', '#ffffff']
+        : ['#93f0ea', '#45bfc7', '#ffffff', '#b6f5ee'];
+    this.spawnBurst(enemy.centerX, enemy.centerY, enemy.isBoss ? 34 : 12, burstColors, enemy.isBoss ? 260 : 160, {
+      gravity: enemy.isBoss ? 420 : 300,
+      lifeMin: 0.35,
+      lifeMax: enemy.isBoss ? 1.1 : 0.65,
+      sizeMin: 4,
+      sizeMax: enemy.isBoss ? 9 : 6,
+      floor: GROUND_TOP,
+      shape: 'square',
+    });
+
+    this.addFloatingText(
+      enemy.centerX,
+      enemy.y - 14,
+      enemy.isBoss ? '守卫倒下！' : '击败！',
+      '#ffe27a',
+      enemy.isBoss ? 24 : 16
+    );
+
+    this._spawnDrops(enemy);
+
+    if (enemy.isBoss) {
+      this._onBossDefeated(enemy);
+    } else {
+      this._syncRun();
+      this.persist();
+    }
+  }
+
+  _spawnDrops(enemy) {
+    const count = enemy.drop || 1;
+    let groundTop = GROUND_TOP;
+    if (enemy.type === 'slime') groundTop = enemy.y + enemy.h;
+    const restY = groundTop - 10;
+    for (let i = 0; i < count; i += 1) {
+      this.dropCounter += 1;
+      const spread = enemy.isBoss ? 190 : 70;
+      this.level.coins.push({
+        id: `drop_${this.dropCounter}`,
+        x: clamp(enemy.centerX + (Math.random() - 0.5) * spread, 12, WORLD.width - 12),
+        y: enemy.centerY,
+        taken: false,
+        dropped: true,
+        age: 0,
+        vx: (Math.random() - 0.5) * (enemy.isBoss ? 260 : 150),
+        vy: -140 - Math.random() * (enemy.isBoss ? 200 : 110),
+        restY,
+      });
+    }
+  }
+
+  _onBossWake(boss) {
+    this.audio.bossWake();
+    this.camera.addShake(10, 0.5);
+    this.ui?.toast('遗迹守卫苏醒了！躲开落点，用尾击与火球反击！', 'warn', 3000);
+    this.addFloatingText(boss.centerX, boss.y - 24, '!', '#ffef9a', 30);
+    this.spawnDust(boss.x + 24, GROUND_TOP, 8, 1);
+    this.spawnDust(boss.x + boss.w - 24, GROUND_TOP, 8, -1);
+    this._syncRun();
+    this.persist();
+  }
+
+  _onBossDefeated(boss) {
+    this.bossDefeated = true;
+    this.bossHpCache = 0;
+    this.level.barrier.open = true;
+    this.defeatedIds.add('boss');
+
+    this.audio.barrierBreak();
+    this.camera.addShake(14, 0.55);
+    this.addFloatingText(this.level.barrier.x, 250, '封印解除', '#f0dcff', 24);
+
+    // 屏障消散粒子
+    for (let i = 0; i < 30; i += 1) {
+      this._addParticle({
+        x: this.level.barrier.x + (Math.random() - 0.5) * 46,
+        y: 110 + Math.random() * 350,
+        vx: (Math.random() - 0.5) * 90,
+        vy: -40 - Math.random() * 150,
+        gravity: -30,
+        life: 0.6 + Math.random() * 0.8,
+        maxLife: 1.4,
+        size: 3 + Math.random() * 4,
+        color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#d8b4ff' : '#9af7ff',
+        shape: 'square',
+        glow: true,
+        fade: 0.5,
+        floor: GROUND_TOP,
+      });
+    }
+
+    if (this.hp < this.maxHp) {
+      this.hp += 1;
+      this.ui?.toast('遗迹守卫被击败！生命 +1，藤蔓屏障消失了！向右前往森林之门！', 'success', 3400);
+    } else {
+      this.ui?.toast('遗迹守卫被击败！藤蔓屏障消失了，向右前往森林之门！', 'success', 3400);
+    }
+
+    this._syncRun();
+    this.persist();
+  }
+
+  onBossJump(boss) {
+    this.audio.bossJump();
+    this.spawnDust(boss.centerX, GROUND_TOP, 6, 0);
+  }
+
+  onBossLand(boss) {
+    this.audio.bossSlam();
+    this.camera.addShake(13, 0.38);
+    this.shockwaves.push({
+      x: boss.centerX,
+      y: GROUND_TOP,
+      age: 0,
+      life: 0.55,
+      maxRadius: 120,
+    });
+    this.spawnDust(boss.centerX - 34, GROUND_TOP, 8, -1);
+    this.spawnDust(boss.centerX + 34, GROUND_TOP, 8, 1);
+    // 落地砸击：站在地面且靠近落点的玩家会受到伤害；站在高台上可以躲开
+    const d = this.dino;
+    if (!d) return;
+    const nearGround = d.y + d.height > GROUND_TOP - 18;
+    const dx = Math.abs(d.centerX - boss.centerX);
+    if (nearGround && dx < 96) {
+      this.damagePlayer(1, boss.centerX, 'bossSlam');
+    }
+  }
+
+  // ================================================================== 主角事件回调
+
+  onPlayerJump(dino, isDouble) {
+    const footX = dino.centerX;
+    const footY = dino.bottom;
+    if (isDouble) {
+      this.audio.doubleJump();
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2;
+        this._addParticle({
+          x: footX + Math.cos(a) * 12,
+          y: footY - 4 + Math.sin(a) * 5,
+          vx: Math.cos(a) * 70,
+          vy: Math.sin(a) * 30 + 20,
+          gravity: 30,
+          life: 0.34,
+          maxLife: 0.34,
+          size: 4,
+          color: i % 2 ? '#d6fbff' : '#ffffff',
+          shape: 'square',
+          glow: true,
+          fade: 0.2,
+        });
+      }
+    } else {
+      this.audio.jump();
+      this.spawnDust(footX, footY, 4, 0);
+    }
+  }
+
+  onPlayerLand(dino, impact) {
+    this.audio.land();
+    this.spawnDust(dino.centerX, dino.bottom, 6, 0);
+    this.camera.addShake(Math.min(2.6, impact * 0.005), 0.09);
+  }
+
+  onDashStart(dino) {
+    this.audio.dash();
+    this.camera.addShake(2.4, 0.1);
+    this.spawnDust(dino.centerX - dino.facing * 10, dino.bottom, 5, -dino.facing);
+    this.onDashGhost(dino);
+  }
+
+  onDashGhost(dino) {
+    this.ghosts.push({
+      footX: dino.centerX,
+      footY: dino.bottom,
+      facing: dino.facing,
+      state: 'dash',
+      runPhase: dino.runPhase,
+      life: 0.22,
+      maxLife: 0.22,
+      alphaBase: 0.42,
+      alpha: 0.42,
+    });
+    if (this.ghosts.length > 24) this.ghosts.shift();
+  }
+
+  onMeleeStart(dino) {
+    this.meleeHitIds.clear();
+    this.audio.attack();
+    // 尾击起手的几颗小气流
+    const dir = dino.facing;
+    for (let i = 0; i < 4; i += 1) {
+      this._addParticle({
+        x: dino.centerX + dir * (16 + i * 7),
+        y: dino.y + 8 + i * 6,
+        vx: dir * (90 + i * 24),
+        vy: -12 - i * 8,
+        gravity: 0,
+        life: 0.2,
+        maxLife: 0.2,
+        size: 4 - i * 0.5,
+        color: i % 2 ? '#f2ffd9' : '#bff2a8',
+        shape: 'square',
+        glow: false,
+        fade: 0.12,
+      });
+    }
+  }
+
+  onFireBreath(dino) {
+    const dir = dino.facing;
+    const x = dino.centerX + dir * 30;
+    const y = dino.y + dino.height - 34;
+    this.projectileSerial += 1;
+    this.projectiles.push(new Projectile(x, y, dir, this.projectileSerial * 1.91));
+    this.audio.fire();
+    this.camera.addShake(2.2, 0.09);
+    // 嘴边的火星
+    for (let i = 0; i < 5; i += 1) {
+      this._addParticle({
+        x: x - dir * 8,
+        y: y + (Math.random() - 0.5) * 10,
+        vx: dir * (80 + Math.random() * 120),
+        vy: (Math.random() - 0.5) * 70,
+        gravity: -30,
+        life: 0.22 + Math.random() * 0.12,
+        maxLife: 0.34,
+        size: 3 + Math.random() * 3,
+        color: i % 2 ? '#ffd75e' : '#ff8a3a',
+        shape: 'square',
+        glow: true,
+        fade: 0.2,
+      });
+    }
+  }
+
+  spawnFireTrail(x, y, dir) {
+    this._addParticle({
+      x: x - dir * (8 + Math.random() * 9),
+      y: y + (Math.random() - 0.5) * 10,
+      vx: -dir * (24 + Math.random() * 70),
+      vy: (Math.random() - 0.5) * 46,
+      gravity: -70,
+      life: 0.24 + Math.random() * 0.22,
+      maxLife: 0.46,
+      size: 3 + Math.random() * 4,
+      color: FIRE_COLORS[Math.floor(Math.random() * FIRE_COLORS.length)],
+      shape: 'square',
+      glow: true,
+      fade: 0.22,
+    });
+  }
+
+  // ================================================================== 伤害与死亡
+
+  damagePlayer(amount, sourceX, source = 'enemy') {
+    if (this.state !== 'playing') return false;
+    const d = this.dino;
+    if (!d || d.isInvulnerable()) return false;
+
+    this.hp = Math.max(0, this.hp - amount);
+    this.addFloatingText(d.centerX, d.y - 8, `-${amount}`, '#ff8f8f', 18);
+    this.spawnBurst(d.centerX, d.y + 16, 8, ['#ff8f8f', '#ffd0c2', '#ffffff'], 150, {
+      gravity: 260,
+      lifeMin: 0.25,
+      lifeMax: 0.5,
+      sizeMin: 3,
+      sizeMax: 6,
+    });
+    this.audio.hurt();
+    this.camera.addShake(10, 0.28);
+    this.ui?.flashDamage();
+
+    if (this.hp <= 0) {
+      if (source === 'pit') {
+        d.hurtTimer = 0.9;
+      } else {
+        d.knockback(sourceX);
+        d.hurtTimer = Math.max(d.hurtTimer, 0.95);
+      }
+      this._handleDeath(source);
+      return true;
+    }
+
+    d.knockback(sourceX);
+    this.autosaveTimer = Math.min(this.autosaveTimer, 0.4);
+    this._updateHud();
+    return true;
+  }
+
+  respawnFromPit() {
+    if (this.state !== 'playing') return;
+    const d = this.dino;
+    const cp = this.level.checkpoints[this.checkpointIndex];
+    const spawn = { x: cp.x - d.width / 2, y: GROUND_TOP - d.height };
+    this.hp = Math.max(0, this.hp - 1);
+    this.audio.hurt();
+    this.camera.addShake(11, 0.35);
+    this.ui?.flashDamage();
+    this.spawnBurst(d.centerX, 560, 12, ['#9fd6d0', '#ffffff', '#5cae8c'], 140, {
+      gravity: -40,
+      lifeMin: 0.3,
+      lifeMax: 0.6,
+      sizeMin: 3,
+      sizeMax: 6,
+    });
+
+    if (this.hp <= 0) {
+      d.x = spawn.x;
+      d.y = spawn.y;
+      d.vx = 0;
+      d.vy = 0;
+      d.onGround = true;
+      d.hurtTimer = 0.9;
+      this.camera.snapTo(d);
+      this._handleDeath('pit');
+      return;
+    }
+
+    d.teleportSafe(spawn, PLAYER.respawnInvuln);
+    d.onGround = true;
+    d.coyoteTimer = PLAYER.coyoteTime;
+    this.camera.snapTo(d);
+    this.camera.addShake(5, 0.2);
+    this.ui?.toast('掉进深坑了！生命 -1，已回到最近的检查点', 'warn', 2200);
+    this.addFloatingText(d.centerX, d.y - 8, '-1', '#ff8f8f', 18);
+    this._syncRun();
+    this.persist();
+    this._updateHud();
+  }
+
+  _handleDeath(source = 'enemy') {
+    if (this.state !== 'playing') return;
+    this.state = 'dying';
+    this.dyingTimer = 0.95;
+    this.audio.stopMusic();
+    const d = this.dino;
+    d.victoryPose = false;
+    d.dashTimer = 0;
+    d.attackTimer = 0;
+    if (d.hurtTimer <= 0) d.hurtTimer = 0.95;
+
+    this.lastResult = {
+      won: false,
+      coins: this.coins,
+      fruits: this.fruits,
+      fruitTotal: FRUIT_TOTAL,
+      time: this.runTime,
+      score: 0,
+      source,
+      zoneName: REGIONS[this.zoneIndex].name,
+    };
+
+    // 失败后本次冒险结束：清除“进行中”存档，但保留累计金币、最佳纪录与设置
+    this.run = null;
+    this.save.run = null;
+    this.autosaveTimer = 99;
+    this.ui?.setTouchVisible(false);
+    this._updateHud();
+    this.saveSystem.save(this.save);
+  }
+
+  _triggerVictory() {
+    if (this.state !== 'playing') return;
+    this.state = 'victory';
+    this.victoryTimer = 1.75;
+    this.confettiTimer = 0.1;
+    this.audio.stopMusic();
+    this.audio.victory();
+
+    const d = this.dino;
+    d.victoryPose = true;
+    d.vx = 0;
+    d.attackTimer = 0;
+    d.dashTimer = 0;
+    d.hurtTimer = 0;
+    d.invulnTimer = 0;
+    d.facing = 1;
+
+    this.camera.addShake(4, 0.3);
+    this._spawnConfetti(46, true);
+
+    const time = this.runTime;
+    const coins = this.coins;
+    const fruits = this.fruits;
+    const timeBonus = Math.max(0, Math.floor(240 - time)) * 3;
+    const score = coins * 10 + fruits * 120 + 150 + timeBonus;
+
+    const prevBest = this.save.best;
+    const isNewBest = !prevBest || score > prevBest.score || (score === prevBest.score && time < prevBest.time);
+    if (isNewBest) {
+      this.save.best = {
+        score,
+        time,
+        coins,
+        fruits,
+        fruitTotal: FRUIT_TOTAL,
+        completedAt: Date.now(),
+      };
+    }
+    this.save.completed = true;
+    this.save.stats.wins = (this.save.stats.wins || 0) + 1;
+
+    this.lastResult = {
+      won: true,
+      coins,
+      fruits,
+      fruitTotal: FRUIT_TOTAL,
+      time,
+      score,
+      timeBonus,
+      isNewBest,
+      bestScore: this.save.best.score,
+      chestOpened: this.level.chest.opened,
+      zoneName: REGIONS[2].name,
+    };
+
+    this.run = null;
+    this.save.run = null;
+    this.autosaveTimer = 99;
+    this.ui?.setTouchVisible(false);
+    this.saveSystem.save(this.save);
+  }
+
+  // ================================================================== 障碍与收集
+
+  _updateMovers(dt) {
+    const level = this.level;
+    const d = this.dino;
+    const body = { x: d.x + 2, y: d.y + 2, w: d.width - 4, h: d.height - 4 };
+    for (const mover of level.movers) {
+      mover.x += mover.dir * mover.speed * dt;
+      if (mover.x >= mover.maxX) {
+        mover.x = mover.maxX;
+        mover.dir = -1;
+      } else if (mover.x <= mover.minX) {
+        mover.x = mover.minX;
+        mover.dir = 1;
+      }
+      const hazardRect = { x: mover.x + 4, y: mover.y + 4, w: mover.w - 8, h: mover.h - 8 };
+      if (aabb(hazardRect, body) && this.state === 'playing') {
+        this.damagePlayer(1, mover.x + mover.w / 2, 'mover');
+        if (this.state !== 'playing') return;
+      }
+    }
+  }
+
+  _checkHazards() {
+    const d = this.dino;
+    const dRect = { x: d.x + 3, y: d.y + 3, w: d.width - 6, h: d.height - 4 };
+    for (const spike of this.level.hazards) {
+      const spikeRect = { x: spike.x + 3, y: spike.y + 5, w: spike.w - 6, h: spike.h - 5 };
+      if (aabb(dRect, spikeRect)) {
+        this.damagePlayer(1, spike.x + spike.w / 2, 'spike');
+        if (this.state !== 'playing') return;
+      }
+    }
+  }
+
+  _checkEnemyContacts() {
+    const d = this.dino;
+    const dRect = { x: d.x + 2, y: d.y + 3, w: d.width - 4, h: d.height - 4 };
+    for (const enemy of this.level.enemies) {
+      if (!enemy.alive) continue;
+      if (aabb(dRect, enemy.getHitRect())) {
+        this.damagePlayer(1, enemy.centerX, enemy.type);
+        if (this.state !== 'playing') return;
+      }
+    }
+  }
+
+  _updateCollectibles(dt) {
+    const d = this.dino;
+    const body = { x: d.x, y: d.y, w: d.width, h: d.height };
+
+    // ---- 金币
+    for (const coin of this.level.coins) {
+      if (coin.taken) continue;
+      if (coin.dropped) {
+        coin.age += dt;
+        coin.vy += 900 * dt;
+        coin.vx *= Math.max(0, 1 - 0.9 * dt);
+        coin.x += coin.vx * dt;
+        coin.y += coin.vy * dt;
+        if (coin.x < 12) {
+          coin.x = 12;
+          coin.vx = Math.abs(coin.vx) * 0.5;
+        } else if (coin.x > WORLD.width - 12) {
+          coin.x = WORLD.width - 12;
+          coin.vx = -Math.abs(coin.vx) * 0.5;
+        }
+        if (coin.y >= coin.restY) {
+          coin.y = coin.restY;
+          if (coin.vy > 150) {
+            coin.vy = -coin.vy * 0.42;
+          } else {
+            coin.vy = 0;
+            coin.vx *= 0.55;
+            if (Math.abs(coin.vx) < 12) coin.vx = 0;
+          }
+        }
+        if (coin.age < 0.32) continue;
+      }
+      const coinRect = { x: coin.x - 10, y: coin.y - 10, w: 20, h: 20 };
+      if (rectsOverlap(body, coinRect, 4)) {
+        coin.taken = true;
+        this.coins += 1;
+        this.save.stats.totalCoins = (this.save.stats.totalCoins || 0) + 1;
+        if (!coin.id.startsWith('drop_')) this.collectedIds.add(coin.id);
+        this.addFloatingText(coin.x, coin.y - 12, '+1', '#ffe27a', 13);
+        this.audio.coin();
+        for (let i = 0; i < 4; i += 1) {
+          this._addParticle({
+            x: coin.x,
+            y: coin.y,
+            vx: (Math.random() - 0.5) * 130,
+            vy: -40 - Math.random() * 110,
+            gravity: 280,
+            life: 0.3 + Math.random() * 0.2,
+            maxLife: 0.5,
+            size: 3,
+            color: i % 2 ? '#fff2a6' : '#ffd34d',
+            shape: 'square',
+            glow: true,
+            sparkle: true,
+            fade: 0.2,
+          });
+        }
+      }
+    }
+    this.level.coins = this.level.coins.filter((c) => !c.taken);
+
+    // ---- 星星果实
+    for (const fruit of this.level.fruits) {
+      if (fruit.taken) continue;
+      const fruitRect = { x: fruit.x - 14, y: fruit.y - 14, w: 28, h: 28 };
+      if (rectsOverlap(body, fruitRect, 4)) {
+        fruit.taken = true;
+        this.fruits = Math.min(FRUIT_TOTAL, this.fruits + 1);
+        this.collectedIds.add(fruit.id);
+        this.audio.fruit();
+        this.camera.addShake(3, 0.18);
+        this.spawnBurst(fruit.x, fruit.y, 16, ['#fff3a6', '#ffd34d', '#ff9f5c', '#ffffff'], 200, {
+          gravity: 90,
+          lifeMin: 0.4,
+          lifeMax: 0.8,
+          sizeMin: 3,
+          sizeMax: 6,
+          glow: true,
+          sparkle: true,
+        });
+        this.addFloatingText(fruit.x, fruit.y - 22, `星星果实 ${this.fruits}/${FRUIT_TOTAL}`, '#fff1a8', 17);
+        this.ui?.toast(`收集到星星果实！(${this.fruits}/${FRUIT_TOTAL})`, 'success', 1800);
+        this._syncRun();
+        this.persist();
+        this._updateHud();
+      }
+    }
+    this.level.fruits = this.level.fruits.filter((f) => !f.taken);
+
+    // ---- 隐藏宝箱
+    const chest = this.level.chest;
+    if (!chest.opened) {
+      const chestRect = { x: chest.x, y: chest.y, w: chest.w, h: chest.h };
+      if (rectsOverlap(body, chestRect, 4)) {
+        chest.opened = true;
+        this.coins += 8;
+        this.save.stats.totalCoins = (this.save.stats.totalCoins || 0) + 8;
+        this.audio.chest();
+        this.camera.addShake(4, 0.2);
+        this.spawnBurst(chest.x + chest.w / 2, chest.y + 8, 22, ['#ffe27a', '#fff8d0', '#ffc94d', '#ffffff'], 190, {
+          gravity: 220,
+          lifeMin: 0.45,
+          lifeMax: 0.95,
+          sizeMin: 3,
+          sizeMax: 6,
+          glow: true,
+          sparkle: true,
+          floor: GROUND_TOP + 10,
+        });
+        this.addFloatingText(chest.x + chest.w / 2, chest.y - 14, '+8 金币', '#ffe27a', 18);
+        this.ui?.toast('发现隐藏宝箱！金币 +8', 'success', 2200);
+        this._syncRun();
+        this.persist();
+        this._updateHud();
+      }
+    }
+  }
+
+  _updateCheckpoints() {
+    const d = this.dino;
+    const cx = d.centerX;
+    const checkpoints = this.level.checkpoints;
+    while (this.checkpointIndex + 1 < checkpoints.length && cx >= checkpoints[this.checkpointIndex + 1].x) {
+      this.checkpointIndex += 1;
+      const cp = checkpoints[this.checkpointIndex];
+      cp.active = true;
+      this.audio.checkpoint();
+      this.camera.addShake(2.5, 0.12);
+      this.spawnBurst(cp.x, cp.y - 56, 14, ['#ffe27a', '#fff3c4', '#ffffff'], 120, {
+        gravity: -30,
+        lifeMin: 0.45,
+        lifeMax: 0.85,
+        sizeMin: 3,
+        sizeMax: 5,
+        glow: true,
+        sparkle: true,
+      });
+      this.addFloatingText(cp.x, cp.y - 100, '检查点已点亮', '#ffe27a', 16);
+      this.ui?.toast(`检查点已点亮 (${this.checkpointIndex}/${checkpoints.length - 1})`, 'success', 1600);
+      this._syncRun();
+      this.persist();
+    }
+  }
+
+  _updateZone() {
+    const zone = getRegionIndex(this.dino.centerX);
+    if (zone !== this.zoneIndex) {
+      this.zoneIndex = zone;
+      this.ui?.showZoneBanner(REGIONS[zone], false);
+      this._syncRun();
+      this.persist();
+    }
+  }
+
+  _updateGate() {
+    if (!this.bossDefeated) return;
+    if (this.dino.centerX >= this.level.gate.triggerX) {
+      this._triggerVictory();
+    }
+  }
+
+  // ================================================================== 特效
+
+  _addParticle(particle) {
+    this.particles.push(particle);
+    if (this.particles.length > 640) this.particles.splice(0, this.particles.length - 640);
+  }
+
+  spawnBurst(x, y, count, colors, speed = 140, options = {}) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = options.angle !== undefined ? options.angle + (Math.random() - 0.5) * (options.spread ?? 0.6) : Math.random() * Math.PI * 2;
+      const spd = speed * (0.35 + Math.random() * 0.75);
+      const life = (options.lifeMin ?? 0.3) + Math.random() * ((options.lifeMax ?? 0.6) - (options.lifeMin ?? 0.3));
+      const size = (options.sizeMin ?? 3) + Math.random() * ((options.sizeMax ?? 6) - (options.sizeMin ?? 3));
+      this._addParticle({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - (options.upBias ?? speed * 0.22),
+        gravity: options.gravity ?? 300,
+        life,
+        maxLife: life,
+        size,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        shape: options.shape || 'square',
+        glow: Boolean(options.glow),
+        sparkle: Boolean(options.sparkle),
+        rot: options.shape === 'confetti' ? Math.random() * Math.PI * 2 : 0,
+        vr: options.shape === 'confetti' ? (Math.random() - 0.5) * 12 : 0,
+        floor: options.floor,
+        fade: options.fade ?? 0.25,
+      });
+    }
+  }
+
+  spawnDust(x, y, count, dir = 0) {
+    for (let i = 0; i < count; i += 1) {
+      const side = dir !== 0 ? dir : Math.random() < 0.5 ? -1 : 1;
+      this._addParticle({
+        x: x + (Math.random() - 0.5) * 18,
+        y: y - 2 - Math.random() * 4,
+        vx: side * (24 + Math.random() * 80) + (Math.random() - 0.5) * 30,
+        vy: -18 - Math.random() * 55,
+        gravity: 120,
+        life: 0.26 + Math.random() * 0.26,
+        maxLife: 0.52,
+        size: 3 + Math.random() * 4,
+        color: DUST_COLORS[Math.floor(Math.random() * DUST_COLORS.length)],
+        shape: 'square',
+        glow: false,
+        fade: 0.25,
+      });
+    }
+  }
+
+  _spawnConfetti(count, burst = true) {
+    const cam = this.camera;
+    for (let i = 0; i < count; i += 1) {
+      if (burst) {
+        this._addParticle({
+          x: cam.x + 140 + Math.random() * 680,
+          y: 170 + Math.random() * 150,
+          vx: (Math.random() - 0.5) * 420,
+          vy: -140 - Math.random() * 260,
+          gravity: 360,
+          life: 1.8 + Math.random() * 1.6,
+          maxLife: 3.4,
+          size: 6 + Math.random() * 5,
+          color: RESULT_COLORS[Math.floor(Math.random() * RESULT_COLORS.length)],
+          shape: 'confetti',
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 14,
+          floor: GROUND_TOP - 4,
+          fade: 0.9,
+        });
+      } else {
+        this._addParticle({
+          x: cam.x + Math.random() * 960,
+          y: cam.y - 16 - Math.random() * 30,
+          vx: (Math.random() - 0.5) * 90,
+          vy: 50 + Math.random() * 90,
+          gravity: 90,
+          life: 3.2 + Math.random() * 1.2,
+          maxLife: 4.4,
+          size: 6 + Math.random() * 5,
+          color: RESULT_COLORS[Math.floor(Math.random() * RESULT_COLORS.length)],
+          shape: 'confetti',
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 9,
+          floor: GROUND_TOP - 4,
+          fade: 0.9,
+        });
+      }
+    }
+  }
+
+  addFloatingText(x, y, text, color = '#fff3c4', size = 16) {
+    this.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      size,
+      vy: -42,
+      life: 0.9,
+      maxLife: 0.9,
+    });
+    if (this.floatingTexts.length > 40) this.floatingTexts.shift();
+  }
+
+  _updateEffects(dt) {
+    for (const p of this.particles) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      p.vy += (p.gravity ?? 300) * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (typeof p.rot === 'number') p.rot += (p.vr || 0) * dt;
+      if (p.floor !== undefined && p.y > p.floor) {
+        p.y = p.floor;
+        p.vy *= -0.34;
+        p.vx *= 0.72;
+        p.vr = (p.vr || 0) * 0.6;
+      }
+    }
+    this.particles = this.particles.filter((p) => p.life > 0);
+
+    for (const wave of this.shockwaves) wave.age += dt;
+    this.shockwaves = this.shockwaves.filter((w) => w.age < w.life);
+
+    for (const ft of this.floatingTexts) {
+      ft.life -= dt;
+      ft.y += ft.vy * dt;
+      ft.vy *= Math.max(0, 1 - 1.8 * dt);
+    }
+    this.floatingTexts = this.floatingTexts.filter((ft) => ft.life > 0);
+
+    for (const ghost of this.ghosts) {
+      ghost.life -= dt;
+      ghost.alpha = (ghost.alphaBase ?? 0.42) * Math.max(0, ghost.life / ghost.maxLife);
+    }
+    this.ghosts = this.ghosts.filter((g) => g.life > 0);
+  }
+
+  // ================================================================== 存档
+
+  _syncRun() {
+    if (!this.run || !this.level) return;
+    const run = this.run;
+    run.active = true;
+    run.checkpointIndex = this.checkpointIndex;
+    run.coins = this.coins;
+    run.fruits = this.fruits;
+    run.hp = this.hp;
+    run.maxHp = this.maxHp;
+    run.time = this.runTime;
+    run.collected = Array.from(this.collectedIds);
+    run.defeated = Array.from(this.defeatedIds);
+    run.chestOpened = Boolean(this.level.chest.opened);
+    run.bossDefeated = Boolean(this.bossDefeated);
+    if (this.bossDefeated) {
+      run.bossHp = 0;
+    } else {
+      const boss = this.level.enemies.find((e) => e.id === 'boss');
+      run.bossHp = boss && boss.alive ? Math.max(1, boss.hp) : this.bossHpCache;
+    }
+    run.updatedAt = Date.now();
+  }
+
+  persist() {
+    if (this.run && this.level && (this.state === 'playing' || this.state === 'paused')) {
+      this._syncRun();
+    }
+    this.saveSystem.save(this.save);
+  }
+
+  handlePageHide() {
+    if (this.state === 'playing' || this.state === 'paused') {
+      this.persist();
+    }
+  }
+
+  setMuted(muted) {
+    this.save.settings.muted = Boolean(muted);
+    this.audio.applySettings(this.save.settings);
+    this.persist();
+    this.ui?.syncMuteButtons?.();
+  }
+
+  /** 设置界面点击“重置存档”后由 UI 调用。 */
+  handleSaveReset() {
+    this.save = this.saveSystem.data;
+    this.audio.applySettings(this.save.settings);
+    this.run = null;
+    this.level = null;
+    this.dino = null;
+    this.state = 'menu';
+    this.audio.stopMusic();
+    this.ui?.enterMenu();
+  }
+
+  // ================================================================== HUD 数据
+
+  getHudInfo() {
+    const d = this.dino;
+    const boss = this.level?.enemies.find((e) => e.id === 'boss');
+    const showBossBar = Boolean(boss && boss.alive && boss.state === 'active' && !this.bossDefeated);
+    return {
+      hp: this.hp,
+      maxHp: this.maxHp,
+      coins: this.coins,
+      fruits: this.fruits,
+      fruitTotal: FRUIT_TOTAL,
+      time: this.runTime,
+      zoneIndex: this.zoneIndex,
+      zoneName: REGIONS[this.zoneIndex]?.name || '',
+      dash: d
+        ? { cd: d.dashCooldown, max: PLAYER.dashCooldown, active: d.dashTimer > 0 }
+        : { cd: 0, max: PLAYER.dashCooldown, active: false },
+      attack: d
+        ? { cd: d.attackCooldown, max: PLAYER.attackCooldown, active: d.attackTimer > 0 }
+        : { cd: 0, max: PLAYER.attackCooldown, active: false },
+      fire: d
+        ? { cd: d.fireCooldown, max: PLAYER.fireCooldown, active: d.breathTimer > 0 }
+        : { cd: 0, max: PLAYER.fireCooldown, active: false },
+      boss: showBossBar ? { hp: boss.hp, maxHp: boss.maxHp, name: '遗迹守卫 · 苔藓巨像' } : null,
+    };
+  }
+
+  _updateHud() {
+    if (!this.ui) return;
+    this.ui.updateHUD(this.getHudInfo());
+  }
+
+  // ================================================================== 调试 / 自动化测试接口
+
+  _createDebugApi() {
+    this.debug = {
+      teleport: (x, y) => {
+        if (!this.dino || !this.level) return false;
+        this.dino.x = clamp(x, 0, WORLD.width - this.dino.width);
+        this.dino.y = y === undefined ? GROUND_TOP - this.dino.height : y;
+        this.dino.vx = 0;
+        this.dino.vy = 0;
+        this.dino.onGround = true;
+        this.dino.coyoteTimer = PLAYER.coyoteTime;
+        this.camera.snapTo(this.dino);
+        return true;
+      },
+      setHp: (hp) => {
+        this.hp = clamp(Math.round(hp), 0, this.maxHp);
+        this._updateHud();
+      },
+      setPlayerPosition: (x, y, options = {}) => {
+        if (!this.dino) return false;
+        if (x !== undefined) this.dino.x = x;
+        if (y !== undefined) this.dino.y = y;
+        if (options.vx !== undefined) this.dino.vx = options.vx;
+        if (options.vy !== undefined) this.dino.vy = options.vy;
+        if (options.facing !== undefined) this.dino.facing = options.facing;
+        if (options.onGround !== undefined) this.dino.onGround = options.onGround;
+        this.camera.snapTo(this.dino);
+        return true;
+      },
+      snapshot: () => {
+        const d = this.dino;
+        const level = this.level;
+        const boss = level?.enemies.find((e) => e.id === 'boss');
+        return {
+          state: this.state,
+          resultType: this.resultType,
+          hp: this.hp,
+          maxHp: this.maxHp,
+          coins: this.coins,
+          fruits: this.fruits,
+          fruitTotal: FRUIT_TOTAL,
+          time: this.runTime,
+          zoneIndex: this.zoneIndex,
+          checkpointIndex: this.checkpointIndex,
+          bossDefeated: this.bossDefeated,
+          bossHp: boss ? boss.hp : 0,
+          bossState: boss ? boss.state : 'none',
+          bossAwake: Boolean(boss && boss.state === 'active'),
+          barrierOpen: level?.barrier.open ?? false,
+          chestOpened: level?.chest.opened ?? false,
+          collectedIds: Array.from(this.collectedIds),
+          defeatedIds: Array.from(this.defeatedIds),
+          enemiesAlive: level ? level.enemies.filter((e) => e.alive).map((e) => ({ id: e.id, hp: e.hp, x: Math.round(e.x), y: Math.round(e.y) })) : [],
+          coinsOnMap: level ? level.coins.length : 0,
+          fruitsOnMap: level ? level.fruits.filter((f) => !f.taken).length : 0,
+          projectiles: this.projectiles.length,
+          particles: this.particles.length,
+          saveRunActive: Boolean(this.save.run && this.save.run.active),
+          saveCompleted: this.save.completed,
+          saveBest: this.save.best,
+          saveStats: { ...this.save.stats },
+          settings: { ...this.save.settings },
+          lastResult: this.lastResult,
+          player: d
+            ? {
+                x: Math.round(d.x * 100) / 100,
+                y: Math.round(d.y * 100) / 100,
+                vx: Math.round(d.vx),
+                vy: Math.round(d.vy),
+                onGround: d.onGround,
+                facing: d.facing,
+                jumpsUsed: d.jumpsUsed,
+                attackTimer: d.attackTimer,
+                attackCooldown: d.attackCooldown,
+                dashTimer: d.dashTimer,
+                dashCooldown: d.dashCooldown,
+                fireCooldown: d.fireCooldown,
+                invulnTimer: d.invulnTimer,
+                state: d.getVisualState(),
+              }
+            : null,
+        };
+      },
+    };
+  }
+}
