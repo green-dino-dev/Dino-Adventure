@@ -1,7 +1,7 @@
 {
   "name": "dino-adventure",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Dino Adventure — 小恐龙的大冒险。一个用 Vite + Canvas 2D 制作的原创像素森林横版冒险游戏。",
   "type": "module",
   "scripts": {

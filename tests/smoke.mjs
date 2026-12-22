@@ -1,12 +1,14 @@
 // Dino Adventure — 冒烟测试（真实浏览器 + 真实 rAF + 真实键鼠/触控输入）
 // 运行方式：先启动 `npm run preview`（或 `npm run dev`），再执行 `npm run test:smoke`
-// 可用环境变量：DINO_URL（默认 http://127.0.0.1:4173/）、DINO_BROWSER（浏览器可执行文件路径）
+// 可用环境变量：DINO_URL（默认 http://127.0.0.1:4173/）、DINO_BROWSER（浏览器可执行文件路径）、
+// DINO_PROXY（可选，浏览器访问目标站点时使用的 HTTP 代理，例如测试公网地址时在本机直连受限的情况下使用）
 
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const BASE = process.env.DINO_URL || 'http://127.0.0.1:4173/';
+const PROXY = process.env.DINO_PROXY || '';
 const BROWSER =
   process.env.DINO_BROWSER ||
   [
@@ -52,7 +54,12 @@ function watch(page) {
     if (m.type() === 'error') bag.consoleErrors.push(m.text());
   });
   page.on('pageerror', (e) => bag.pageErrors.push(`${e.message} :: ${(e.stack || '').split('\n').slice(0, 4).join(' <- ')}`));
-  page.on('requestfailed', (r) => bag.failed.push(`${r.url()} ${r.failure()?.errorText || ''}`));
+  // 页面主文档导航失败由 gotoRetry / reloadRetry 重试并在用例中断言；
+  // 这里记录子资源（JS/CSS/favicon 等）加载失败，重试中被中止的旧导航不计入。
+  page.on('requestfailed', (r) => {
+    if (r.resourceType() === 'document') return;
+    bag.failed.push(`${r.url()} ${r.failure()?.errorText || ''}`);
+  });
   bags.push(bag);
   return bag;
 }
@@ -71,6 +78,35 @@ const place = (page, x, y, options) =>
 const setHp = (page, hp) => page.evaluate((v) => window.__DINO__.debug.setHp(v), hp);
 const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name) });
 const waitFn = (page, fn, arg, timeout = 3000) => page.waitForFunction(fn, arg, { timeout, polling: 16 });
+// 公网测试时经过代理，偶发连接重置；导航失败时自动重试
+const gotoRetry = async (target, url, options = {}, tries = 4) => {
+  let lastErr;
+  for (let i = 1; i <= tries; i++) {
+    try {
+      await target.goto(url, { timeout: 45000, ...options });
+      return;
+    } catch (err) {
+      lastErr = err;
+      console.log(`  goto retry ${i}/${tries}: ${String(err?.message || err).split('\n')[0]}`);
+      await target.waitForTimeout(1200);
+    }
+  }
+  throw lastErr;
+};
+const reloadRetry = async (target, options = {}, tries = 4) => {
+  let lastErr;
+  for (let i = 1; i <= tries; i++) {
+    try {
+      await target.reload({ timeout: 45000, ...options });
+      return;
+    } catch (err) {
+      lastErr = err;
+      console.log(`  reload retry ${i}/${tries}: ${String(err?.message || err).split('\n')[0]}`);
+      await target.waitForTimeout(1200);
+    }
+  }
+  throw lastErr;
+};
 const text = (page, sel) => page.locator(sel).textContent();
 const visible = (page, sel) => page.locator(sel).isVisible();
 const readSave = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null'), SAVE_KEY);
@@ -84,6 +120,7 @@ const holdKey = async (page, key, ms) => {
 const browser = await chromium.launch({
   executablePath: BROWSER,
   headless: true,
+  proxy: PROXY ? { server: PROXY } : undefined,
   args: ['--disable-gpu', '--autoplay-policy=no-user-gesture-required'],
 });
 
@@ -97,7 +134,7 @@ try {
 
   // ================================================================ 1. 首页与菜单
   await step('1. 首页加载、菜单与弹窗', async () => {
-    await page.goto(BASE, { waitUntil: 'networkidle' });
+    await gotoRetry(page, BASE, { waitUntil: 'networkidle' });
     await waitFn(page, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
     await page.waitForTimeout(700);
 
@@ -492,7 +529,7 @@ try {
     check('存档记录生命、金币、果实、检查点、宝箱', raw.run.hp === 4 && raw.run.coins === beforeReload.coins && raw.run.fruits === 1 && raw.run.checkpointIndex === 2 && raw.run.chestOpened === true, JSON.stringify({ hp: raw.run.hp, coins: raw.run.coins, fruits: raw.run.fruits, cp: raw.run.checkpointIndex }));
     check('累计金币、已击败敌人随存档保存', raw.stats.totalCoins === beforeReload.coins && raw.run.defeated.includes('slime_1') && raw.run.defeated.includes('slime_2'));
 
-    await page.reload({ waitUntil: 'networkidle' });
+    await reloadRetry(page, { waitUntil: 'networkidle' });
     await waitFn(page, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
     await page.waitForTimeout(450);
     check('刷新后回到主菜单', (await snap(page)).state === 'menu');
@@ -772,7 +809,7 @@ try {
   // ================================================================ 7. 损坏存档容错
   await step('7. localStorage 损坏与非法规存档容错', async () => {
     await page.evaluate((key) => localStorage.setItem(key, '{ this is not json !!!'), SAVE_KEY);
-    await page.reload({ waitUntil: 'networkidle' });
+    await reloadRetry(page, { waitUntil: 'networkidle' });
     await waitFn(page, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
     await page.waitForTimeout(850);
     let s = await snap(page);
@@ -791,7 +828,7 @@ try {
       run: { active: true, coins: -50, hp: 99, checkpointIndex: 99, fruits: 500, time: -10, collected: [1, 'fruit_1', null], defeated: 'oops', chestOpened: 0 },
     };
     await page.evaluate(({ key, dirty }) => localStorage.setItem(key, JSON.stringify(dirty)), { key: SAVE_KEY, dirty });
-    await page.reload({ waitUntil: 'networkidle' });
+    await reloadRetry(page, { waitUntil: 'networkidle' });
     await waitFn(page, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
     await page.waitForTimeout(300);
     s = await snap(page);
@@ -823,7 +860,7 @@ try {
     const mp = await mctx.newPage();
     const mb = watch(mp);
     mobileBag.push(mb);
-    await mp.goto(BASE, { waitUntil: 'networkidle' });
+    await gotoRetry(mp, BASE, { waitUntil: 'networkidle' });
     await waitFn(mp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
     await mp.waitForTimeout(600);
     check('触屏设备识别为 is-touch 模式', await mp.evaluate(() => document.body.classList.contains('is-touch') && matchMedia('(pointer: coarse)').matches));
@@ -922,7 +959,7 @@ try {
     });
     const pp = await pctx.newPage();
     watch(pp);
-    await pp.goto(BASE, { waitUntil: 'networkidle' });
+    await gotoRetry(pp, BASE, { waitUntil: 'networkidle' });
     await waitFn(pp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
     await pp.waitForTimeout(500);
     const rotate = await pp.evaluate(() => {

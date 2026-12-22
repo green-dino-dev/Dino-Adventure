@@ -2,6 +2,32 @@
 
 本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.1.1] - 2026-12-22
+
+正式上线：推送到 GitHub 并部署到 GitHub Pages。
+
+### Added（新增）
+
+- **公开仓库与在线地址**：<https://github.com/green-dino-dev/Dino-Adventure>（Public，`main`）与 **<https://green-dino-dev.github.io/Dino-Adventure/>**。
+- **GitHub Pages 工作流** `.github/workflows/deploy-pages.yml`：push 到 `main` 或手动 `workflow_dispatch` 时，Node 22 下执行 `npm ci && npm run build`，再经 `actions/configure-pages@v5`、`actions/upload-pages-artifact@v3`、`actions/deploy-pages@v4` 发布 `dist/`；权限 `contents: read`、`pages: write`、`id-token: write`。
+- **测试增强**：`tests/smoke.mjs` 支持可选环境变量 `DINO_PROXY`（本机直连受限时让测试浏览器经指定 HTTP 代理访问公网地址），首页、刷新与手机页面导航/重新加载失败时自动重试（最多 4 次）；主文档导航失败由重试用例断言，子资源（JS/CSS/favicon）加载失败仍会被监控。
+
+### Changed（调整）
+
+- `README.md` 更新为已上线状态：新增「在线试玩」、GitHub Pages 部署说明、更新游戏流程、线上验收结果与已知网络限制。
+- `package.json` / `package-lock.json` 版本号 `0.1.0` → `0.1.1`。
+- Git 提交身份设为 `green-dino-dev <372323168+green-dino-dev@users.noreply.github.com>`（GitHub noreply 邮箱，避免公开个人邮箱）。
+
+### Removed（移除）
+
+- `.github/workflows/deploy-cloudflare-pages.yml`：该可选 Cloudflare 工作流依赖 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`，未配置时每次推送都会出现一次失败记录，而项目实际使用 GitHub Pages，因此移除；`wrangler.toml` 保留作手动 Cloudflare Pages 部署备选。
+
+### Verified（线上验收）
+
+- 在公网地址 <https://green-dino-dev.github.io/Dino-Adventure/> 上执行完整回归：**151 / 151 通过**，0 未捕获异常、0 `console.error`、0 子资源加载失败。
+- `index.html`、`assets/index-*.js`、`assets/index-*.css`、`favicon.svg` 均返回 200；相对路径在 `/Dino-Adventure/` 子路径下无 404。
+- 本机热点网络对 `github.com` / `github.io` 存在间歇性连接重置，线上测试经本地代理通道并配合导航重试完成；游戏代码与部署产物与本地验证版本一致。
+
 ## [0.1.0] - 2026-12-22
 
 首个完整可玩版本（`FOREST EDITION · V0.1`）。

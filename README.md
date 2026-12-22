@@ -13,6 +13,19 @@
 
 ---
 
+## 在线试玩
+
+**游戏公开网址：<https://green-dino-dev.github.io/Dino-Adventure/>**
+
+直接用浏览器打开就能玩，不需要下载代码、安装软件或注册账号；手机请横屏。  
+GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
+
+- 托管：**GitHub Pages**，由 GitHub Actions 在每次推送 `main` 后自动执行 `npm ci`、`npm run build` 并发布 `dist/`。
+- 当前状态：已上线（2026-12-22），公网线上回归测试 **151 / 151 通过**。
+- 如果本机因热点网络访问 `github.io` / `github.com` 不稳定，可先 `npm run preview` 在 `http://127.0.0.1:4173/` 游玩（与线上版本一致），或换一个网络后再打开公开网址。
+
+---
+
 ## 目录
 
 - [当前状态](#当前状态)
@@ -24,7 +37,7 @@
 - [存档系统](#存档系统)
 - [音频系统](#音频系统)
 - [自动化测试](#自动化测试)
-- [部署（GitHub + Cloudflare Pages）](#部署github--cloudflare-pages)
+- [在线试玩与部署（GitHub Pages）](#在线试玩与部署github-pages)
 - [常见问题与已知限制](#常见问题与已知限制)
 - [更新日志](#更新日志)
 
@@ -39,12 +52,14 @@
 | `npm run build` | ✅ 通过，产物在 `dist/`，资源为相对路径 `./assets/...`、`./favicon.svg` |
 | 本地开发服务器 | ✅ `npm run dev` → `http://127.0.0.1:5173/` |
 | 本地预览服务器 | ✅ `npm run preview` → `http://127.0.0.1:4173/`（测试生产构建） |
-| 浏览器自动化测试 | ✅ **151 / 151 项断言通过**（生产构建 + 开发服务器各跑一遍） |
-| GitHub 仓库 | ⬜ 未推送（本机没有 `gh` 命令与 GitHub 登录凭据） |
-| 公网网址 | ⬜ **尚未发布**，暂无公开网址（没有 Cloudflare 登录 / API Token，未申请任何付费服务） |
-| 部署配置 | ✅ 已准备：`vite.config.js`（`base: './'`）、`wrangler.toml`、`.node-version`、`.github/workflows/deploy-cloudflare-pages.yml` |
+| 本地浏览器自动化测试 | ✅ **151 / 151 项断言通过**（生产构建 + 开发服务器各跑一遍） |
+| 公网线上回归测试 | ✅ **151 / 151 项断言通过**（GitHub Pages 公开网址） |
+| GitHub 仓库 | ✅ 已推送并公开：<https://github.com/green-dino-dev/Dino-Adventure>（`main` 分支） |
+| 公网网址 | ✅ <https://green-dino-dev.github.io/Dino-Adventure/> |
+| 部署方式 | ✅ **GitHub Pages**（Source = GitHub Actions，`.github/workflows/deploy-pages.yml`） |
+| Git 提交身份 | `green-dino-dev <372323168+green-dino-dev@users.noreply.github.com>`（GitHub noreply 邮箱，不在公开提交中暴露个人邮箱） |
 
-> 部署/推送只差授权，具体步骤与需要你做的事见 [部署](#部署github--cloudflare-pages) 一节。
+> 更新方式：修改代码后 `git add` → `git commit` → `git push origin main`，GitHub Actions 会自动重新构建并上线（约 1 分钟）。详见 [在线试玩与部署](#在线试玩与部署github-pages)。
 
 ---
 
@@ -293,7 +308,12 @@ npm run test:smoke
 DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 ```
 
-- 可用环境变量：`DINO_URL`（默认 `http://127.0.0.1:4173/`）、`DINO_BROWSER`（自定义 Chromium 内核浏览器路径）。
+- 可用环境变量：`DINO_URL`（默认 `http://127.0.0.1:4173/`）、`DINO_BROWSER`（自定义 Chromium 内核浏览器路径）、`DINO_PROXY`（可选，本机直连受限时让测试浏览器通过指定 HTTP 代理访问公网地址，例如 `http://127.0.0.1:63669`）。
+- 测试已部署的公网地址：
+  ```bash
+  DINO_URL=https://green-dino-dev.github.io/Dino-Adventure/ npm run test:smoke
+  # 本机网络访问 github.io 偶发超时时，可加 DINO_PROXY=...（脚本对首页/重载/手机页面导航自动重试，最多 4 次）
+  ```
 - 产出：逐项 PASS/FAIL 日志、`tests/screenshots/*.png`（每个关键界面截图）与 `tests/screenshots/report.json`；有失败项时退出码为 1。
 - 说明：极少数用例会用 `window.__DINO__.debug` 做「贴位 / 设置生命值」以缩短跑图时间或防止测试角色意外死亡（例如直接站到敌人身边、把生命设置为 1 测失败、Boss 战前把生命设为 4 验证「击败回血 +1」）；**移动、跳跃、冲刺、尾击、吐息、暂停、按钮与触控全部由真实输入驱动，Boss 的 18 点生命全部来自真实 `J` 键尾击，没有任何对敌人扣血的调试调用**；`Space` 二段跳跨越 120px 深坑同样未使用传送或回血。
 
@@ -315,6 +335,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 | --- | --- | --- |
 | 生产构建预览 `http://127.0.0.1:4173/`（`npm run build && npm run preview`） | **151 / 151 通过** | 最终交付配置 |
 | 开发服务器 `http://127.0.0.1:5173/`（`npm run dev`） | **151 / 151 通过** | 热更新模式同样通过 |
+| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages） | **151 / 151 通过** | 最终线上验收；本机经代理通道访问，导航偶发连接重置时由脚本自动重试 |
 
 > 测试期间发现并修复的真实问题见 [CHANGELOG.md](CHANGELOG.md)（键盘边沿输入失效、击退 NaN、滚刺球碰撞、存档清洗等）。
 
@@ -322,88 +343,83 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 
 - 没有在真实 iOS / Android 手机上实测（仅 Chromium 移动设备模拟 + CDP 触控事件）；未实测 Safari / Firefox 的差异（建议以 Chromium 内核 Edge / Chrome 游玩）。
 - 没有真人完整「不传送」打一遍全关的录像式回归；但已通过真实按键跨坑、真实按键击败 Boss 与各技能/机关测试覆盖关键路径，并通过几何计算核对全部 8 颗果实与宝箱可达性。
-- 没有测试真实扬声器听感、长时间挂机、多人同时访问（纯静态无后端）与公网部署后的线上回归（因为尚未部署）。
+- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归已执行：在 GitHub Pages 公开地址上跑完 151 / 151；本机热点访问 `github.io` 偶发连接重置，由测试脚本对主文档导航自动重试（最多 4 次），所有 JS/CSS/favicon 子资源均一次加载成功。
 
 ---
 
-## 部署（GitHub + Cloudflare Pages）
+## 在线试玩与部署（GitHub Pages）
+
+### 在线地址
+
+| 项目 | 地址 / 状态 |
+| --- | --- |
+| 游戏（可分享给朋友） | **<https://green-dino-dev.github.io/Dino-Adventure/>** |
+| GitHub 仓库 | <https://github.com/green-dino-dev/Dino-Adventure> |
+| 仓库可见性 / 默认分支 | Public / `main` |
+| Pages 配置 | Source = **GitHub Actions**（`build_type: workflow`），已开启 HTTPS |
+| 部署工作流 | `.github/workflows/deploy-pages.yml`（push 到 `main` 或手动 `workflow_dispatch` 触发） |
+| 最近一次线上验收 | 2026-12-22：HTML、JS、CSS、favicon 均 200；151 / 151 自动化断言通过（0 未捕获异常 / 0 `console.error` / 0 子资源加载失败） |
+
+### 部署工作流做了什么
+
+`.github/workflows/deploy-pages.yml`：
+
+1. `actions/checkout@v4` 拉取代码；
+2. `actions/setup-node@v4`（Node 22 + npm 缓存）→ `npm ci` → `npm run build`；
+3. `actions/configure-pages@v5` → `actions/upload-pages-artifact@v3`（上传 `./dist`）；
+4. `actions/deploy-pages@v4` 发布到 `github-pages` 环境。
+
+权限：`contents: read`、`pages: write`、`id-token: write`；并发组 `pages` 且 `cancel-in-progress: true`。
 
 ### 构建产物
 
-```bash
-npm run build
-```
-
 - 输出目录：`dist/`，内容为 `index.html`、`assets/index-<hash>.js`（约 120.7 kB，gzip 37.5 kB）、`assets/index-<hash>.css`（约 24.6 kB，gzip 6.3 kB）、`favicon.svg`。
-- `vite.config.js` 中 `base: './'`，因此 `dist/index.html` 引用的是 `./assets/...` 与 `./favicon.svg` **相对路径**；可部署在根域名或任意子路径（GitHub Pages 子路径、Cloudflare Pages、Netlify、对象存储等）。
-- 纯静态单页，无路由、无后端、无环境变量、无重定向规则需求；`wrangler.toml` 已指定 `pages_build_output_dir = "./dist"`。
+- `vite.config.js` 中 `base: './'`，构建后引用 `./assets/...` 与 `./favicon.svg` 相对路径；部署在 `https://green-dino-dev.github.io/Dino-Adventure/` 子路径下已实测全部 200、无 404。
+- 纯静态单页，无路由、无后端、无环境变量或重定向规则；`.gitignore` 排除 `node_modules/`、`dist/`、`tests/screenshots/`、`.env*`、`.wrangler/` 等，不会上传依赖或敏感文件。
 
-### 方式 A：Cloudflare Pages 连接 GitHub（推荐，自动持续部署）
-
-1. 在 GitHub 新建一个空仓库（例如 `dino-adventure`，不要勾选初始化 README / .gitignore）。
-2. 在本项目目录关联并推送（本机已初始化 `main` 分支并完成首次提交，只需替换仓库地址）：
-   ```bash
-   git remote add origin https://github.com/<你的用户名>/dino-adventure.git
-   git push -u origin main
-   ```
-3. 打开 Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**，授权并选择刚才的仓库。
-4. 构建设置：
-   - Framework preset：`None`（或 `Vite`）
-   - **Build command**：`npm run build`
-   - **Build output directory**：`dist`
-   - 环境变量（可选但推荐）：`NODE_VERSION = 22`（Vite 8 需要 Node ≥ 20.19 或 ≥ 22.12；仓库里也放了 `.node-version = 22`）
-5. 点击 **Save and Deploy**，等待构建完成即可获得 `https://<project-name>.pages.dev` 公开网址。之后每次 push 到 `main` 会自动重新构建部署。
-
-### 方式 B：Wrangler CLI 直接上传
+### 如何更新游戏
 
 ```bash
-npx wrangler login     # 打开浏览器完成 Cloudflare 授权（需要你的 Cloudflare 账号）
-npx wrangler pages project create dino-adventure --production-branch=main
+cd C://Users//86147//WorkBuddy//2026-12-22-11-04-21//Dino-Adventure
+# 1. 修改源码/文档（可选：先本地验证）
 npm run build
-npx wrangler pages deploy dist --project-name=dino-adventure
+npm run preview        # 另开终端可执行 npm run test:smoke
+# 2. 提交并推送
+git add -A
+git commit -m "描述本次改动"
+git push origin main
 ```
 
-- 需要：Cloudflare 账号登录授权（免费套餐即可，不需要付费）。
-- `wrangler.toml` 已写好 `pages_build_output_dir = "./dist"`，也可以直接执行 `npx wrangler pages deploy`。
-- 未登录时 wrangler 会报 `Not authenticated`，不会产生任何费用或修改。
+推送成功后，GitHub Actions 会自动重新构建并部署，通常 1 分钟左右生效。可在仓库 **Actions** 页查看 “Deploy to GitHub Pages” 运行状态，在 **Settings → Pages** 看到 “Your site is live at …”。也可以在 Actions 页手动点击 **Run workflow**。只改文档/测试同样会触发一次部署，但游戏资源不变。
 
-### 方式 C：GitHub Actions 自动部署（可选，已准备 workflow）
+### 本机首次部署时做过什么（备查）
 
-仓库包含 `.github/workflows/deploy-cloudflare-pages.yml`：push 到 `main` 或手动 `workflow_dispatch` 时执行 `npm ci && npm run build`，再用 `cloudflare/wrangler-action@v3` 上传 `dist`。
+- 核对项目完整，`git status` 干净，保留原有提交 `6c4b12b`；
+- 配置 Git 身份为 GitHub noreply 邮箱 `green-dino-dev <372323168+green-dino-dev@users.noreply.github.com>`（不公开个人邮箱；如需改用其他邮箱：`git config --global user.email "你的邮箱"`），执行 `gh auth setup-git` 将 `gh` 注册为 `https://github.com` 的凭据助手（OAuth 令牌存储在 Windows 凭据管理器，不进入仓库）；
+- 创建 Public 仓库 `green-dino-dev/Dino-Adventure`，添加 `origin`（`https://github.com/green-dino-dev/Dino-Adventure.git`）并推送 `main`（含 3 个提交：初始版本、Pages 工作流、文档更新）；
+- 通过 REST API `POST /repos/green-dino-dev/Dino-Adventure/pages`（`build_type=workflow`）启用 GitHub Pages；
+- 触发 “Deploy to GitHub Pages” 工作流并确认成功，随后在公开网址上执行完整浏览器回归测试。
 
-使用前需要在 GitHub 仓库 **Settings → Secrets and variables → Actions** 配置：
+> 早先准备的可选 Cloudflare Pages 自动部署工作流 `.github/workflows/deploy-cloudflare-pages.yml` 需要 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`，未配置密钥时每次推送都会产生一条失败记录，因此已移除（GitHub 上历史运行记录仍会显示那一次失败，可以忽略或手动删除）。`wrangler.toml` 保留作为手动备选：登录 Cloudflare 后执行 `npm run build && npx wrangler pages deploy dist --project-name=dino-adventure` 即可，不依赖该工作流。
 
-| Secret | 说明 |
-| --- | --- |
-| `CLOUDFLARE_API_TOKEN` | 在 Cloudflare Dashboard → My Profile → API Tokens 创建，权限至少包含 **Cloudflare Pages: Edit** |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Dashboard 右侧或 Workers & Pages 概览页可看到的 Account ID |
+### 部署后检查清单（已对照线上执行）
 
-并在 Cloudflare 创建名为 `dino-adventure` 的 Pages 项目（或把 workflow 里的 `--project-name` 改成你的项目名）。如果使用方式 A 的 Git 集成，可以删除此 workflow 文件或保持不用。
+1. ✅ 首页返回 200，`index.html` 引用的 `./assets/index-*.js`、`./assets/index-*.css`、`./favicon.svg` 全部 200，Content-Type 正确；
+2. ✅ 线上真实浏览器点击“开始冒险”进入游戏，移动、跳跃、二段跳、冲刺、尾击、吐息、暂停、Boss 战、通关/失败结算、触控与竖屏提示全部通过（151 项）；
+3. ✅ `localStorage` 写入 `dino-adventure-save-v1`，刷新/重开后“继续游戏”恢复进度；损坏存档容错通过；
+4. ✅ 资源位于 `/Dino-Adventure/` 子路径下，全部使用相对路径，无 404；
+5. ✅ 线上全流程 0 未捕获异常、0 `console.error`、0 子资源加载失败；
+6. ⚠️ 本机使用的手机热点访问 `github.com` / `github.io` 存在间歇性 TLS 重置/超时（`ERR_CONNECTION_RESET` / `ERR_TIMED_OUT`），因此本机验收时通过临时代理通道访问并用自动重试完成；这是本机网络环境问题，不影响部署结果，朋友在正常网络下直接打开公开网址即可。
 
-### 授权与当前限制（重要）
+### 其他静态托管（可选）
 
-- **当前这台机器没有可用的 GitHub / Cloudflare 登录**：`gh` 命令不存在，`wrangler` 未安装且没有 `~/.wrangler` 登录缓存，也没有 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`GITHUB_TOKEN` 等环境变量。
-- 因此**没有执行推送，也没有发布到公网；目前没有公开网址**。我没有伪造任何线上地址，也没有请求密码、验证码或付费信息，没有产生任何费用。
-- 我已在本地做了什么：`git init -b main` + 首次提交（见 `git log`）；准备好 `wrangler.toml`、`.node-version`、GitHub Actions workflow、相对资源路径和 `npm run preview` 的本地生产构建验证。
-- **如果要我继续完成「推送 GitHub + 发布 Cloudflare Pages + 线上回归测试」**，请在本机任选其一完成后告诉我继续：
-  1. 安装 GitHub CLI 并执行 `gh auth login`（浏览器/设备码授权，不要把密码发到对话里）；
-  2. 或你自己在 GitHub 建好仓库并把 `origin` 地址告诉我，或直接按「方式 A」在 Cloudflare Dashboard 点几下完成部署；
-  3. 对 Cloudflare：本机执行 `npx wrangler login` 完成浏览器授权，或在环境变量中设置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`（或在 GitHub Secrets 中配置后运行 workflow）。
-- 没有账号时也可以直接把 `dist/` 目录拖到任意静态托管（如 Cloudflare Pages Direct Upload、Netlify Drop、GitHub Pages），无需改代码。
-
-### 部署后建议检查清单
-
-1. 首页正常加载，Network 中 `index-*.js`、`index-*.css`、`favicon.svg` 全部 200（相对路径无 404）。
-2. 点击「开始冒险」进入游戏，键盘移动/跳跃/技能正常，声音在首次点击后播放。
-3. 在浏览器控制台确认 `localStorage` 写入了 `dino-adventure-save-v1`；刷新页面后「继续游戏」可用并恢复进度。
-4. 手机横屏打开显示触控按钮，竖屏显示旋转提示。
-5. 清空缓存后再访问一次，确认无缓存依赖；如部署在子路径（例如 `https://user.github.io/dino-adventure/`），确认 JS/CSS/favicon 仍正常加载。
+`dist/` 是纯静态文件，也可以把 `dist/` 拖到 Cloudflare Pages Direct Upload / Netlify Drop，或使用 `wrangler.toml` 手动部署到 Cloudflare Pages；届时公开网址以对应平台分配的域名为准。
 
 ---
 
 ## 常见问题与已知限制
 
-- **为什么没有公网网址？** 见上方「授权与当前限制」：本机没有 GitHub / Cloudflare 登录，按你的要求没有伪造网址、没有请求密码、没有付费。
+- **公开网址是什么？打不开怎么办？** 游戏地址是 <https://green-dino-dev.github.io/Dino-Adventure/>，已部署并通过线上回归测试。若在本机（手机热点网络）打开时出现超时或连接重置，属于当前网络访问 GitHub 系域名不稳定，可换网络重试，或本机执行 `npm run preview` 后在 `http://127.0.0.1:4173/` 离线游玩。
 - **为什么 `npm run test:smoke` 报找不到浏览器？** 默认查找 `C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`、`C:/Program Files/Microsoft/Edge/Application/msedge.exe`、`C:/Program Files/Google/Chrome/Application/chrome.exe`；其他安装位置可通过环境变量 `DINO_BROWSER` 指定。
 - **为什么 `npm run test:smoke` 连接失败？** 需要先在另一个终端启动 `npm run preview`（默认 4173）或 `npm run dev`（5173，并设置 `DINO_URL`）。
 - **游戏是单关卡吗？** 是的，第一版包含一个完整关卡（三段区域 + Boss + 森林之门），没有多关卡、商店或角色成长系统。
@@ -418,7 +434,7 @@ npx wrangler pages deploy dist --project-name=dino-adventure
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)。当前版本：**v0.1.0（2026-12-22）**。
+见 [CHANGELOG.md](CHANGELOG.md)。当前版本：**v0.1.1（2026-12-22）**。
 
 ---
 
