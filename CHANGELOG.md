@@ -21,9 +21,10 @@ Dino Adventure 2.0 开发第一阶段：项目检查与移动端横屏适配修�
 - `window.__DINO__.debug.viewport()` 返回当前视口状态（宽高、来源、方向、安全区、缩放、是否显示遮罩）；`window.__DINO__.debug.measureViewport(sample)` 暴露纯函数视口解析供测试各种过期/缺失/冲突输入。
 - `tests/smoke.mjs` 新增 **31 项**断言（8b 节）：竖屏打开、手动竖屏继续、旋转到横屏自动隐藏遮罩、横屏刷新、横屏重新进入游戏与触控按钮尺寸、游戏中切回竖屏自动暂停、转回横屏继续、近正方形 fail-open、`pageshow` 前台重算、地址栏压缩可见视口、6 组视口解析纯函数用例、运行时 `visualViewport` 过期模拟、桌面竖长窗口回归；原有 151 项全部保留。
 
-### Verified（本地验收）
+### Verified（验收）
 
-- `npm run build` 通过；`npm run test:smoke` 在本地生产构建预览上 **182 / 182 通过**（0 未捕获异常 / 0 `console.error` / 0 资源加载失败）。
+- `npm run build` 通过；`npm run test:smoke` 在本地生产构建预览与开发服务器上均 **182 / 182 通过**（0 未捕获异常 / 0 `console.error` / 0 资源加载失败）。
+- 推送 `main` 后 GitHub Pages 工作流（run `51099446739`）成功，在公网地址 <https://green-dino-dev.github.io/Dino-Adventure/> 执行完整回归 **182 / 182 通过**（首页导航因本机热点连接重置自动重试 1 次后成功）。
 - 诊断复现脚本确认：修复前在 `visualViewport` 过期场景横屏舞台仅 380×214，修复后为 676×380。
 
 ## [0.1.1] - 2026-12-22

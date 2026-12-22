@@ -52,8 +52,8 @@ GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
 | `npm run build` | ✅ 通过，产物在 `dist/`，资源为相对路径 `./assets/...`、`./favicon.svg` |
 | 本地开发服务器 | ✅ `npm run dev` → `http://127.0.0.1:5173/` |
 | 本地预览服务器 | ✅ `npm run preview` → `http://127.0.0.1:4173/`（测试生产构建） |
-| 本地浏览器自动化测试 | ✅ **151 / 151 项断言通过**（生产构建 + 开发服务器各跑一遍） |
-| 公网线上回归测试 | ✅ **151 / 151 项断言通过**（GitHub Pages 公开网址） |
+| 本地浏览器自动化测试 | ✅ **182 / 182 项断言通过**（生产构建 + 开发服务器各跑一遍） |
+| 公网线上回归测试 | ✅ **182 / 182 项断言通过**（GitHub Pages 公开网址） |
 | GitHub 仓库 | ✅ 已推送并公开：<https://github.com/green-dino-dev/Dino-Adventure>（`main` 分支） |
 | 公网网址 | ✅ <https://green-dino-dev.github.io/Dino-Adventure/> |
 | 部署方式 | ✅ **GitHub Pages**（Source = GitHub Actions，`.github/workflows/deploy-pages.yml`） |
@@ -347,7 +347,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 
 - 没有在真实 iOS / Android 手机上实测（仅 Chromium 移动设备模拟 + CDP 触控事件）；未实测 Safari / Firefox 的差异（建议以 Chromium 内核 Edge / Chrome 游玩）。
 - 没有真人完整「不传送」打一遍全关的录像式回归；但已通过真实按键跨坑、真实按键击败 Boss 与各技能/机关测试覆盖关键路径，并通过几何计算核对全部 8 颗果实与宝箱可达性。
-- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归已执行：在 GitHub Pages 公开地址上跑完 151 / 151；本机热点访问 `github.io` 偶发连接重置，由测试脚本对主文档导航自动重试（最多 4 次），所有 JS/CSS/favicon 子资源均一次加载成功。
+- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归已执行：在 GitHub Pages 公开地址上跑完 182 / 182；本机热点访问 `github.io` 偶发连接重置，由测试脚本对主文档导航自动重试（最多 4 次），所有 JS/CSS/favicon 子资源均一次加载成功。
 
 ---
 
@@ -409,7 +409,7 @@ git push origin main
 ### 部署后检查清单（已对照线上执行）
 
 1. ✅ 首页返回 200，`index.html` 引用的 `./assets/index-*.js`、`./assets/index-*.css`、`./favicon.svg` 全部 200，Content-Type 正确；
-2. ✅ 线上真实浏览器点击“开始冒险”进入游戏，移动、跳跃、二段跳、冲刺、尾击、吐息、暂停、Boss 战、通关/失败结算、触控与竖屏提示全部通过（151 项）；
+2. ✅ 线上真实浏览器点击“开始冒险”进入游戏，移动、跳跃、二段跳、冲刺、尾击、吐息、暂停、Boss 战、通关/失败结算、触控、竖屏提示与手机旋转全流程全部通过（182 项）；
 3. ✅ `localStorage` 写入 `dino-adventure-save-v1`，刷新/重开后“继续游戏”恢复进度；损坏存档容错通过；
 4. ✅ 资源位于 `/Dino-Adventure/` 子路径下，全部使用相对路径，无 404；
 5. ✅ 线上全流程 0 未捕获异常、0 `console.error`、0 子资源加载失败；
@@ -431,7 +431,7 @@ git push origin main
 - **声音怎么没有文件？** 所有音效与音乐由 Web Audio 实时合成，所以仓库很小、离线也能玩。
 - **为什么测试代码里有传送/设置生命的接口？** 这是 `window.__DINO__.debug`，仅用于自动化测试缩短跑图；正常游玩不会触发，也没有修改任何游戏平衡。
 - **支持哪些浏览器？** 目标是现代 Chromium / Firefox / Safari（ES2020、Canvas 2D、Web Audio、Pointer Events）。实际自动化测试在 Microsoft Edge（Chromium）上完成；更老的浏览器（如 IE）不支持。
-- **手机端体验如何？** 为横屏触控做了 6 个大按钮、多指同时按与竖屏提示；未在真实手机上实测，仅移动设备模拟器 + 触控事件验证。
+- **手机端体验如何？** 为横屏触控做了 6 个大按钮与多指同时按；方向判断与舞台适配由 `ViewportManager` 按实际可见视口处理，竖屏/旋转/方向锁定都有兜底。已在移动设备模拟器 + 触控/旋转事件下完整验证（含 `visualViewport` 过期模拟），但尚未在真实手机上人工实测。
 - **`prefers-reduced-motion`？** CSS 中已针对减少动效偏好关闭按钮/气泡/弹窗动画；Canvas 游戏动画本身不受此设置影响。
 
 ---
