@@ -2,6 +2,97 @@
 
 本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.0 · PRIMORDIA 初生纪元] - 2026-12-23
+
+在完整保留 2.2 全部内容的前提下，3.0 把主线四章闭环：新增第四章「苍穹之境」（AETHERIA：云海 / 漂浮群岛 / 苍穹遗迹、浮空岛与裂谷、移动云台、上升气流、风之羽、风灵 / 雷云 / 落雷 / 旋风、双阶段 Boss「苍穹巨鹏」）；新增 34 秒可跳过开场动画；建立 `WORLD_BIBLE.md` 与 `GAME_DESIGN_DOCUMENT.md` 世界观与玩法单一事实源，并把世界观融入首页 / 故事面板 / 世界地图 / 关卡选择 / 进化 / 收藏 / 结算；新增四力共鸣与五阶谱系（成熟 / 传奇标「后续版本」）；终章「生命源境」按授权令只做设计与架构预留。功能提交 `fad3ec7`。
+
+### Added（新增）
+
+- **第四章「苍穹之境」AETHERIA**（`src/game/levels/SkyLevel.js` 新增，940 行；`Levels.js` 注册 `sky`）：
+  - 世界宽 6400，3 区域：云海 `cloudsea`（0–1900）/ 漂浮群岛 `isles`（1900–4100）/ 苍穹遗迹 `ruins`（4100–6400）；`music:'sky'`、`parTime:300`、`clearBonus:120`、`chapter:'第四关 · 云海圣境'`、`en:'AETHERIA'`。
+  - 6 段浮空岛（0–800 / 950–1510 / 1690–2390 / 2590–3230 / 3440–4100 / 4360–6400，地面 y=468）与 5 处裂谷（掉入扣 1 血并回到最近检查点）。
+  - 17 块固定云台 + 3 个移动云台：`platform_17`（x 806–950，速度 58，横跨第一裂谷）、`platform_18`（y 252–372，速度 42，纵向）、`platform_19`（x 2402–2496，速度 66）；站在云台上会被带着移动。
+  - 4 条上升气流：`updraft_1`（x600 w86）、`updraft_2`（x1554 w92）、`updraft_3`（x3270 w92）、`updraft_4`（x4114 w116）；进入后持续托力 `vy = min(vy - 4300·dt, -430)` 并离地。
+  - 3 枚**风之羽**：`feather_1`(512,206) 云海气流上空 / `feather_2`(2470,226) 群岛云台裂谷上空 / `feather_3`(3760,210) 遗迹前哨云端；拾取 toast「获得风之羽！(n/3)」，HUD 独立计数并集齐变金色；写入 `run.feathers` 与 `collectedIds`。
+  - 8 颗星星果实、隐藏宝箱（2705,254）、4 个检查点（110 / 1740 / 3500 / 5480）、风暴屏障（x5330）、天空圣境之门（x6250，触发线 6296）、`BOSS_TRIGGER_X=4470`。
+  - 场景程序绘制：`drawSkyBackdrop / Terrain / Foreground / Atmosphere / Checkpoint / Gate / Barrier / Platform / Updraft / Feather / Portal` 等（深空蓝 → 淡金地平线、三层斜向光束、太阳光晕、云海与远景浮岛）。
+  - 编成 14 个敌人：史莱姆 ×2、蝙蝠 ×3、**风灵 `gale` ×5**、**雷云 `storm` ×3** + Boss 苍穹巨鹏。
+- **新敌人**（`Enemy.js`）：
+  - `gale`「风灵」（32×28，hp 2–3，掉落 3）：半空游走，玩家进入 `|dx| ≤ 330–340 且 |dy| < 250` 后蓄力 0.46s 射出**双发风刃**（`kind:'wind'`，偏移 ±0.1 rad），冷却 1.9–2.2s。
+  - `storm`「雷云」（52×32，hp 3，掉落 3）：缓慢漂移，玩家进入 `|dx| ≤ 330–340 且 |dy| < 330` 后蓄力 0.62s 召唤**落雷**（`spawnSkyBolt`），冷却 2.7–2.9s；落雷预警 0.6s → 打击 0.22s，伤害区宽 34。
+- **Boss「苍穹巨鹏」**（`type:'boss', variant:'sky'`，116×86，hp 36，竞技场 x∈[4520,5150]，掉落 18 金币）：
+  - 唤醒：越过 x4470 → 血条「苍穹巨鹏 36 / 36」、toast「苍穹巨鹏苏醒了！看准前摇：俯冲 / 羽刃 / 飓风冲锋 / 雷击 / 旋风，趁硬直用尾击与火球反击！」。
+  - 一阶段五招循环 `dive → plume → gust → bolt → cyclone`：俯冲（前摇 0.38s，跳起 `vy=-585`，落地硬直 0.72s）、羽刃（前摇 0.50s，5 发，间隔 0.11s，硬直 0.56s）、飓风冲锋（前摇 0.52s，365 px/s 最长 0.95s，停止后 `stun` 硬直 0.84s）、雷击（前摇 0.62s，玩家 + Boss±160 落雷）、旋风（前摇 0.60s，玩家 + Boss±180 旋风，grace 0.46s / 寿命 2.3s / vx ±88）。
+  - 二阶段（hp ≤ 18）：循环 `dive → bolt → plume → cyclone → gust → bolt`，前摇/硬直缩短（俯冲硬直 0.5s），冲锋 425 px/s，羽刃 7 发，雷击追加玩家 ±95、旋风追加玩家 ±110；核心与羽翼电光转亮。
+  - 击败：toast「苍穹巨鹏倒下了！风暴屏障解除，向右穿过天空圣境之门！」，回复 1 点生命，图鉴 `boss_sky`，风暴屏障解除、圣境之门开启。
+- **开场动画**（`src/game/Cinematic.js` 新增，736 行；`Game.cinematic = {active,time,duration:34}`）：
+  - 34 秒 8 阶段纯 Canvas 演出：远古尘埃（0–3.2s）→ 创世源核（3.2–6.8s）→ 四力环绕（6.8–10.2s）→ 四大生态（10.2–16.2s）→ 枯寂降临（16.2–20.0s）→ 镜头推向翡翠森林（20.0–23.0s）→ 豆豆诞生（23.0–27.2s）→ 奔向远方 + 标题（27.2–34.0s）。
+  - `#overlay-cinematic`（标签 `OPENING · PRIMORDIA 初生纪元`、`#btn-cinematic-skip`「跳过动画 ▸」、提示、进度条）；支持点击遮罩 / `空格` / `Enter` / `Esc` 跳过；首次进入自动播放一次；跳过或播完都写 `openingSeen:true`；设置新增 `#btn-replay-cinematic`「重播开场动画」。
+  - 不引入付费视频服务或外部素材，`menu` 状态叠加层，不新增核心状态。
+- **世界观文档**：
+  - `WORLD_BIBLE.md`（§0 一页纸 / 创世源核与四力 VERDANT · GLACIA · IGNIS · AETHER / 五时期 ERA I–V / 枯寂 THE WITHERING / 四大世界 + 终章预留 / 主角 THE LITTLE ONE 与五阶谱系 / 生物志 / 主线 / 结局与呼应 / 表达规范 / 术语表 / 扩展规则）。
+  - `GAME_DESIGN_DOCUMENT.md`（定位 / 核心循环 / 成长 / 进化 / 四力共鸣 / WORLD ≠ LEVEL / 四关数据总览 / 敌人与 Boss / 收集 / 徽章 / 结算 / 开场动画时间轴 / 界面 / 技术护栏 / 测试验收 / 未来规划 / 风险）。
+  - `docs/3.0/` 七份阶段报告；`docs/screenshots/3.0/` 19 张归档截图。
+- **四力共鸣与谱系**（`Progression.js`）：
+  - `RESONANCES` 4 项（`verdant` 翠绿 / `glacia` 霜寒 / `ignis` 炽焰 / `aether` 天风）与 `getResonanceState(save)`（通关对应世界点亮）；进化页 2×2 共鸣 chips，未点亮显示「通关××点亮」。
+  - `EVOLUTION_LINEAGE` 5 阶：Stage 01 HATCHLING 初生 / 02 JUVENILE 幼年 / 03 ADOLESCENT 少年（ready），04 ADULT 成熟 / 05 LEGENDARY 传奇（planned「后续版本」）；当前阶 `is-current` 高亮并随进化仪式结束同步。
+  - `ENEMY_CODEX` 加 `gale` 风灵、`storm` 雷云、`boss_sky` 苍穹巨鹏（共 11 条）；`BADGES` 加 `sky_clear` 苍穹征服者、`four_forces` 四力共鸣（共 9 枚）；收藏页统计扩为 5 项。
+  - `REWARDS.clearBonus.sky = 120`、`parTime.sky = 300`；`WORLDS` 加 `sky`（ready，解锁条件「通关远古火山后解锁」）与 `genesis`（终章 wip）。
+- **结算与解锁**：
+  - 火山 → 天空：`nextLevelId('volcano')='sky'`、`nextUnlocked=true`，解锁文案「新关卡解锁 第四章「苍穹之境」已开放！」，「继续冒险」可见并进入天空。
+  - 天空通关：标题「天空通关！」、`STAGE CLEAR`、描述含「四力重新相连，初生纪元的天空重现晴朗」；奖励 `clearBonus 120 + 星级×15 + 首通 30 + 金币`；解锁徽章 `sky_clear`、`four_forces`；`nextLevelId=null`、「继续冒险」隐藏；四章通关文案「四力重新连接，生命循环再次流动；终章「生命源境」将在后续大型更新开启」。
+  - 四章全通后首页「开始冒险」停留在天空可重玩（风之羽重置 0/3）。
+- **世界观融入界面**（`index.html` / `GameUI.js` / `style.css`）：
+  - 首页：标题「DINO ADVENTURE 小恐龙的大冒险 · 初生纪元」、副标 `PRIMORDIA — A Tiny Dinosaur, A Big Adventure.`、版本徽章 `3.0 · PRIMORDIA`；四关入口改 2×2（新增 `#btn-level-sky`：未解锁 `未解锁 / LOCKED`、已解锁 `AETHER / NEW`、已通关「已通关」并隐藏 NEW）；冒险日志加「苍穹之境 最佳 … 分」。
+  - 故事面板：标题「创世源核 · 四力与枯寂」，5 条章节条（第四章 ready，终章 `is-coming`「后续大型更新」）。
+  - 世界地图 5 列：`forest / ice / volcano / sky / genesis`（终章 `is-wip`「开发中」）；关卡选择 5 张卡（`4-1 苍穹之境 第四章 · AETHERIA 特殊挑战 05:00 集齐 8 颗星星果实`、`5-1 生命源境 终章 · GENESIS SANCTUARY` 按钮禁用「开发中」+「终章 · 后续大型更新开放」）。
+  - HUD：新增 `#hud-feather` 风之羽计数（`x/3`，集齐 `is-complete`）；Boss 战 `.hud-center.has-boss .boss-bar{margin-top:50px}` 避免血条与 HUD / 风之羽重叠。
+  - 设置新增「重播开场动画」。
+- **音频**（`AudioSystem.js`）：新增 `windShot` 风刃、`thunder` 落雷、`staticCharge` 蓄力电鸣、`whirlwind` 旋风、`windRoar` 巨鹏低吼；新增第 4 套关卡旋律 `sky`。
+- **存档**（`SaveSystem.js`）：默认存档加 `levels.sky` 与 `openingSeen:false`；`run.levelId` 允许 `'sky'`；`run.feathers` clamp 0–3；旧档 `openingSeen` 按 `storySeen / best / completed / run / stats` 推导。
+- **调试接口**：`debug.cinematic()`、`debug.startCinematic()` / `debug.skipCinematic()`；`snapshot()` 新增 `skyBolts / cyclones / updrafts / skyPlatforms / feathersOnMap / featherTotal / feathers / bossStun / bossWake… / barrierOpen` 等字段。
+- **测试**：`tests/smoke.mjs` 291 → **332 项**：新增 8f 35 项（开场动画 8 + 天空关卡 24 + 续玩与容错 3）；8d 54 → 60（世界地图 5 节点、共鸣 chips、进化仪式动画、谱系高亮、旧档 `levels.sky` / `openingSeen`）；8e 口径更新为四章 / 天空解锁。
+
+### Changed（变更）
+
+- `package.json` / `package-lock.json` 版本号 `0.1.1` → `3.0.0`，描述改为 3.0 PRIMORDIA。
+- `WORLDS.sky` 由 `wip` 改为 `ready`；新增 `WORLDS.genesis`（`status:'wip'`，`unlock:{type:'wip',text:'终章 · 后续大型更新开放'}`）。
+- `currentAdventureLevel`：三章全通 → `sky`；四章全通仍停留 `sky` 以便重玩。
+- `computeVictoryRewards` 支持 `sky`；四章全通 `nextUnlocked=false` 并展示四章通关文案与终章预告；`starsFor` / 奖励规则不变。
+- `levels.forest / ice / volcano` 的手感、经济与数值**未改动**。
+- 首页关卡入口由 3 列单行改为 2×2 网格；世界地图由 4 列改为 5 列。
+- 帮助 / 说明与故事面板文案更新为四力、枯寂与苍穹之境口径。
+
+### Fixed（修复）
+
+- 首页新增第四关后布局溢出风险 → 四关 2×2 压缩布局 + 导航 6 项单行，桌面与 844×390 手机端均回到舞台内。
+- 天空 Boss 战血条与 HUD 中央名牌重叠 → `.hud-center.has-boss .boss-bar{margin-top:50px}`，并新增「血条不覆盖风之羽毛 / 在舞台内」断言。
+- 风之羽拾取提示与检查点提示互相覆盖（测试暴露）→ 拾取顺序与断言解耦（预先点亮检查点），toast 断言稳定。
+- 结算面板未单列风之羽（测试口径修正）→ 以 `lastResult.feathers/featherTotal` 与 HUD 验证 3/3，不虚增 UI。
+- 脏数据 / 未知关卡续玩容错测试被运行中游戏回写覆盖 → 改用独立上下文注入存档验证（同时验证了 `SaveSystem` 的清洗逻辑）。
+- 2.2 碧焰弹粒子断言偶发失败 → 采样前等待 110ms 并调整阈值。
+
+### Verified（验收）
+
+- `npm run build` 通过：`dist/index.html` 26.25 kB（gzip 7.18 kB）、`dist/assets/index-CSKNPH-K.css` 55.21 kB（gzip 12.51 kB）、`dist/assets/index-DoKuyXsh.js` 329.37 kB（gzip 97.73 kB）。
+- 本地 `npm run test:smoke`（生产构建预览）：**332 / 332 通过，失败 0**，连续两轮一致；0 未捕获异常 / 0 `console.error` / 0 资源加载失败；18 个测试页面全部识别游戏实例。
+- 分节：1(25) 2(41) 3(9) 4(11) 5(20) 6(20) 7(7) 8(14) 8b(31) 8c(31) 8d(60) 8e(24) 8f(35) 9(4)。
+- 截图人工审查：开场动画、天空开局、上升气流、风灵、雷云落雷、Boss 沉睡 / 唤醒 / 战斗 / 击败、天空结算、四章通关后首页、进化页共鸣、世界地图、故事面板、关卡选择、收藏、设置、手机横屏等 19 张（`docs/screenshots/3.0/`）。
+- 部署：功能提交 `fad3ec7` 推送 `main`（经代理 HTTP/1.1），GitHub Actions `Deploy to GitHub Pages`（run `51348586023`）**completed / success**；线上 `index.html`、JS、CSS、favicon 均 200，sha256 与本地构建一致（`index-DoKuyXsh.js` / `index-CSKNPH-K.css` / `index.html` `538059647c702ae7…`）。
+- 公网回归：`https://green-dino-dev.github.io/Dino-Adventure/` 真实浏览器全量回归 **332 / 332 通过**，失败 0（经本机代理 `DINO_PROXY`，18 个测试页面全部识别游戏实例，0 未捕获异常 / 0 `console.error` / 0 资源加载失败；详见 `docs/3.0/QA_REPORT.md` §7）。
+
+### Known（已知非阻塞项）
+
+- 终章「生命源境」GENESIS SANCTUARY 为设计预留与架构占位，不可游玩；界面如实标注「终章 · 后续大型更新开放」。
+- 进化谱系 Stage 04 ADULT / Stage 05 LEGENDARY 仅命名与占位，标「后续版本」。
+- 关卡类型（隐藏 / Boss Challenge / Time Trial / Collection Challenge / Secret Exploration）仅保留数据架构，无独立入口。
+- 落地机关：冰洞与火山的落石 / 半融冰块状态仍未写入继续存档（2.2 遗留）；天空的云台 / 落雷 / 旋风为瞬时状态，不写入存档（符合设计）。
+- 真机（iOS Safari / Android Chrome）未实测，仅 Edge headless 桌面 + 844×390 移动模拟；开场动画在低端手机上的帧率未量化。
+- 极窄横屏（568×320）触控按钮实际尺寸 < 48px（2.0 遗留）。
+- 本机访问 `github.com` / `github.io` 间歇性 TLS 重置或 502（push 与线上请求需重试），属环境问题。
+
+---
+
 ## [Unreleased · 2.2 远古火山] - 2026-12-23
 
 在完整保留 2.1 全部内容的前提下，2.2 完成第三章「远古火山」与终章 Boss「熔岩巨龙」，把主线三章闭环：新增 3 区域火山关卡（熔岩池 / 地脉喷口 / 落石 / 熔岩巨石）、13 只小怪（新敌人「余烬火灵」「熔岩甲虫」）、五招循环的双阶段熔岩巨龙；全面强化打击感（甩尾弧光 + 冲击波 + 卡肉、冲刺冲撞、进化吐息三档特效）；新增首次开场的故事简介与重播入口。
