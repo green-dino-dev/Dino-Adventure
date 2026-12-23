@@ -2,6 +2,79 @@
 
 本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased · 2.1 连续冒险与恐龙进化] - 2026-12-23
+
+在完整保留 2.0 全部可玩内容的前提下，2.1 把「单关挑战」升级为「连续冒险」：四世界路线（两章可玩 + 两章如实标记开发中）、顺序解锁、金币钱包与成长系统、恐龙三阶段进化（外观 + 能力 + 世界交互）、第二章 Boss「冰霜巨兽」、以及世界地图 / 关卡选择 / 进化 / 收藏四页冒险手册。功能提交 `8b406e5`。
+
+### Added（新增）
+
+- **成长系统数据层** `src/game/Progression.js`（新增，纯数据 + 纯函数，不依赖 DOM/Canvas）：
+  - `WORLDS` 四世界（微光森林 / 冰雪洞穴 `ready`，远古火山 / 天空遗迹 `wip` 并注明解锁条件与后续 Boss）、`getWorldDef / getWorldByLevel`。
+  - 进度：`isLevelCleared / getLevelStars / getBestRecord / isWorldUnlocked / isLevelUnlocked / currentAdventureLevel / nextLevelId / unlockedLevelIds`。顺序解锁：冰洞需通关森林（兼容 2.0 旧档曾游玩/通关冰洞）；`currentAdventureLevel` 未通森林→森林，否则→冰洞。
+  - 进化：`MAX_EVO=3`、`EVOLUTIONS`（Lv1 幼龙豆豆 / Lv2 翼影龙 120 金币·需通关森林·解锁滑翔 / Lv3 霜焰龙 300 金币·需通关冰洞·解锁能量护盾）、`getEvolution / getNextEvolution / evolveDino`。
+  - 技能：`SKILLS`（二段跳 / 冲刺 / 火焰吐息 / 滑翔 / 能量护盾）、`isSkillUnlocked`。
+  - 升级：`UPGRADES`（生命强化 60/120 最大生命 5→7；冲刺精通 50/100 冷却 ×0.82/级；吐息强化 50/100 伤害 +1/级）、`getUpgradeLevel / getUpgradeCost / buyUpgrade`。
+  - 能力推导：`getPlayerMods(save)` → `{evo, maxHp, dashCooldown, fireDamage, glide, shield, shieldCooldown:12, shieldDuration:3}`。
+  - 星级与奖励：`starsFor / starBreakdown`（通关 1 星 + 集齐 8 果实 1 星 + 限时 1 星）、`REWARDS`（通关森林 40 / 冰洞 60、星级 15/星、首通 30、parTime 120/180）、`computeVictoryRewards(save, result)` 纯函数返回星级、分项、合计、新徽章、下一关与是否解锁。
+  - 收集：`ENEMY_CODEX`（5 条，含「冰霜巨兽：跳砸、冲锋与扇形冰晶弹幕」）、`BADGES`（初次通关 / 果实猎人 / 毫发无伤 / 极速探险家 / 巨兽克星 / 双界旅人）、`hasBadge / hasCodexEntry`。
+- **首页（Start Screen）**：中央像素恐龙随 `save.evo` 呈现三种形态；新增成长条（`#menu-wallet` 金币、`#menu-evo-name` 形态名、`#menu-evo-lv` 等级、`#menu-evo-dot` 进度点）；新增「世界地图」「关卡选择」入口；冰洞未解锁显示锁标 + `LOCKED`，已通关显示「已通关」；冒险日志同时展示两章最佳纪录。
+- **冒险手册**（`#overlay-adventure`，4 个 tab，事件委托交互）：
+  - 世界地图：4 个世界节点与路线，状态区分当前目标 / 已通关（含最佳分）/ 未解锁（解锁条件文案）/ 开发中；点击未解锁或开发中仅提示。
+  - 关卡选择：4 张关卡卡（编号、名称、通关状态、3 星槽、最高成绩、特殊挑战、按钮「开始挑战 / 重玩本关 / 未解锁 / 开发中」）。
+  - 进化：`#evo-preview` 实时动画预览、形态名与描述、5 张技能卡（已解锁 / 待解锁）、3 列金币升级卡（等级、当前效果、价格、满级/金币不足禁用）、`.btn-evolve`（含目标形态、价格与 `evo-req` 条件提示）。
+  - 收藏：6 张徽章卡 + 5 张图鉴卡，未获得置灰并显示进度（0/6、0/5）。
+- **连续冒险结算**：通关结算新增星级 `#result-stars`、奖励明细 `.score-reward`（拾取金币 / 通关奖励 / 星级奖励 / 首通奖励 / 合计）、新解锁内容 `#result-unlock`（下一关解锁、徽章、图鉴）；新增「继续冒险」`#btn-result-next`（`game.startLevelFromResult` 进入下一关）；失败结算展示「金币已存入钱包」。
+- **第二章 Boss「冰霜巨兽」**（`Enemy` `type:'boss', variant:'frost'`，hp 24，w92×h84，战场 x∈[4390,4750]）：
+  - 唤醒：取得冰晶钥匙后结界仍关闭，玩家踏入 x>4400 才唤醒（休眠期不受伤、不接触伤害）。
+  - 三招循环 `slam → charge → volley`：跳砸（前摇 0.36s，跃起追踪落点，落地硬直 0.78s / 二阶段 0.58s）、冲锋（前摇 0.55s，315→365 px/s 冲刺 0.92s，硬直 0.88s / 0.62s）、扇形冰晶弹幕（前摇 0.50s，3→5 发，间隔 0.14s，角度偏移 ×0.23，硬直 0.62s / 0.42s）；`phase2`（hp ≤ 12）同时缩短待机（1.0→0.7s）并让眼睛 `#b6f6ff→#ff8a5c`、核心 `#9beaff→#ff9a5c` 变色。
+  - 受击闪白、落地震屏与冰尘、专属音效回调与浮字预警（跳砸 / 冲锋 / 冰晶弹幕 / 硬直）。
+  - 击败后 `barrier.open = true; gate.open = true`，HUD Boss 血条显示名称「冰霜巨兽」与数值。
+- **技能与进化实装**：
+  - 滑翔（Lv2）：空中按住跳跃 → `vy = min(vy, 105)`、水平速度向 `facing×runSpeed×0.92` 靠拢，翼膜展开；松开/落地结束。
+  - 能量护盾（Lv3）：`L` 键或触屏 `#skill-shield` 启动，持续 3s、冷却 12s；`damagePlayer` 中吸收一次伤害并给予 0.75s 无敌，不扣血、不计 `damageTaken`；角色周围显示六边形光罩与 `shieldFlash` 爆闪；HUD 显示「就绪 / 展开 / 倒计时」。
+  - 进化外观：Lv2 羽青体色 `#4fd39a` + 青蓝背刺 `#7fe3ff` + 翼膜；Lv3 霜青体色 `#3fb7c9` + 金色背刺 `#ffd166` + 晶冠。
+  - 升级在关卡内真实生效：`mods.maxHp / dashCooldown / fireDamage` 被 `Game` 与 `Projectile` 读取；`Game.refreshMods()` 让菜单状态进化/升级后立即同步能力。
+- **存档扩展（仍为 `dino-adventure-save-v1` / `version: 1`）**：新增 `levels.forest/ice.{cleared,best,stars}`、`wallet`、`evo`（1–3）、`upgrades.{vitality,dash,breath}`、`collection.{badges,enemies}`；`run` 新增 `maxHp`（5–7）、`damageTaken`；`bossHp` 清洗上限 40；旧档（仅 `best`）自动迁移为森林已通关 + 至少 1 星，其余取默认值（`wallet 0`、`evo 1`）。
+- **调试接口**：`window.__DINO__.debug.hurtEnemy(id, amount=99)`（仅非 Boss，走正常受击路径）；`snapshot()` 扩展 `wallet / evo / mods / upgrades / badges / codex / damageTaken / bossVariant / bossAttack / bossTelegraph / bossStunned / shieldTimer / shieldCooldown / gliding / saveLevels / lastResult / player.stretch / player.squash` 与敌人 `variant / state / attack / telegraph / stunned / phase2`。
+- **文档**：`docs/2.1/DESIGN_RESEARCH.md`、`PROJECT_AUDIT.md`、`ART_DIRECTION.md`、`GAME_DESIGN.md`、`TECHNICAL_PLAN.md`、`QA_REPORT.md`；关键截图归档 `docs/screenshots/2.1/`（21 张）。
+- **测试**：`tests/smoke.mjs` 8c 改写为 31 项 + 新增 8d 49 项，总 **262 项**；1–8b 的 182 项原样保留。
+
+### Changed（变更）
+
+- 冰洞由「首页可直接进入」改为「通关第一章后解锁」；`Game.newGame` 校验 `isLevelUnlocked`，未解锁不进入关卡并由 UI 提示。
+- 首页「冒险日志」由单条森林最佳改为同时展示已通关章节的最佳分。
+- 通关结算与 `save.best` 逻辑统一到 `computeVictoryRewards` + 每章独立 `levels[id].{best,stars}`：各章最佳互不覆盖。
+- 失败结算：本局拾取金币计入钱包（`_handleDeath`），不再「白捡」；`lastResult.walletGained` 记录入账额。
+- 冰洞 `frost_2` 站位由原位置调整到 x3690（射程 360），避免与冰柱平台教学段落重叠。
+- 冰洞 Boss 战流程调整：取钥匙后 HUD 钥匙 1/1 但结界保持关闭，需唤醒并击败冰霜巨兽后开门。
+- HUD 触屏技能键在护盾解锁后新增 `#skill-shield`（其余 6 个触控键布局不变）。
+
+### Fixed（修复）
+
+- 菜单状态进化/升级后 `game.mods` 未刷新 → 新增 `Game.refreshMods()` 并在 `GameUI._handleAdventureAction` 的 `evolve / upgrade` 分支调用。
+- `.hud { pointer-events: none }` 导致触屏无法点按护盾条 → `.skill-shield` 显式 `pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none`。
+- 进化页在 356px 高的 `#adv-body` 内右侧第 3 张升级卡与左列能力统计被裁切 → 压缩左列间距/字号并改三列升级卡（实测 `scrollHeight` 346/350 ≤ 356）。
+- 首页冰洞副标题「未解锁」与锁标 `#ice-lock-tag` 文案重复 → 副标题改为 `LOCKED`。
+- 8c 偶发 `hp=4`：测试顺序改为 `hurtEnemy('frost_2') → tp → setHp(5)`；起跳拉伸 / 落地挤压断言改为页面内 rAF 采样峰值；Boss 三招观察窗口放宽至 10s。
+
+### Verified（验收）
+
+- `npm run build` 通过：`dist/index.html` 20.87 kB（gzip 5.34 kB）、`dist/assets/index-CSuQzazd.css` 45.81 kB（gzip 10.57 kB）、`dist/assets/index-C3A8-Dyf.js` 201.33 kB（gzip 62.68 kB）。
+- `npm run test:smoke`（本地生产构建预览 `http://127.0.0.1:4173/`）：**262 / 262 通过，失败 0**；0 未捕获异常 / 0 `console.error` / 0 资源加载失败；11 个测试页面全部识别游戏实例。
+- 截图人工审查：21 张关键截图（首页、世界地图、关卡选择、进化 Lv1/Lv2/Lv3、升级、收藏、帮助、森林结算、失败结算、冰洞 Boss、护盾、手机横屏 ×5）逐张查看，布局完整。
+- 部署：提交 `8b406e5` 推送 `main`，GitHub Actions `Deploy to GitHub Pages`（run `51281726761`）**success**；线上 JS/CSS 哈希与本地构建一致（`index-C3A8-Dyf.js` / `index-CSuQzazd.css`）。
+- 公网回归：`https://green-dino-dev.github.io/Dino-Adventure/` 真实浏览器全量回归 **262 / 262 通过**，失败 0（经本机代理访问；详见 `docs/2.1/QA_REPORT.md` §7）。
+
+### Known（已知非阻塞项）
+
+- 第三章「远古火山」、第四章「天空遗迹」及熔岩巨龙 / 天空守卫 Boss 未实现，世界地图与关卡选择标注「开发中」。
+- 未实现的技能：Damage Reduction、Recovery、Shockwave、Environmental Interaction；技能暂无独立升级树。
+- 敌人类型仅新增远程型「冰霜哨兵」；跳跃型 / 防御型 / 追踪型 / 特殊机制型敌人未实现。
+- 冰洞续关时冰柱恢复悬挂、半融冰块耐久恢复为 2（仅融尽冰块与已取钥匙持久化）。
+- 极窄横屏（如 568×320）触控按钮显示尺寸低于 48px（2.0 既有已知限制）。
+- 真机（iOS Safari / Android Chrome）未测，移动端验证为桌面 Edge headless 设备模拟（844×390, isMobile, hasTouch, DPR 2）。
+- 本轮实际 Token / 积分消耗：运行环境未提供用量统计，**未知**（未估算、未编造）。
+
 ## [Unreleased · 2.0 Balanced MVP] - 2026-12-23
 
 平衡策略下的 2.0 第二阶段：在保留全部 182 项基线的同时，完成一轮核心体验升级与一个真正不同玩法的新关卡原型「冰雪洞穴」。已合并到 `main` 并部署到 GitHub Pages（提交 `e12160c`）。

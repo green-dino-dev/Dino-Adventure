@@ -13,7 +13,7 @@
 | 自动化冒烟 `npm run test:smoke`（本地生产预览 `http://127.0.0.1:4173/`，构建版本与最终提交一致） | ✅ **262 / 262 通过，0 失败** |
 | 运行期错误 | ✅ 0 未捕获异常 / 0 `console.error` / 0 资源加载失败；11 个测试页面均成功识别游戏实例 |
 | 截图人工审查 | ✅ 关键页面逐张查看（首页、手册四页、进化 Lv1/Lv2/Lv3、升级、森林结算、失败结算、冰洞 Boss、护盾、手机横屏） |
-| 线上回归（GitHub Pages） | 见 §7（发布后补记真实结果） |
+| 线上回归（GitHub Pages，提交 `8b406e5`） | ✅ **262 / 262 通过**（经本机代理访问公网地址；Actions run `51281726761` success；线上 JS/CSS 哈希与本地构建一致） |
 | 真机测试 | ❌ 未执行（仅桌面 Edge headless 与移动设备模拟），如实记录 |
 | 独立 QA 子 Agent 复核 | 本轮由主 Agent + 自动化套件完成，未另派独立只读复核（预算纪律） |
 
@@ -141,8 +141,11 @@ DINO_URL="https://green-dino-dev.github.io/Dino-Adventure/" [DINO_PROXY="$HTTPS_
 
 ---
 
-## 7. 发布与线上验证记录（发布后回填）
+## 7. 发布与线上验证记录
 
-- 提交：见 `CHANGELOG.md` 2.1 条目与最终交付报告（提交哈希在 `git push` 后回填）。
-- GitHub Actions：`Deploy to GitHub Pages` 运行结果见最终交付报告。
-- 公网回归：见最终交付报告与 `CHANGELOG.md` 2.1 「Verified」。
+- 功能提交：`8b406e5`（`feat(2.1): continuous adventure, growth system and Frost Behemoth boss`），`git push origin main` 成功（`2486dc7..8b406e5  main -> main`）。
+- GitHub Actions：`Deploy to GitHub Pages` run `51281726761` → **completed / success**（<https://github.com/green-dino-dev/Dino-Adventure/actions/runs/51281726761>）。
+- 线上资源核对：`https://green-dino-dev.github.io/Dino-Adventure/` 返回 200（20877 bytes）；引用 `assets/index-C3A8-Dyf.js`（201332 bytes）与 `assets/index-CSuQzazd.css`（45813 bytes），与本地 `dist/` 构建产物字节数一致；首页 HTML 含 2.1 新增节点标记（`skill-shield` / `adv-body` / `btn-result-next`）；`favicon.svg` 200。
+- 公网全量回归：`DINO_URL=https://green-dino-dev.github.io/Dino-Adventure/ DINO_PROXY=… npm run test:smoke` → **通过 262 / 262，失败 0**，退出码 0，11 个页面全部识别游戏实例；`tests/screenshots/report.json` 的 `base` 为公网地址。
+- 说明：本机网络访问 `github.com` / `github.io` 存在间歇性 TLS 重置（push 首次失败、重试后成功；静态资源首次请求偶发失败、重试 200），属于本机网络环境，与部署内容无关。
+- 后续文档提交（CHANGELOG / README / 本报告）仅修改文档，不改变游戏资源哈希。
