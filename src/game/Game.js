@@ -25,6 +25,7 @@ import { Dinosaur } from './entities/Dinosaur.js';
 import { Enemy } from './entities/Enemy.js';
 import { Projectile } from './entities/Projectile.js';
 import { ventActiveHeight } from './levels/VolcanoLevel.js';
+import { CINEMATIC_DURATION } from './Cinematic.js';
 
 const RESULT_COLORS = ['#ff7c93', '#ffd44f', '#63cf5c', '#7fd6ff', '#ff9f5c', '#c9a0ff', '#ffffff'];
 const HIT_COLORS = ['#fff3b0', '#ffd34d', '#ffffff', '#ffe27a'];
@@ -38,6 +39,10 @@ const LAVA_COLORS = ['#ff6a2f', '#ffb347', '#ffd166', '#fff3c4'];
 const DUST_COLORS = ['#d9c7a0', '#c4aa7c', '#efe2c4'];
 const ICE_DUST_COLORS = ['#eaf9ff', '#bfe8f7', '#ffffff'];
 const VOLCANO_DUST_COLORS = ['#6b4a44', '#4a2a2a', '#c98a5a'];
+// 3.0 苍穹之境：风刃 / 雷击 / 旋风 / 风之羽的云青与金白粒子
+const WIND_COLORS = ['#d8fbff', '#7fe3ff', '#ffffff', '#ffe9a8'];
+const SKY_DUST_COLORS = ['#eef8ff', '#cfe8fb', '#ffffff'];
+const THUNDER_COLORS = ['#fff8c4', '#ffe27a', '#c9c2ff', '#ffffff'];
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
@@ -68,6 +73,8 @@ export class Game {
     this.state = 'menu';
     this.resultType = null;
     this.menuTime = 0;
+    // 3.0 开场动画：首次进入时播放一次（可跳过），记录在 save.openingSeen
+    this.cinematic = { active: false, time: 0, duration: CINEMATIC_DURATION };
     this.worldTime = 0;
     this.runTime = 0;
     this.level = null;
@@ -86,6 +93,7 @@ export class Game {
     this.damageTaken = 0;
     this.coins = 0;
     this.fruits = 0;
+    this.feathers = 0;
     this.checkpointIndex = 0;
     this.zoneIndex = 0;
     this.bossDefeated = false;
@@ -140,7 +148,12 @@ export class Game {
     } else if (this.state === 'paused') {
       if (this.input.consumePressed('pause')) this.resume();
     } else if (this.state === 'menu') {
-      this.menuTime += dt;
+      if (this.cinematic && this.cinematic.active) {
+        this.cinematic.time += dt;
+        if (this.cinematic.time >= this.cinematic.duration) this.finishCinematic();
+      } else {
+        this.menuTime += dt;
+      }
     } else if (this.state === 'dying') {
       this.updateDying(dt);
     } else if (this.state === 'victory') {
@@ -155,10 +168,45 @@ export class Game {
 
   render() {
     if (this.state === 'menu' || !this.level) {
-      this.renderer.renderMenu(this.menuTime);
+      if (this.cinematic && this.cinematic.active) {
+        this.renderer.renderCinematic(this.cinematic.time);
+      } else {
+        this.renderer.renderMenu(this.menuTime);
+      }
     } else {
       this.renderer.renderGame();
     }
+  }
+
+  // ================================================================== 开场动画（Cinematic）
+
+  /** 播放开场动画（仅首页状态；已看过的玩家也可从设置里重播）。 */
+  startCinematic() {
+    if (this.state !== 'menu') return false;
+    this.cinematic.active = true;
+    this.cinematic.time = 0;
+    this.ui?.showCinematic?.();
+    return true;
+  }
+
+  /** 跳过开场动画：视为已观看并回到首页。 */
+  skipCinematic() {
+    if (!this.cinematic || !this.cinematic.active) return false;
+    this.finishCinematic();
+    return true;
+  }
+
+  finishCinematic() {
+    if (!this.cinematic) return;
+    const wasActive = this.cinematic.active;
+    this.cinematic.active = false;
+    this.cinematic.time = 0;
+    if (wasActive) {
+      this.menuTime = 0;
+      this.save.openingSeen = true;
+      this.saveSystem.save(this.save);
+    }
+    this.ui?.hideCinematic?.();
   }
 
   // ================================================================== 开始 / 继续 / 暂停 / 重开 / 返回首页
@@ -196,7 +244,7 @@ export class Game {
       return;
     }
     if (this.state !== 'menu') return;
-    this.levelId = saved.levelId === 'ice' ? 'ice' : saved.levelId === 'volcano' ? 'volcano' : DEFAULT_LEVEL_ID;
+    this.levelId = saved.levelId === 'ice' ? 'ice' : saved.levelId === 'volcano' ? 'volcano' : saved.levelId === 'sky' ? 'sky' : DEFAULT_LEVEL_ID;
     this.levelDef = getLevelDef(this.levelId);
     this._refreshMods();
     const copy = {
@@ -232,6 +280,7 @@ export class Game {
       checkpointIndex: 0,
       coins: 0,
       fruits: 0,
+      feathers: 0,
       hp: this.mods.maxHp,
       maxHp: this.mods.maxHp,
       time: 0,
@@ -287,6 +336,14 @@ export class Game {
     this.level.coins = this.level.coins.filter((c) => !this.collectedIds.has(c.id));
     this.level.fruits = this.level.fruits.filter((f) => !this.collectedIds.has(f.id));
     this.level.chest.opened = Boolean(run.chestOpened);
+    if (this.level.feathers) {
+      // 风之羽：已拾取的过滤掉，数量按剩余未拾取反推（兼容旧存档）
+      const featherTotal = this.level.featherTotal || this.level.feathers.length;
+      this.level.feathers = this.level.feathers.filter((f) => !this.collectedIds.has(f.id));
+      this.feathers = clamp(featherTotal - this.level.feathers.length, 0, featherTotal);
+    } else {
+      this.feathers = 0;
+    }
     if (this.level.crystals) {
       // 冰晶钥匙：已拾取的过滤掉；已融化冰块从碰撞体移除
       this.level.crystals = this.level.crystals.filter((c) => !this.collectedIds.has(c.id));
@@ -410,6 +467,12 @@ export class Game {
     // 1) 主角
     d.update(dt, this.input, this);
 
+    // 1b) 天空关卡机制：上升气流托举、移动云台带着站在上面的角色一起移动
+    if (this.state === 'playing') {
+      this._updateUpdrafts(dt);
+      this._updateSkyPlatforms(dt);
+    }
+
     // 2) 被封死的藤蔓屏障挡住去路（Boss 未击败时不可通过）
     if (this.state === 'playing' && !level.barrier.open) {
       const limit = level.barrier.x - d.width;
@@ -435,10 +498,11 @@ export class Game {
     if (boss && boss.alive && boss.state === 'sleep') {
       const iceBoss = boss.variant === 'frost';
       const lavaBoss = boss.variant === 'lava';
+      const skyBoss = boss.variant === 'sky';
       const shouldWake = iceBoss
         ? d.x + d.width > 4400 && Boolean(level.crystals) && level.crystals.length === 0
-        : lavaBoss
-          ? d.x + d.width > (level.bossTriggerX ?? 4290)
+        : lavaBoss || skyBoss
+          ? d.x + d.width > (level.bossTriggerX ?? (skyBoss ? 4470 : 4290))
           : d.x + d.width > BOSS.triggerX;
       if (shouldWake && boss.wake()) this._onBossWake(boss);
     }
@@ -473,15 +537,18 @@ export class Game {
     if (this.state === 'playing') this._updateIcicles(dt);
     if (this.state === 'playing') this._updateVents(dt);
     if (this.state === 'playing') this._updateEruptions(dt);
+    if (this.state === 'playing') this._updateSkyBolts(dt);
+    if (this.state === 'playing') this._updateCyclones(dt);
     if (this.state !== 'playing') {
       this._updateEffects(dt);
       this._updateHud();
       return;
     }
 
-    // 8) 收集物、冰晶钥匙、检查点、区域、终点
+    // 8) 收集物、冰晶钥匙、风之羽、检查点、区域、终点
     this._updateCollectibles(dt);
     this._updateCrystals();
+    this._updateFeathers();
     this._updateCheckpoints();
     this._updateZone();
     this._updateGate();
@@ -749,7 +816,7 @@ export class Game {
     this.defeatedIds.add(enemy.id);
     // 收藏图鉴：记录首次击败的敌人 / Boss
     const codexId = enemy.type === 'boss'
-      ? (enemy.variant === 'frost' ? 'boss_frost' : enemy.variant === 'lava' ? 'boss_lava' : 'boss_moss')
+      ? (enemy.variant === 'frost' ? 'boss_frost' : enemy.variant === 'lava' ? 'boss_lava' : enemy.variant === 'sky' ? 'boss_sky' : 'boss_moss')
       : enemy.type;
     if (codexId) {
       this.save.collection = this.save.collection || { badges: [], enemies: [] };
@@ -763,7 +830,9 @@ export class Game {
     const burstColors = enemy.isBoss
       ? enemy.variant === 'lava'
         ? ['#ff6a2f', '#ffd166', '#3a1a20', '#ffffff', '#fff3c4']
-        : ['#8ff4ff', '#ffd36a', '#a8b3ab', '#ffffff', '#61bf5a']
+        : enemy.variant === 'sky'
+          ? ['#8fd3ff', '#ffd166', '#ffffff', '#e8f7ff', '#b28cff']
+          : ['#8ff4ff', '#ffd36a', '#a8b3ab', '#ffffff', '#61bf5a']
       : enemy.type === 'bat'
         ? ['#b79bf0', '#ffe066', '#ffffff']
         : enemy.type === 'frost'
@@ -772,7 +841,11 @@ export class Game {
             ? ['#ff9a3f', '#ffd166', '#fff3c4', '#ff6a2f']
             : enemy.type === 'magma'
               ? ['#ff6a2f', '#3a2326', '#ffb347', '#ffd166']
-              : ['#93f0ea', '#45bfc7', '#ffffff', '#b6f5ee'];
+              : enemy.type === 'gale'
+                ? ['#d8fbff', '#7fe3ff', '#ffffff', '#ffe9a8']
+                : enemy.type === 'storm'
+                  ? ['#c3bdf0', '#8e86c9', '#fff3a8', '#ffffff']
+                  : ['#93f0ea', '#45bfc7', '#ffffff', '#b6f5ee'];
     this.spawnBurst(enemy.centerX, enemy.centerY, enemy.isBoss ? 34 : 12, burstColors, enemy.isBoss ? 260 : 160, {
       gravity: enemy.isBoss ? 420 : 300,
       lifeMin: 0.35,
@@ -786,7 +859,9 @@ export class Game {
     this.addFloatingText(
       enemy.centerX,
       enemy.y - 14,
-      enemy.isBoss ? (enemy.variant === 'lava' ? '巨龙倒下！' : '守卫倒下！') : '击败！',
+      enemy.isBoss
+        ? (enemy.variant === 'lava' ? '巨龙倒下！' : enemy.variant === 'sky' ? '巨鹏坠落！' : '守卫倒下！')
+        : '击败！',
       '#ffe27a',
       enemy.isBoss ? 24 : 16
     );
@@ -826,21 +901,36 @@ export class Game {
   _onBossWake(boss) {
     const iceBoss = boss.variant === 'frost';
     const lavaBoss = boss.variant === 'lava';
+    const skyBoss = boss.variant === 'sky';
     this.audio.bossWake?.();
     if (lavaBoss) this.audio.dragonRoar?.();
-    this.camera.addShake(lavaBoss ? 12 : 10, lavaBoss ? 0.6 : 0.5);
+    if (skyBoss) this.audio.windRoar?.();
+    this.camera.addShake(lavaBoss ? 12 : skyBoss ? 11 : 10, lavaBoss ? 0.6 : 0.5);
     this.ui?.toast(
       lavaBoss
         ? '熔岩巨龙苏醒了！看准前摇：跳砸 / 烈焰吐息 / 冲锋 / 熔岩弹幕 / 地脉喷发，趁硬直用尾击与火球反击！'
-        : iceBoss
-          ? '冰霜巨兽苏醒了！看准前摇：跳砸 / 冲锋 / 弹幕，趁硬直用尾击与火球反击！'
-          : '遗迹守卫苏醒了！躲开落点，用尾击与火球反击！',
+        : skyBoss
+          ? '苍穹巨鹏苏醒了！看准前摇：俯冲 / 羽刃 / 飓风冲锋 / 雷击 / 旋风，趁硬直用尾击与火球反击！'
+          : iceBoss
+            ? '冰霜巨兽苏醒了！看准前摇：跳砸 / 冲锋 / 弹幕，趁硬直用尾击与火球反击！'
+            : '遗迹守卫苏醒了！躲开落点，用尾击与火球反击！',
       'warn',
       3400
     );
-    this.addFloatingText(boss.centerX, boss.y - 24, '!', lavaBoss ? '#ff9a3f' : '#ffef9a', 30);
+    this.addFloatingText(boss.centerX, boss.y - 24, '!', lavaBoss ? '#ff9a3f' : skyBoss ? '#bfeaff' : '#ffef9a', 30);
     this.spawnDust(boss.x + 24, GROUND_TOP, 8, 1);
     this.spawnDust(boss.x + boss.w - 24, GROUND_TOP, 8, -1);
+    if (skyBoss) {
+      // 苏醒瞬间振翅：卷起一圈云气
+      this.spawnBurst(boss.centerX, boss.y + 30, 18, WIND_COLORS, 210, {
+        gravity: -40,
+        lifeMin: 0.3,
+        lifeMax: 0.7,
+        sizeMin: 3,
+        sizeMax: 6,
+        glow: true,
+      });
+    }
     this._syncRun();
     this.persist();
   }
@@ -848,6 +938,7 @@ export class Game {
   _onBossDefeated(boss) {
     const iceBoss = boss.variant === 'frost';
     const lavaBoss = boss.variant === 'lava';
+    const skyBoss = boss.variant === 'sky';
     this.bossDefeated = true;
     this.bossHpCache = 0;
     this.level.barrier.open = true;
@@ -859,8 +950,8 @@ export class Game {
     this.addFloatingText(
       this.level.barrier.x,
       250,
-      lavaBoss ? '熔岩封印解除' : iceBoss ? '结界解除' : '封印解除',
-      lavaBoss ? '#ffd166' : '#f0dcff',
+      lavaBoss ? '熔岩封印解除' : skyBoss ? '风暴屏障解除' : iceBoss ? '结界解除' : '封印解除',
+      lavaBoss ? '#ffd166' : skyBoss ? '#bfeaff' : '#f0dcff',
       24
     );
 
@@ -875,7 +966,7 @@ export class Game {
         life: 0.6 + Math.random() * 0.8,
         maxLife: 1.4,
         size: 3 + Math.random() * 4,
-        color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? (lavaBoss ? '#ffb347' : iceBoss ? '#9be6ff' : '#d8b4ff') : lavaBoss ? '#ff6a2f' : '#9af7ff',
+        color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? (lavaBoss ? '#ffb347' : skyBoss ? '#7fe3ff' : iceBoss ? '#9be6ff' : '#d8b4ff') : lavaBoss ? '#ff6a2f' : skyBoss ? '#ffe9a8' : '#9af7ff',
         shape: 'square',
         glow: true,
         fade: 0.5,
@@ -886,6 +977,9 @@ export class Game {
     if (lavaBoss) {
       if (this.hp < this.maxHp) this.hp += 1;
       this.ui?.toast('熔岩巨龙倒下了！熔岩屏障解除，向右穿过熔心之门！', 'success', 3400);
+    } else if (skyBoss) {
+      if (this.hp < this.maxHp) this.hp += 1;
+      this.ui?.toast('苍穹巨鹏倒下了！风暴屏障解除，向右穿过天空圣境之门！', 'success', 3400);
     } else if (iceBoss) {
       if (this.hp < this.maxHp) this.hp += 1;
       this.ui?.toast('冰霜巨兽倒下了！晶柱结界解除，向右穿过霜之门！', 'success', 3200);
@@ -913,8 +1007,8 @@ export class Game {
       y: GROUND_TOP,
       age: 0,
       life: 0.55,
-      maxRadius: boss.variant === 'frost' ? 104 : boss.variant === 'lava' ? 112 : 120,
-      color: boss.variant === 'frost' ? '#a9ecff' : boss.variant === 'lava' ? '#ffb347' : null,
+      maxRadius: boss.variant === 'frost' ? 104 : boss.variant === 'lava' ? 112 : boss.variant === 'sky' ? 108 : 120,
+      color: boss.variant === 'frost' ? '#a9ecff' : boss.variant === 'lava' ? '#ffb347' : boss.variant === 'sky' ? '#bfeaff' : null,
     });
     if (boss.variant === 'lava') {
       // 熔岩巨龙落地：地面溅起大圈火星
@@ -922,6 +1016,17 @@ export class Game {
         gravity: 420,
         lifeMin: 0.25,
         lifeMax: 0.6,
+        sizeMin: 3,
+        sizeMax: 7,
+        glow: true,
+        floor: GROUND_TOP,
+      });
+    } else if (boss.variant === 'sky') {
+      // 苍穹巨鹏俯冲落地：掀起一圈云浪
+      this.spawnBurst(boss.centerX, GROUND_TOP - 6, 18, WIND_COLORS, 215, {
+        gravity: 140,
+        lifeMin: 0.28,
+        lifeMax: 0.66,
         sizeMin: 3,
         sizeMax: 7,
         glow: true,
@@ -1199,6 +1304,411 @@ export class Game {
       }
     }
     this.level.eruptions = list.filter((e) => !e.done);
+  }
+
+  // ================================================================== 苍穹之境：气流 / 云台 / 风刃 / 雷击 / 旋风 / 风之羽
+
+  /** 上升气流：主角进入气柱范围后持续获得升力（可以乘气流腾空摘取高处的风之羽）。 */
+  _updateUpdrafts(dt) {
+    const list = this.level.updrafts;
+    if (!list || !list.length) return;
+    const d = this.dino;
+    if (!d) return;
+    const cx = d.centerX;
+    for (const up of list) {
+      if (cx < up.x || cx > up.x + up.w) continue;
+      if (d.y + d.height <= up.top || d.y >= up.bottom) continue;
+      // 气流托举：把向下速度快速抬升为向上的稳定升力
+      const lift = 4300 * dt;
+      d.vy = Math.min(d.vy - lift, -430);
+      if (d.onGround && d.y + d.height >= GROUND_TOP - 4) {
+        d.onGround = false;
+        d.coyoteTimer = 0;
+        d.jumpsUsed = 0;
+      }
+      d.onGround = false;
+      d.gliding = false;
+      if (Math.random() < 0.4) {
+        this._addParticle({
+          x: cx + (Math.random() - 0.5) * up.w * 0.7,
+          y: d.y + d.height - Math.random() * 36,
+          vx: (Math.random() - 0.5) * 30,
+          vy: -170 - Math.random() * 130,
+          gravity: -80,
+          life: 0.3 + Math.random() * 0.25,
+          maxLife: 0.55,
+          size: 2 + Math.random() * 2.5,
+          color: Math.random() < 0.5 ? '#d8fbff' : '#ffffff',
+          shape: 'square',
+          glow: true,
+          fade: 0.25,
+        });
+      }
+      break;
+    }
+  }
+
+  /** 移动云台：水平 / 垂直往返，并带着站在上面的角色一起移动。 */
+  _updateSkyPlatforms(dt) {
+    const plats = this.level.platforms;
+    if (!plats || !plats.length) return;
+    const d = this.dino;
+    for (const pl of plats) {
+      if (!pl.move) continue;
+      const prevX = pl.x;
+      const prevY = pl.y;
+      pl.dir = pl.dir || 1;
+      if (pl.move.axis === 'x') {
+        pl.x += pl.dir * pl.move.speed * dt;
+        if (pl.x >= pl.move.max) {
+          pl.x = pl.move.max;
+          pl.dir = -1;
+        } else if (pl.x <= pl.move.min) {
+          pl.x = pl.move.min;
+          pl.dir = 1;
+        }
+      } else {
+        pl.y += pl.dir * pl.move.speed * dt;
+        if (pl.y >= pl.move.max) {
+          pl.y = pl.move.max;
+          pl.dir = -1;
+        } else if (pl.y <= pl.move.min) {
+          pl.y = pl.move.min;
+          pl.dir = 1;
+        }
+      }
+      const dx = pl.x - prevX;
+      const dy = pl.y - prevY;
+      if (!d || !d.onGround) continue;
+      const feet = d.y + d.height;
+      const onTop = d.x + d.width > prevX + 2 && d.x < prevX + pl.w - 2 && Math.abs(feet - prevY) < 3;
+      if (onTop) {
+        d.x = clamp(d.x + dx, 0, this.worldWidth - d.width);
+        d.y += dy;
+      }
+    }
+  }
+
+  /** 风灵蓄力：准备射出双发风刃 */
+  onGaleCharge(enemy) {
+    this.audio.staticCharge?.();
+    this.addFloatingText(enemy.centerX, enemy.y - 12, '风刃！', '#bfeaff', 14);
+  }
+
+  /** 雷云蓄力：准备劈下落雷 */
+  onStormCharge(enemy) {
+    this.audio.staticCharge?.();
+    this.addFloatingText(enemy.centerX, enemy.y - 14, '落雷！', '#fff3a8', 14);
+  }
+
+  /** 风灵 / 巨鹏：双发风刃 */
+  spawnWindBlades(enemy) {
+    this.audio.windShot?.();
+    this.spawnBurst(enemy.centerX + enemy.facing * 12, enemy.centerY, 6, WIND_COLORS, 110, {
+      gravity: -20,
+      lifeMin: 0.18,
+      lifeMax: 0.36,
+      sizeMin: 2,
+      sizeMax: 4,
+      glow: true,
+      angle: enemy.facing > 0 ? 0 : Math.PI,
+      spread: 0.9,
+    });
+    this.spawnEnemyShard(enemy, -0.1);
+    this.spawnEnemyShard(enemy, 0.1);
+  }
+
+  // ---------------------------------------------------------------- 苍穹巨鹏事件回调（第四章 Boss）
+
+  onSkyBossTelegraph(boss, attack) {
+    const labels = {
+      dive: '俯冲！',
+      plume: '羽刃！',
+      gust: '飓风冲锋！',
+      bolt: '雷击！',
+      cyclone: '旋风！',
+    };
+    const label = labels[attack] || '！';
+    this.addFloatingText(boss.centerX, boss.y - 20, label, '#bfeaff', 19);
+    if (attack === 'bolt' || attack === 'cyclone') this.audio.windRoar?.();
+    else if (attack === 'dive') this.audio.bossJump?.();
+    else this.audio.staticCharge?.();
+  }
+
+  onSkyBossDive(boss) {
+    this.camera.addShake(4, 0.18);
+    this.spawnBurst(boss.centerX, boss.y + 32, 10, WIND_COLORS, 150, {
+      gravity: -30,
+      lifeMin: 0.2,
+      lifeMax: 0.42,
+      sizeMin: 3,
+      sizeMax: 5,
+      glow: true,
+    });
+  }
+
+  onSkyBossLand(boss) {
+    this.camera.addShake(9, 0.24);
+    this.spawnBurst(boss.centerX, GROUND_TOP - 4, 16, WIND_COLORS, 205, {
+      gravity: 180,
+      lifeMin: 0.25,
+      lifeMax: 0.58,
+      sizeMin: 3,
+      sizeMax: 6,
+      glow: true,
+      floor: GROUND_TOP,
+    });
+  }
+
+  onSkyBossWallCrash(boss) {
+    this.audio.crash?.();
+    this.spawnBurst(boss.centerX + boss.facing * 36, GROUND_TOP - 30, 14, WIND_COLORS, 190, {
+      gravity: 300,
+      lifeMin: 0.25,
+      lifeMax: 0.55,
+      sizeMin: 3,
+      sizeMax: 6,
+      glow: true,
+      floor: GROUND_TOP,
+    });
+  }
+
+  onSkyBossGust(boss) {
+    this.camera.addShake(6, 0.18);
+    this.audio.bossSlam?.();
+    this.audio.whirlwind?.();
+    this.spawnDust(boss.centerX - boss.facing * 34, GROUND_TOP, 9, -boss.facing);
+    this.spawnBurst(boss.centerX - boss.facing * 30, GROUND_TOP - 10, 8, WIND_COLORS, 120, {
+      gravity: 200,
+      lifeMin: 0.2,
+      lifeMax: 0.42,
+      sizeMin: 3,
+      sizeMax: 5,
+      glow: true,
+      floor: GROUND_TOP,
+    });
+  }
+
+  onSkyBossPlume(boss) {
+    this.audio.windRoar?.();
+    this.spawnBurst(boss.centerX + boss.facing * 50, boss.y + 30, 10, WIND_COLORS, 150, {
+      gravity: -20,
+      lifeMin: 0.2,
+      lifeMax: 0.44,
+      sizeMin: 3,
+      sizeMax: 5,
+      glow: true,
+    });
+  }
+
+  /** 雷击：在玩家附近与场地两侧布置落雷预警。 */
+  onSkyBossBolt(boss) {
+    this.audio.thunder?.();
+    this.camera.addShake(8, 0.28);
+    const d = this.dino;
+    const xs = [];
+    if (d) xs.push(d.centerX);
+    xs.push(boss.centerX - 160, boss.centerX + 160);
+    if (boss.phase2 && d) xs.push(d.centerX - 95, d.centerX + 95);
+    const used = [];
+    for (const rawX of xs) {
+      const x = clamp(rawX, boss.minX - 60, Math.min(this.worldWidth - 90, boss.maxX + 140));
+      if (used.some((u) => Math.abs(u - x) < 52)) continue;
+      used.push(x);
+      this.spawnSkyBolt(x);
+    }
+    this.addFloatingText(boss.centerX, boss.y - 10, '雷击！', '#fff3a8', 17);
+  }
+
+  spawnSkyBolt(x) {
+    if (!this.level.skyBolts) this.level.skyBolts = [];
+    this.level.skyBolts.push({
+      x: clamp(x, 80, this.worldWidth - 80),
+      state: 'warn',
+      timer: 0.6,
+      warnTime: 0.6,
+      strikeTime: 0.22,
+      hit: false,
+      done: false,
+    });
+    if (this.level.skyBolts.length > 14) this.level.skyBolts.shift();
+    this.audio.staticCharge?.();
+  }
+
+  _updateSkyBolts(dt) {
+    const list = this.level.skyBolts;
+    if (!list || !list.length) return;
+    const d = this.dino;
+    const body = { x: d.x + 2, y: d.y + 3, w: d.width - 4, h: d.height - 4 };
+    for (const e of list) {
+      if (e.done) continue;
+      e.timer -= dt;
+      if (e.state === 'warn' && e.timer <= 0) {
+        e.state = 'strike';
+        e.timer = e.strikeTime;
+        this.audio.thunder?.();
+        this.camera.addShake(5, 0.2);
+        this.spawnBurst(e.x, GROUND_TOP - 12, 18, THUNDER_COLORS, 230, {
+          gravity: 260,
+          lifeMin: 0.25,
+          lifeMax: 0.55,
+          sizeMin: 3,
+          sizeMax: 6,
+          glow: true,
+          angle: -Math.PI / 2,
+          spread: 1.3,
+          floor: GROUND_TOP,
+        });
+      } else if (e.state === 'strike' && e.timer <= 0) {
+        e.done = true;
+      }
+      if (e.state === 'strike' && !e.hit && this.state === 'playing') {
+        const zone = { x: e.x - 17, y: 60, w: 34, h: GROUND_TOP - 60 };
+        if (aabb(body, zone)) {
+          e.hit = true;
+          const hurt = this.damagePlayer(1, e.x, 'thunder');
+          if (this.state !== 'playing') return;
+          if (hurt) {
+            d.vy = Math.min(d.vy, -180);
+            this.addFloatingText(d.centerX, d.y - 10, '雷击！', '#fff3a8', 15);
+          }
+        }
+      }
+    }
+    this.level.skyBolts = list.filter((e) => !e.done);
+  }
+
+  /** 旋风：在玩家附近与场地两侧生成旋转气柱，短暂成形后缓慢移动并卷起碰到的角色。 */
+  onSkyBossCyclone(boss) {
+    this.audio.whirlwind?.();
+    this.camera.addShake(7, 0.26);
+    const d = this.dino;
+    const xs = [];
+    if (d) xs.push(d.centerX);
+    xs.push(boss.centerX - 180, boss.centerX + 180);
+    if (boss.phase2 && d) xs.push(d.centerX - 110, d.centerX + 110);
+    const used = [];
+    for (const rawX of xs) {
+      const x = clamp(rawX, boss.minX - 80, Math.min(this.worldWidth - 110, boss.maxX + 220));
+      if (used.some((u) => Math.abs(u - x) < 66)) continue;
+      used.push(x);
+      this.spawnCyclone(x);
+    }
+    this.addFloatingText(boss.centerX, boss.y - 10, '旋风！', '#bfeaff', 17);
+  }
+
+  spawnCyclone(x) {
+    if (!this.level.cyclones) this.level.cyclones = [];
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    this.level.cyclones.push({
+      x: clamp(x, 80, this.worldWidth - 80),
+      vx: dir * 88,
+      timer: 2.3,
+      life: 2.3,
+      grace: 0.46,
+      height: 104,
+      used: false,
+      done: false,
+    });
+    if (this.level.cyclones.length > 8) this.level.cyclones.shift();
+    this.spawnBurst(x, GROUND_TOP - 10, 10, WIND_COLORS, 130, {
+      gravity: -30,
+      lifeMin: 0.2,
+      lifeMax: 0.42,
+      sizeMin: 3,
+      sizeMax: 5,
+      glow: true,
+    });
+  }
+
+  _updateCyclones(dt) {
+    const list = this.level.cyclones;
+    if (!list || !list.length) return;
+    const d = this.dino;
+    const body = { x: d.x + 3, y: d.y + 3, w: d.width - 6, h: d.height - 4 };
+    for (const c of list) {
+      if (c.done) continue;
+      c.timer -= dt;
+      if (c.grace > 0) {
+        c.grace = Math.max(0, c.grace - dt);
+      } else {
+        c.x = clamp(c.x + c.vx * dt, 80, this.worldWidth - 80);
+      }
+      if (c.timer <= 0) {
+        c.done = true;
+        continue;
+      }
+      if (Math.random() < 0.45) {
+        this._addParticle({
+          x: c.x + (Math.random() - 0.5) * 36,
+          y: GROUND_TOP - 10 - Math.random() * 70,
+          vx: (Math.random() - 0.5) * 60 + c.vx * 0.5,
+          vy: -100 - Math.random() * 90,
+          gravity: -30,
+          life: 0.24 + Math.random() * 0.2,
+          maxLife: 0.44,
+          size: 2 + Math.random() * 2.5,
+          color: Math.random() < 0.5 ? '#e2faff' : '#a0e0ff',
+          shape: 'square',
+          glow: true,
+          fade: 0.22,
+        });
+      }
+      if (c.grace <= 0 && !c.used && this.state === 'playing') {
+        const zone = { x: c.x - 24, y: GROUND_TOP - (c.height || 104), w: 48, h: c.height || 104 };
+        if (aabb(body, zone)) {
+          c.used = true;
+          const hurt = this.damagePlayer(1, c.x, 'cyclone');
+          if (this.state !== 'playing') return;
+          if (hurt) {
+            // 被旋风卷起并抛向一侧
+            d.vx = (d.centerX >= c.x ? 1 : -1) * 230;
+            d.vy = -420;
+            d.onGround = false;
+            this.addFloatingText(d.centerX, d.y - 10, '被旋风卷起！', '#bfeaff', 15);
+          }
+        }
+      }
+    }
+    this.level.cyclones = list.filter((c) => !c.done);
+  }
+
+  /** 风之羽：天空关卡专属收集物（共 3 枚，藏在高处与气流旁）。 */
+  _updateFeathers() {
+    const list = this.level.feathers;
+    if (!list || !list.length) return;
+    const d = this.dino;
+    const body = { x: d.x, y: d.y, w: d.width, h: d.height };
+    let picked = false;
+    for (const f of list) {
+      if (f.taken) continue;
+      if (rectsOverlap(body, { x: f.x - 16, y: f.y - 16, w: 32, h: 32 }, 4)) {
+        f.taken = true;
+        this.collectedIds.add(f.id);
+        this.feathers = (this.feathers || 0) + 1;
+        picked = true;
+        this.audio.fruit();
+        this.audio.checkpoint?.();
+        this.camera.addShake(3.5, 0.2);
+        this.spawnBurst(f.x, f.y, 22, WIND_COLORS, 190, {
+          gravity: -40,
+          lifeMin: 0.35,
+          lifeMax: 0.8,
+          sizeMin: 3,
+          sizeMax: 6,
+          glow: true,
+          sparkle: true,
+        });
+        const total = this.level.featherTotal || 3;
+        this.addFloatingText(f.x, f.y - 22, `风之羽 ${this.feathers}/${total}`, '#dff6ff', 17);
+        this.ui?.toast(`获得风之羽！(${this.feathers}/${total})`, 'success', 1900);
+      }
+    }
+    if (!picked) return;
+    this.level.feathers = list.filter((f) => !f.taken);
+    this._syncRun();
+    this.persist();
+    this._updateHud();
   }
 
   // ================================================================== 火山地脉喷口
@@ -1649,7 +2159,7 @@ export class Game {
     const time = this.runTime;
     const coins = this.coins;
     const fruits = this.fruits;
-    const timeBonus = Math.max(0, Math.floor(240 - time)) * 3;
+    const timeBonus = Math.max(0, Math.floor((this.levelDef.parTime || 240) - time)) * 3;
     const score = coins * 10 + fruits * 120 + 150 + timeBonus;
     const levelId = this.levelId;
     const regions = this.level.regions;
@@ -1689,7 +2199,7 @@ export class Game {
     this.save.collection.badges = Array.from(badges);
     // 击败 Boss 记入图鉴（兜底：防止测试/特殊路径跳过 _onEnemyDefeated）
     if (this.bossDefeated) {
-      const bossId = levelId === 'ice' ? 'boss_frost' : levelId === 'volcano' ? 'boss_lava' : 'boss_moss';
+      const bossId = levelId === 'ice' ? 'boss_frost' : levelId === 'volcano' ? 'boss_lava' : levelId === 'sky' ? 'boss_sky' : 'boss_moss';
       const seen = new Set(this.save.collection.enemies || []);
       seen.add(bossId);
       this.save.collection.enemies = Array.from(seen);
@@ -1715,6 +2225,8 @@ export class Game {
       zoneName: regions[regions.length - 1]?.name || '',
       crystalTotal: this.level.crystalTotal || 0,
       crystalsUsed: this.level.crystalTotal ? this.level.crystalTotal - (this.level.crystals?.length || 0) : 0,
+      featherTotal: this.level.featherTotal || 0,
+      feathers: this.feathers || 0,
       stars: rewards.stars,
       starDetail: rewards.detail,
       parTime: rewards.parTime,
@@ -1826,13 +2338,14 @@ export class Game {
 
   // ================================================================== 冰洞 / 火山共用的敌方弹幕与机关
 
-  /** 冰霜哨兵 / 余烬火灵 / Boss 发射弹幕：冰晶弹（ice）或熔岩弹（lava）。 */
+  /** 冰霜哨兵 / 余烬火灵 / 风灵 / Boss 发射弹幕：冰晶弹（ice）、熔岩弹（lava）或风刃（wind）。 */
   spawnEnemyShard(enemy, angleOffset = 0) {
     const d = this.dino;
     const boss = enemy.isBoss;
     const lava = enemy.variant === 'lava' || enemy.type === 'ember';
-    const ox = enemy.centerX + enemy.facing * (boss ? (lava ? 46 : 38) : 14);
-    const oy = enemy.y + (boss ? (lava ? 36 : 26) : 16);
+    const wind = enemy.variant === 'sky' || enemy.type === 'gale';
+    const ox = enemy.centerX + enemy.facing * (boss ? (lava ? 46 : wind ? 44 : 38) : 14);
+    const oy = enemy.y + (boss ? (lava ? 36 : wind ? 30 : 26) : enemy.type === 'gale' ? 14 : 16);
     let tx = enemy.facing;
     let ty = 0;
     if (d) {
@@ -1850,7 +2363,7 @@ export class Game {
       tx = rx;
       ty = ry;
     }
-    const speed = lava ? (boss ? 255 : 230) : boss ? 235 : 245;
+    const speed = lava ? (boss ? 255 : 230) : wind ? (boss ? 250 : 232) : boss ? 235 : 245;
     this.enemyProjectiles.push({
       x: ox,
       y: oy,
@@ -1858,12 +2371,22 @@ export class Game {
       vy: ty * speed,
       life: 2.6,
       dead: false,
-      kind: lava ? 'lava' : 'ice',
+      kind: lava ? 'lava' : wind ? 'wind' : 'ice',
     });
     if (this.enemyProjectiles.length > 28) this.enemyProjectiles.shift();
     if (lava) {
       this.audio.lavaShot();
       this.spawnBurst(ox, oy, 5, LAVA_COLORS, 100, {
+        gravity: -20,
+        lifeMin: 0.18,
+        lifeMax: 0.36,
+        sizeMin: 2,
+        sizeMax: 4,
+        glow: true,
+      });
+    } else if (wind) {
+      this.audio.windShot?.();
+      this.spawnBurst(ox, oy, 5, WIND_COLORS, 95, {
         gravity: -20,
         lifeMin: 0.18,
         lifeMax: 0.36,
@@ -1905,9 +2428,9 @@ export class Game {
             p.x,
             p.y,
             4,
-            p.kind === 'lava' ? ['#ffb347', '#ff6a2f', '#fff3c4'] : ['#c9f4ff', '#ffffff'],
+            p.kind === 'lava' ? ['#ffb347', '#ff6a2f', '#fff3c4'] : p.kind === 'wind' ? ['#d8fbff', '#7fe3ff', '#ffffff'] : ['#c9f4ff', '#ffffff'],
             70,
-            { gravity: 180, lifeMin: 0.15, lifeMax: 0.3, sizeMin: 2, sizeMax: 3, glow: p.kind === 'lava' }
+            { gravity: 180, lifeMin: 0.15, lifeMax: 0.3, sizeMin: 2, sizeMax: 3, glow: p.kind === 'lava' || p.kind === 'wind' }
           );
           break;
         }
@@ -1919,7 +2442,7 @@ export class Game {
       }
       if (aabb(pr, body)) {
         p.dead = true;
-        this.damagePlayer(1, p.x, p.kind === 'lava' ? 'lavaOrb' : 'iceshard');
+        this.damagePlayer(1, p.x, p.kind === 'lava' ? 'lavaOrb' : p.kind === 'wind' ? 'windblade' : 'iceshard');
         if (this.state !== 'playing') break;
       }
     }
@@ -2250,7 +2773,7 @@ export class Game {
 
   spawnDust(x, y, count, dir = 0) {
     const theme = this.level?.theme;
-    const palette = theme === 'ice' ? ICE_DUST_COLORS : theme === 'volcano' ? VOLCANO_DUST_COLORS : DUST_COLORS;
+    const palette = theme === 'ice' ? ICE_DUST_COLORS : theme === 'volcano' ? VOLCANO_DUST_COLORS : theme === 'sky' ? SKY_DUST_COLORS : DUST_COLORS;
     for (let i = 0; i < count; i += 1) {
       const side = dir !== 0 ? dir : Math.random() < 0.5 ? -1 : 1;
       this._addParticle({
@@ -2380,6 +2903,7 @@ export class Game {
     run.crystals = this.level.crystalTotal
       ? Array.from(this.collectedIds).filter((id) => id.startsWith('crystal_'))
       : [];
+    run.feathers = this.feathers || 0;
     run.chestOpened = Boolean(this.level.chest.opened);
     run.damageTaken = this.damageTaken;
     run.bossDefeated = Boolean(this.bossDefeated);
@@ -2447,6 +2971,10 @@ export class Game {
         this.level && this.level.crystalTotal
           ? { have: this.level.crystalTotal - (this.level.crystals?.length || 0), total: this.level.crystalTotal }
           : null,
+      feather:
+        this.level && this.level.featherTotal
+          ? { have: this.feathers || 0, total: this.level.featherTotal }
+          : null,
       dash: d
         ? { cd: d.dashCooldown, max: this.mods?.dashCooldown ?? PLAYER.dashCooldown, active: d.dashTimer > 0 }
         : { cd: 0, max: this.mods?.dashCooldown ?? PLAYER.dashCooldown, active: false },
@@ -2479,6 +3007,14 @@ export class Game {
 
   _createDebugApi() {
     this.debug = {
+      cinematic: () => ({
+        active: Boolean(this.cinematic && this.cinematic.active),
+        time: this.cinematic ? Math.round(this.cinematic.time * 100) / 100 : 0,
+        duration: this.cinematic?.duration || 0,
+        seen: Boolean(this.save && this.save.openingSeen),
+      }),
+      startCinematic: () => this.startCinematic(),
+      skipCinematic: () => this.skipCinematic(),
       teleport: (x, y) => {
         if (!this.dino || !this.level) return false;
         this.dino.x = clamp(x, 0, this.worldWidth - this.dino.width);
@@ -2581,6 +3117,19 @@ export class Game {
           eruptions: level?.eruptions
             ? level.eruptions.map((e) => ({ x: Math.round(e.x), state: e.state, timer: Math.round(e.timer * 100) / 100 }))
             : [],
+          skyBolts: level?.skyBolts
+            ? level.skyBolts.map((e) => ({ x: Math.round(e.x), state: e.state, timer: Math.round(e.timer * 100) / 100 }))
+            : [],
+          cyclones: level?.cyclones
+            ? level.cyclones.map((c) => ({ x: Math.round(c.x), grace: Math.round((c.grace || 0) * 100) / 100, used: Boolean(c.used) }))
+            : [],
+          updrafts: level?.updrafts ? level.updrafts.map((u) => ({ id: u.id, x: u.x, w: u.w, top: u.top })) : [],
+          skyPlatforms: level?.platforms
+            ? level.platforms.filter((p) => p.move).map((p) => ({ id: p.id, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }))
+            : [],
+          feathersOnMap: level?.feathers ? level.feathers.filter((f) => !f.taken).length : 0,
+          featherTotal: level?.featherTotal || 0,
+          feathers: this.feathers || 0,
           meleeSlashes: this.meleeSlashes ? this.meleeSlashes.length : 0,
           shockwaves: this.shockwaves ? this.shockwaves.length : 0,
           coinsOnMap: level ? level.coins.length : 0,

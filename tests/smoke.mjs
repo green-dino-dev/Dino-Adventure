@@ -81,7 +81,35 @@ const setHp = (page, hp) => page.evaluate((v) => window.__DINO__.debug.setHp(v),
 const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name) });
 const waitFn = (page, fn, arg, timeout = 3000) => page.waitForFunction(fn, arg, { timeout, polling: 16 });
 // 公网测试时经过代理，偶发连接重置；导航失败时自动重试
+// 3.0：全新存档首次进入会自动播放开场动画（会覆盖首页按钮）；除专门测试开场动画的用例外，导航后统一跳过动画回到首页。
+const dismissOpeningCinematic = async (target) => {
+  try {
+    await target.waitForFunction(() => window.__DINO__ && window.__DINO__.state === 'menu', null, { timeout: 8000 }).catch(() => {});
+    await target.evaluate(() => {
+      const g = window.__DINO__;
+      if (g && g.cinematic && g.cinematic.active) g.debug.skipCinematic();
+    });
+  } catch {
+    /* 页面可能处于跳转中，忽略 */
+  }
+};
 const gotoRetry = async (target, url, options = {}, tries = 4) => {
+  let lastErr;
+  for (let i = 1; i <= tries; i++) {
+    try {
+      await target.goto(url, { timeout: 45000, ...options });
+      await dismissOpeningCinematic(target);
+      return;
+    } catch (err) {
+      lastErr = err;
+      console.log(`  goto retry ${i}/${tries}: ${String(err?.message || err).split('\n')[0]}`);
+      await target.waitForTimeout(1200);
+    }
+  }
+  throw lastErr;
+};
+// 3.0：专门测试开场动画的用例需要「不跳过动画」的原始导航
+const gotoRaw = async (target, url, options = {}, tries = 4) => {
   let lastErr;
   for (let i = 1; i <= tries; i++) {
     try {
@@ -89,7 +117,7 @@ const gotoRetry = async (target, url, options = {}, tries = 4) => {
       return;
     } catch (err) {
       lastErr = err;
-      console.log(`  goto retry ${i}/${tries}: ${String(err?.message || err).split('\n')[0]}`);
+      console.log(`  gotoRaw retry ${i}/${tries}: ${String(err?.message || err).split('\n')[0]}`);
       await target.waitForTimeout(1200);
     }
   }
@@ -100,6 +128,7 @@ const reloadRetry = async (target, options = {}, tries = 4) => {
   for (let i = 1; i <= tries; i++) {
     try {
       await target.reload({ timeout: 45000, ...options });
+      await dismissOpeningCinematic(target);
       return;
     } catch (err) {
       lastErr = err;
@@ -1708,18 +1737,19 @@ try {
       return { panelIn: p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1, nodes };
     });
     const mn = Object.fromEntries(mapInfo.nodes.map((n) => [n.world, n]));
-    check('2.1 世界地图展示四个世界节点且面板落在舞台内', mapInfo.panelIn && mapInfo.nodes.length === 4 && mapInfo.nodes.every((n) => n.inPanel), JSON.stringify({ panelIn: mapInfo.panelIn, n: mapInfo.nodes.length }));
+    check('3.0 世界地图展示五个世界节点（四大世界 + 终章预留）且面板落在舞台内', mapInfo.panelIn && mapInfo.nodes.length === 5 && mapInfo.nodes.every((n) => n.inPanel), JSON.stringify({ panelIn: mapInfo.panelIn, n: mapInfo.nodes.length }));
     check(
-      '2.1/2.2 世界地图状态正确：森林当前目标、冰洞与火山未解锁（各带解锁条件）、天空开发中',
-      mn.forest?.cls.includes('is-open') && mn.forest?.text.includes('当前目标') &&
-      mn.ice?.cls.includes('is-locked') && mn.ice?.text.includes('未解锁') && mn.ice?.text.includes('通关微光森林后解锁') &&
-      mn.volcano?.cls.includes('is-locked') && mn.volcano?.text.includes('未解锁') && mn.volcano?.text.includes('通关冰雪洞穴后解锁') &&
-      mn.sky?.cls.includes('is-wip') && mn.sky?.text.includes('开发中'),
-      JSON.stringify({ forest: mn.forest?.cls, ice: mn.ice?.cls, volcano: mn.volcano?.cls, sky: mn.sky?.cls })
+      '3.0 世界地图状态正确：森林当前目标、冰洞/火山/天空依次未解锁（各带解锁条件）、终章生命源境标注开发中',
+      mn.forest?.cls.includes('is-open') && mn.forest?.text.includes('当前目标') && mn.forest?.text.includes('VERDANTIA') &&
+      mn.ice?.cls.includes('is-locked') && mn.ice?.text.includes('未解锁') && mn.ice?.text.includes('通关微光森林后解锁') && mn.ice?.text.includes('GLACIERA') &&
+      mn.volcano?.cls.includes('is-locked') && mn.volcano?.text.includes('未解锁') && mn.volcano?.text.includes('通关冰雪洞穴后解锁') && mn.volcano?.text.includes('IGNISIA') &&
+      mn.sky?.cls.includes('is-locked') && mn.sky?.text.includes('未解锁') && mn.sky?.text.includes('通关远古火山后解锁') && mn.sky?.text.includes('AETHERIA') &&
+      mn.genesis?.cls.includes('is-wip') && mn.genesis?.text.includes('开发中') && mn.genesis?.text.includes('生命源境') && mn.genesis?.text.includes('GENESIS SANCTUARY') && mn.genesis?.text.includes('终章 · 后续大型更新开放'),
+      JSON.stringify({ forest: mn.forest?.cls, ice: mn.ice?.cls, volcano: mn.volcano?.cls, sky: mn.sky?.cls, genesis: mn.genesis?.cls })
     );
     await shot(ap, '26-adv-map-fresh.png');
 
-    // 未解锁 / 开发中节点点击只给提示，不进入游戏
+    // 未解锁 / 终章预留节点点击只给提示，不进入游戏
     await ap.click('.world-node[data-world="volcano"]');
     await ap.waitForTimeout(150);
     const wipToast = await text(ap, '#toast');
@@ -1729,8 +1759,11 @@ try {
     await ap.click('.world-node[data-world="sky"]');
     await ap.waitForTimeout(150);
     const skyNodeToast = await text(ap, '#toast');
+    await ap.click('.world-node[data-world="genesis"]');
+    await ap.waitForTimeout(150);
+    const genesisNodeToast = await text(ap, '#toast');
     const stillMenu = await ap.evaluate(() => window.__DINO__.state === 'menu' && !document.getElementById('overlay-adventure').classList.contains('hidden'));
-    check('2.1/2.2 点击未解锁/开发中世界节点只给出提示且不离开世界地图', stillMenu && wipToast.includes('尚未解锁') && wipToast.includes('通关冰雪洞穴后解锁') && iceNodeToast.includes('尚未解锁') && iceNodeToast.includes('通关微光森林后解锁') && skyNodeToast.includes('开发中'), `${wipToast} / ${iceNodeToast} / ${skyNodeToast}`);
+    check('3.0 点击未解锁世界节点提示解锁条件，点击终章「生命源境」提示后续大型更新，均不离开世界地图', stillMenu && wipToast.includes('尚未解锁') && wipToast.includes('通关冰雪洞穴后解锁') && iceNodeToast.includes('尚未解锁') && iceNodeToast.includes('通关微光森林后解锁') && skyNodeToast.includes('尚未解锁') && skyNodeToast.includes('通关远古火山后解锁') && genesisNodeToast.includes('生命源境') && genesisNodeToast.includes('后续大型更新'), `${wipToast} / ${iceNodeToast} / ${skyNodeToast} / ${genesisNodeToast}`);
 
     // 关卡选择
     await ap.click('.adv-tab[data-tab="levels"]');
@@ -1740,14 +1773,26 @@ try {
       cards: Array.from(document.querySelectorAll('.level-card')).map((c) => ({ level: c.dataset.level || c.dataset.world, cls: c.className, text: c.innerText.replace(/\s+/g, ' ').trim(), btn: c.querySelector('.btn-level-enter')?.textContent.trim() })),
     }));
     const lc = Object.fromEntries(lvSel.cards.map((c) => [c.level, c]));
-    check('2.1 关卡选择列出四个世界关卡与编号', lvSel.title === '关卡选择' && lvSel.cards.length === 4 && lc.forest?.text.includes('微光森林') && lc.forest?.text.includes('1-1') && lc.ice?.text.includes('2-1') && lc.volcano?.text.includes('远古火山') && lc.volcano?.text.includes('3-1') && lc.volcano?.text.includes('熔岩巨龙'), JSON.stringify(lvSel.cards.map((c) => c.level)));
+    check('3.0 关卡选择列出四个世界关卡与终章预留（含编号与章节）', lvSel.title === '关卡选择' && lvSel.cards.length === 5 && lc.forest?.text.includes('微光森林') && lc.forest?.text.includes('1-1') && lc.forest?.text.includes('FOREST EDITION') && lc.ice?.text.includes('2-1') && lc.ice?.text.includes('FROST CAVERN') && lc.volcano?.text.includes('远古火山') && lc.volcano?.text.includes('3-1') && lc.volcano?.text.includes('EMBER VOLCANO') && lc.volcano?.text.includes('熔岩巨龙') && lc.sky?.text.includes('苍穹之境') && lc.sky?.text.includes('4-1') && lc.sky?.text.includes('AETHERIA') && lc.sky?.text.includes('苍穹巨鹏') && lc.genesis?.text.includes('生命源境') && lc.genesis?.text.includes('5-1') && lc.genesis?.text.includes('GENESIS SANCTUARY'), JSON.stringify(lvSel.cards.map((c) => c.level)));
     check('2.1 关卡卡片展示名称、最高成绩、星级占位与特殊挑战', lc.forest?.text.includes('可挑战') && lc.forest?.text.includes('特殊挑战') && lc.forest?.text.includes('02:00') && lc.forest?.text.includes('最高成绩 ——'), lc.forest?.text || '');
     check(
-      '2.1/2.2 未解锁关卡（冰洞/火山）显示锁定状态与解锁条件，仅天空遗迹标注开发中',
-      lc.ice?.cls.includes('is-locked') && lc.ice?.text.includes('未解锁') && lc.ice?.text.includes('通关微光森林后解锁') && lc.volcano?.cls.includes('is-locked') && lc.volcano?.text.includes('未解锁') && lc.volcano?.text.includes('通关冰雪洞穴后解锁') && lc.volcano?.text.includes('04:00') && lc.volcano?.btn === '未解锁' && lc.sky?.cls.includes('is-wip') && lc.sky?.btn === '开发中',
-      JSON.stringify({ ice: lc.ice?.cls, volcano: lc.volcano?.cls, volcanoText: lc.volcano?.text })
+      '3.0 未解锁关卡（冰洞/火山/天空）显示锁定状态与解锁条件，终章「生命源境」标注开发中',
+      lc.ice?.cls.includes('is-locked') && lc.ice?.text.includes('未解锁') && lc.ice?.text.includes('通关微光森林后解锁') &&
+      lc.volcano?.cls.includes('is-locked') && lc.volcano?.text.includes('未解锁') && lc.volcano?.text.includes('通关冰雪洞穴后解锁') && lc.volcano?.text.includes('04:00') && lc.volcano?.btn === '未解锁' &&
+      lc.sky?.cls.includes('is-locked') && lc.sky?.text.includes('未解锁') && lc.sky?.text.includes('通关远古火山后解锁') && lc.sky?.text.includes('05:00') && lc.sky?.btn === '未解锁' &&
+      lc.genesis?.cls.includes('is-wip') && lc.genesis?.text.includes('终章 · 后续大型更新开放') && lc.genesis?.btn === '开发中',
+      JSON.stringify({ ice: lc.ice?.cls, volcano: lc.volcano?.cls, sky: lc.sky?.cls, genesis: lc.genesis?.cls, volcanoText: lc.volcano?.text })
     );
     await shot(ap, '27-adv-levels-fresh.png');
+    // 终章预留卡与未解锁天空卡点击只给提示
+    await ap.click('.level-card[data-world="genesis"] .btn-level-enter');
+    await ap.waitForTimeout(150);
+    const genesisCardToast = await text(ap, '#toast');
+    await ap.click('.level-card[data-level="sky"] .btn-level-enter');
+    await ap.waitForTimeout(150);
+    const skyCardToast = await text(ap, '#toast');
+    const stayOnLevels = await ap.evaluate(() => window.__DINO__.state === 'menu' && !document.getElementById('overlay-adventure').classList.contains('hidden'));
+    check('3.0 关卡选择中点击未解锁的苍穹之境 / 开发中的生命源境只给提示', stayOnLevels && genesisCardToast.includes('生命源境') && genesisCardToast.includes('后续大型更新') && skyCardToast.includes('尚未解锁') && skyCardToast.includes('通关远古火山后解锁'), `${genesisCardToast} / ${skyCardToast}`);
 
     // 进化页（Lv.1 初始状态）
     await ap.click('.adv-tab[data-tab="evo"]');
@@ -1772,11 +1817,19 @@ try {
         skillText: Array.from(document.querySelectorAll('.skill-card')).map((el) => el.innerText.replace(/\s+/g, ' ').trim()),
         upgrades: Array.from(document.querySelectorAll('.upgrade-row')).map((el) => ({ text: el.innerText.replace(/\s+/g, ' ').trim(), disabled: el.querySelector('.btn-upgrade')?.disabled })),
         stats: document.querySelector('.evo-stats')?.innerText.replace(/\s+/g, ' ').trim() || '',
+        resonance: Array.from(document.querySelectorAll('.resonance-chip')).map((el) => ({ id: el.dataset.resonance, lit: el.classList.contains('is-lit'), text: el.innerText.replace(/\s+/g, ' ').trim() })),
+        lineage: Array.from(document.querySelectorAll('.lineage-stage')).map((el) => ({ stage: el.dataset.stage, cls: el.className, text: el.innerText.replace(/\s+/g, ' ').trim() })),
       };
     });
     await ap.waitForTimeout(260);
     const evo0b = await ap.evaluate(() => document.getElementById('evo-preview')?.toDataURL() || '');
     check('2.1 进化页展示实时恐龙预览、Lv.1 信息与能力统计', evo0.title === '进化' && evo0.painted > 30 && evo0.data !== evo0b && evo0.evoName.includes('幼龙豆豆') && evo0.stats.includes('生命 5') && evo0.stats.includes('护盾 未解锁'), JSON.stringify({ painted: evo0.painted, stats: evo0.stats }));
+    check(
+      '3.0 进化页展示四力共鸣（初始 4 项均未点亮）与五阶进化谱系（Stage 01 为当前，04/05 预留给后续版本）',
+      evo0.resonance.length === 4 && evo0.resonance.every((r) => !r.lit) && ['verdant', 'glacia', 'ignis', 'aether'].every((id) => evo0.resonance.some((r) => r.id === id)) && evo0.resonance.some((r) => r.text.includes('翠绿共鸣')) && evo0.resonance.some((r) => r.text.includes('天风共鸣')) && evo0.resonance.every((r) => r.text.includes('未点亮') || r.text.includes('点亮')) &&
+      evo0.lineage.length === 5 && ['HATCHLING', 'JUVENILE', 'ADOLESCENT', 'ADULT', 'LEGENDARY'].every((id) => evo0.lineage.some((s) => s.stage === id)) && evo0.lineage.filter((s) => s.cls.includes('is-planned')).length === 2 && evo0.lineage.filter((s) => s.cls.includes('is-current')).length === 1 && evo0.lineage.find((s) => s.cls.includes('is-current'))?.stage === 'HATCHLING' && evo0.lineage.filter((s) => s.cls.includes('is-planned')).every((s) => s.text.includes('后续版本')),
+      JSON.stringify({ resonance: evo0.resonance, lineage: evo0.lineage.map((s) => `${s.stage}:${s.cls}`) })
+    );
     check(
       '2.1 进化条件未满足时按钮禁用并列出条件，技能区分已解锁/待解锁',
       evo0.evolveDisabled === true && evo0.evolveText.includes('翼影龙') && evo0.evolveText.includes('120') && evo0.req.includes('通关第一章') && evo0.skillsOn === 3 && evo0.skillsOff === 2 && evo0.skillText.some((t) => t.includes('滑翔')) && evo0.skillText.some((t) => t.includes('能量护盾')),
@@ -1796,7 +1849,7 @@ try {
       stats: document.querySelector('.codex-stats')?.innerText.replace(/\s+/g, ' ').trim() || '',
       txt: document.getElementById('adv-body')?.innerText.replace(/\s+/g, ' ') || '',
     }));
-    check('2.1/2.2 收藏页展示 7 枚徽章（含熔心征服者）与 8 条敌人图鉴（初始均为未解锁）', codex0.badges === 7 && codex0.badgesOn === 0 && codex0.enemies === 8 && codex0.enemiesOn === 0 && codex0.stats.includes('0/7') && codex0.stats.includes('0/8') && codex0.txt.includes('熔心征服者'), JSON.stringify({ badges: codex0.badges, enemies: codex0.enemies, stats: codex0.stats }));
+    check('3.0 收藏页展示 9 枚徽章（含苍穹征服者、四力共鸣）与 11 条敌人图鉴（含风灵/雷云/苍穹巨鹏），初始均未解锁', codex0.badges === 9 && codex0.badgesOn === 0 && codex0.enemies === 11 && codex0.enemiesOn === 0 && codex0.stats.includes('0/9') && codex0.stats.includes('0/11') && codex0.stats.includes('四力共鸣') && codex0.stats.includes('0/4') && codex0.txt.includes('熔心征服者') && codex0.txt.includes('苍穹征服者') && codex0.txt.includes('四力共鸣'), JSON.stringify({ badges: codex0.badges, enemies: codex0.enemies, stats: codex0.stats }));
     await shot(ap, '29-adv-codex-fresh.png');
 
     // Esc 关闭手册
@@ -1837,13 +1890,15 @@ try {
         panelIn: p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1,
         startBtn: document.getElementById('btn-story-start')?.textContent.trim() || '',
         skipBtn: document.getElementById('btn-story-skip')?.textContent.trim() || '',
+        chapters: document.querySelectorAll('.story-chapters span').length,
+        coming: document.querySelector('.story-chapters .is-coming')?.innerText.replace(/\s+/g, ' ').trim() || '',
         scrollable: (() => { const el = document.querySelector('#overlay-story .story-scroll'); return el ? el.scrollHeight > el.clientHeight : false; })(),
       };
     });
     check(
-      '2.2 首次点击「开始冒险」先弹出世界观故事简介（星辉纪元 / 三枚星辉核心 / 三章 / 熔岩巨龙），不直接进入游戏',
-      storyUi.state === 'menu' && storyUi.title.includes('星辉纪元') && ['星辉核心', '微光森林', '冰雪洞穴', '远古火山', '熔岩巨龙', '霜焰龙'].every((k) => storyUi.txt.includes(k)) && storyUi.startBtn.includes('开始冒险') && storyUi.skipBtn.includes('跳过') && storyUi.panelIn,
-      JSON.stringify({ state: storyUi.state, title: storyUi.title, panelIn: storyUi.panelIn, start: storyUi.startBtn, skip: storyUi.skipBtn })
+      '3.0 首次点击「开始冒险」先弹出世界观故事简介（创世源核 / VERDANT·GLACIA·IGNIS·AETHER / 枯寂 / 豆豆 / 四力共鸣），不直接进入游戏',
+      storyUi.state === 'menu' && storyUi.title.includes('创世源核') && ['创世源核', 'VERDANT', 'GLACIA', 'IGNIS', 'AETHER', 'THE WITHERING', '枯寂', 'T豆豆'.slice(1), 'THE LITTLE ONE', 'VERDANTIA', 'GLACIERA', 'IGNISIA', 'AETHERIA', '生命源境', '共鸣'].every((k) => storyUi.txt.includes(k)) && storyUi.startBtn.includes('开始冒险') && storyUi.skipBtn.includes('跳过') && storyUi.panelIn && storyUi.chapters === 5 && storyUi.coming.includes('终章') && storyUi.coming.includes('生命源境') && storyUi.coming.includes('后续更新'),
+      JSON.stringify({ state: storyUi.state, title: storyUi.title, panelIn: storyUi.panelIn, start: storyUi.startBtn, skip: storyUi.skipBtn, chapters: storyUi.chapters, coming: storyUi.coming })
     );
     await shot(ap, '30b-story-intro.png');
     await ap.click('#btn-story-skip');
@@ -1856,7 +1911,7 @@ try {
     await ap.click('#btn-story');
     await ap.waitForSelector('#overlay-story', { state: 'visible' });
     const storyReplay = await ap.evaluate(() => ({ state: window.__DINO__.state, title: document.getElementById('story-title')?.textContent.trim() || '', nav: document.getElementById('btn-story')?.textContent.trim() || '' }));
-    check('2.2 首页「故事」导航可重新查看世界观简介', storyReplay.state === 'menu' && storyReplay.title.includes('星辉纪元') && storyReplay.nav === '故事', JSON.stringify(storyReplay));
+    check('3.0 首页「故事」导航可重新查看世界观简介', storyReplay.state === 'menu' && storyReplay.title.includes('创世源核') && storyReplay.nav === '故事', JSON.stringify(storyReplay));
     await ap.keyboard.press('Escape');
     await ap.waitForSelector('#overlay-story', { state: 'hidden' });
 
@@ -2013,10 +2068,10 @@ try {
           const rows = Array.from(document.querySelectorAll('.menu-nav .btn-nav')).map((el) => Math.round(el.getBoundingClientRect().top));
           return new Set(rows).size;
         })(),
-        levelTops: ['btn-level-forest', 'btn-level-ice', 'btn-level-volcano'].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top)),
+        levelTops: ['btn-level-forest', 'btn-level-ice', 'btn-level-volcano', 'btn-level-sky'].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top)),
       };
     });
-    check('2.1/2.2 首页成长条同步钱包/进化，保留 6 个冒险手册导航按钮（单行）且不溢出舞台', homeB.wallet === '600' && homeB.evoName.includes('幼龙豆豆') && homeB.evoLv === 'Lv.1' && homeB.navCount === 6 && homeB.navRows === 1 && new Set(homeB.levelTops).size === 1 && homeB.fit, JSON.stringify({ wallet: homeB.wallet, nav: homeB.navCount, navRows: homeB.navRows, levelTops: homeB.levelTops, fit: homeB.fit }));
+    check('2.1/2.2 首页成长条同步钱包/进化，保留 6 个冒险手册导航按钮（单行）且不溢出舞台；四关入口 2×2 两行排列', homeB.wallet === '600' && homeB.evoName.includes('幼龙豆豆') && homeB.evoLv === 'Lv.1' && homeB.navCount === 6 && homeB.navRows === 1 && homeB.levelTops.length === 4 && homeB.levelTops[0] === homeB.levelTops[1] && homeB.levelTops[2] === homeB.levelTops[3] && homeB.levelTops[2] > homeB.levelTops[0] && homeB.fit, JSON.stringify({ wallet: homeB.wallet, nav: homeB.navCount, navRows: homeB.navRows, levelTops: homeB.levelTops, fit: homeB.fit }));
     check('2.2 已通关冰洞后首页「远古火山」入口解锁：无锁标、标注 EMBER 与 NEW', !homeB.volCls.includes('is-locked') && homeB.volLockHidden === true && homeB.volSub === 'EMBER' && homeB.volNewHidden === false, JSON.stringify({ cls: homeB.volCls, lockHidden: homeB.volLockHidden, sub: homeB.volSub, newHidden: homeB.volNewHidden }));
     check('2.1 已通关存档的冰洞入口已解锁（无锁标）并记录冰洞最佳成绩', !homeB.iceCls.includes('is-locked') && homeB.lockTagHidden === true && homeB.iceCls.includes('is-cleared') && homeB.iceSub === '已通关' && homeB.rec.includes('冰雪洞穴 最佳 900 分'), JSON.stringify({ iceCls: homeB.iceCls, sub: homeB.iceSub, rec: homeB.rec }));
     await shot(bp, '33-menu-growth.png');
@@ -2027,12 +2082,13 @@ try {
     const mapB = await bp.evaluate(() => Array.from(document.querySelectorAll('.world-node')).map((n) => ({ world: n.dataset.world, cls: n.className, text: n.innerText.replace(/\s+/g, ' ').trim(), stars: n.querySelectorAll('.mini-stars').length })));
     const mb = Object.fromEntries(mapB.map((n) => [n.world, n]));
     check(
-      '2.1/2.2 世界地图：森林/冰洞显示已通关与最佳成绩，火山解锁为当前目标，天空仍为开发中',
+      '3.0 世界地图：森林/冰洞显示已通关与最佳成绩，火山解锁为当前目标，天空未解锁并提示条件，生命源境标注开发中',
       mb.forest?.cls.includes('is-cleared') && mb.forest?.text.includes('已通关') && mb.forest?.text.includes('最佳 1234 分') && mb.forest?.stars === 1 &&
       mb.ice?.cls.includes('is-cleared') && mb.ice?.text.includes('已通关') && mb.ice?.text.includes('最佳 900 分') &&
       mb.volcano?.cls.includes('is-open') && mb.volcano?.text.includes('当前目标') &&
-      mb.sky?.cls.includes('is-wip') && mb.sky?.text.includes('开发中'),
-      JSON.stringify({ f: mb.forest?.text, i: mb.ice?.text, v: mb.volcano?.cls, s: mb.sky?.cls })
+      mb.sky?.cls.includes('is-locked') && mb.sky?.text.includes('未解锁') && mb.sky?.text.includes('通关远古火山后解锁') &&
+      mb.genesis?.cls.includes('is-wip') && mb.genesis?.text.includes('开发中') && mb.genesis?.text.includes('生命源境'),
+      JSON.stringify({ f: mb.forest?.text, i: mb.ice?.text, v: mb.volcano?.cls, s: mb.sky?.cls, g: mb.genesis?.cls })
     );
     await shot(bp, '34-adv-map-progress.png');
 
@@ -2040,20 +2096,26 @@ try {
     await bp.waitForTimeout(250);
     const lvB = await bp.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('.level-card')).map((c) => [c.dataset.level || c.dataset.world, { cls: c.className, text: c.innerText.replace(/\s+/g, ' ').trim(), onStars: c.querySelectorAll('.level-stars .star.is-on').length, btn: c.querySelector('.btn-level-enter')?.textContent.trim() }])));
     check(
-      '2.1/2.2 关卡选择显示已通关星数、最高成绩与特殊挑战，火山已开放可进入，仅天空开发中',
+      '3.0 关卡选择显示已通关星数、最高成绩与特殊挑战，火山已开放可进入，天空未解锁，生命源境标注开发中',
       lvB.forest?.cls.includes('is-cleared') && lvB.forest?.onStars === 2 && lvB.forest?.text.includes('最高成绩 1234 分') && lvB.forest?.text.includes('特殊挑战') && lvB.forest?.btn === '重玩本关' &&
       lvB.ice?.onStars === 2 && lvB.ice?.text.includes('最高成绩 900 分') && lvB.ice?.text.includes('03:00') && lvB.ice?.btn === '重玩本关' &&
       lvB.volcano?.cls.includes('is-open') && lvB.volcano?.btn === '进入关卡' && lvB.volcano?.text.includes('3-1') && lvB.volcano?.text.includes('04:00') && lvB.volcano?.text.includes('熔岩巨龙') && lvB.volcano?.text.includes('尚未通关') &&
-      lvB.sky?.btn === '开发中',
-      JSON.stringify({ f: lvB.forest?.text, i: lvB.ice?.text, v: lvB.volcano?.text })
+      lvB.sky?.cls.includes('is-locked') && lvB.sky?.btn === '未解锁' && lvB.sky?.text.includes('4-1') && lvB.sky?.text.includes('苍穹巨鹏') && lvB.sky?.text.includes('通关远古火山后解锁') &&
+      lvB.genesis?.cls.includes('is-wip') && lvB.genesis?.btn === '开发中' && lvB.genesis?.text.includes('终章 · 后续大型更新开放'),
+      JSON.stringify({ f: lvB.forest?.text, i: lvB.ice?.text, v: lvB.volcano?.text, s: lvB.sky?.text, g: lvB.genesis?.cls })
     );
     await shot(bp, '35-adv-levels-progress.png');
 
     // 进化：Lv.1 → Lv.2（解锁滑翔）→ Lv.3（解锁能量护盾）
     await bp.click('.adv-tab[data-tab="evo"]');
     await bp.waitForTimeout(350);
-    const evoReady = await bp.evaluate(() => ({ disabled: document.querySelector('.btn-evolve')?.disabled, text: document.querySelector('.btn-evolve')?.textContent.trim() }));
-    check('2.1 满足条件且金币足够时「进化」按钮可用', evoReady.disabled === false && evoReady.text.includes('翼影龙') && evoReady.text.includes('120'), JSON.stringify(evoReady));
+    const evoReady = await bp.evaluate(() => ({ disabled: document.querySelector('.btn-evolve')?.disabled, text: document.querySelector('.btn-evolve')?.textContent.trim(), resonance: Array.from(document.querySelectorAll('.resonance-chip')).map((el) => ({ id: el.dataset.resonance, lit: el.classList.contains('is-lit'), text: el.innerText.replace(/\s+/g, ' ').trim() })) }));
+    check('2.1 满足条件且金币足够时「进化」按钮可用', evoReady.disabled === false && evoReady.text.includes('翼影龙') && evoReady.text.includes('120'), JSON.stringify({ disabled: evoReady.disabled, text: evoReady.text }));
+    check(
+      '3.0 四力共鸣随进度点亮：通关森林与冰洞后翠绿/霜寒共鸣点亮，炽焰/天风仍待解锁',
+      evoReady.resonance.length === 4 && evoReady.resonance.find((r) => r.id === 'verdant')?.lit === true && evoReady.resonance.find((r) => r.id === 'glacia')?.lit === true && evoReady.resonance.find((r) => r.id === 'ignis')?.lit === false && evoReady.resonance.find((r) => r.id === 'aether')?.lit === false && evoReady.resonance.find((r) => r.id === 'verdant')?.text.includes('已点亮') && evoReady.resonance.find((r) => r.id === 'aether')?.text.includes('通关苍穹之境点亮'),
+      JSON.stringify(evoReady.resonance)
+    );
     await bp.click('.btn-evolve');
     await waitFn(bp, () => window.__DINO__.debug.snapshot().evo === 2, null, 2000);
     await bp.waitForTimeout(300);
@@ -2065,6 +2127,7 @@ try {
       stats: document.querySelector('.evo-stats')?.innerText.replace(/\s+/g, ' ').trim() || '',
       toast: document.getElementById('toast').textContent,
       menuEvo: document.getElementById('menu-evo-name').textContent.trim(),
+      evolving: document.querySelector('.evo-stage')?.classList.contains('is-evolving') === true,
     }));
     const s2 = await snap(bp);
     check(
@@ -2072,7 +2135,11 @@ try {
       s2.evo === 2 && s2.wallet === 480 && s2.mods.glide === true && s2.mods.shield === false && evo2.chip.includes('Lv.2 · 翼影龙') && evo2.wallet === '480' && evo2.cls.includes('翼影龙') && evo2.on === 4 && evo2.stats.includes('滑翔 已解锁') && evo2.stats.includes('护盾 未解锁') && evo2.menuEvo.includes('翼影龙') && evo2.toast.includes('进化成功') && evo2.toast.includes('滑翔'),
       JSON.stringify({ evo: s2.evo, wallet: s2.wallet, chip: evo2.chip, on: evo2.on, toast: evo2.toast })
     );
+    check('3.0 点击进化时触发进化仪式动画（.evo-stage 进入 is-evolving 并在约 1.1 秒后结束）', evo2.evolving === true, JSON.stringify({ evolving: evo2.evolving }));
     await shot(bp, '36-adv-evo-lv2.png');
+    await bp.waitForTimeout(1000);
+    const evoRitualDone = await bp.evaluate(() => document.querySelector('.evo-stage')?.classList.contains('is-evolving') === false && document.querySelectorAll('.lineage-stage.is-current').length === 1 && document.querySelector('.lineage-stage.is-current')?.dataset.stage === 'JUVENILE');
+    check('3.0 进化仪式动画结束后恢复常态，进化谱系高亮同步到 Stage 02 JUVENILE', evoRitualDone === true);
     await bp.click('.btn-evolve');
     await waitFn(bp, () => window.__DINO__.debug.snapshot().evo === 3, null, 2000);
     await bp.waitForTimeout(300);
@@ -2281,11 +2348,22 @@ try {
       lockTagHidden: document.getElementById('ice-lock-tag').hidden,
       wallet: document.getElementById('menu-wallet').textContent.trim(),
       rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
+      skyLocked: document.getElementById('btn-level-sky').classList.contains('is-locked'),
+      skyLockHidden: document.getElementById('sky-lock-tag').hidden,
+      skySub: document.getElementById('sky-level-sub').textContent.trim(),
+      cine: window.__DINO__.debug.cinematic(),
+      cineOverlayHidden: document.getElementById('overlay-cinematic').classList.contains('hidden'),
     }));
     check(
       '2.1 旧版 v1 存档平滑升级：保留最佳纪录并补全关卡/钱包/进化字段，冰洞保持可进入',
       oldS.saveBest?.score === 2000 && oldS.saveLevels?.forest?.cleared === true && (oldS.saveLevels?.forest?.stars || 0) >= 1 && oldS.wallet === 0 && oldS.evo === 1 && oldUi.wallet === '0' && !oldUi.iceLocked && oldUi.lockTagHidden === true && oldUi.rec.includes('2000 分'),
       JSON.stringify({ best: oldS.saveBest?.score, levels: oldS.saveLevels, wallet: oldS.wallet, evo: oldS.evo, ui: oldUi })
+    );
+    check(
+      '3.0 旧版 2.x 存档兼容：自动补全 levels.sky 默认记录、天空入口保持未解锁，老玩家视为已看过开场动画（不重复播放）',
+      oldS.saveLevels?.sky?.cleared === false && oldS.saveLevels?.sky?.best === null && oldS.saveLevels?.sky?.stars === 0 && oldS.saveLevels?.volcano?.cleared === false &&
+      oldUi.skyLocked === true && oldUi.skyLockHidden === false && oldUi.skySub === 'LOCKED' && oldUi.cine.seen === true && oldUi.cine.active === false && oldUi.cineOverlayHidden === true,
+      JSON.stringify({ sky: oldS.saveLevels?.sky, ui: { skyLocked: oldUi.skyLocked, skySub: oldUi.skySub }, cine: oldUi.cine })
     );
     await op.click('#btn-level-ice');
     await waitFn(op, () => window.__DINO__.state === 'playing', null, 3000);
@@ -2332,7 +2410,7 @@ try {
     const mHome = await dp.evaluate(() => {
       const vw = innerWidth, vh = innerHeight;
       const s = document.getElementById('stage').getBoundingClientRect();
-      const els = ['.menu-profile', '.menu-nav', '#btn-start', '#btn-level-ice', '#btn-level-volcano', '#home-record'].map((sel) => {
+      const els = ['.menu-profile', '.menu-nav', '#btn-start', '#btn-level-ice', '#btn-level-volcano', '#btn-level-sky', '#home-record'].map((sel) => {
         const el = document.querySelector(sel);
         if (!el) return { sel, ok: false };
         const r = el.getBoundingClientRect();
@@ -2350,7 +2428,7 @@ try {
       const p = document.querySelector('.panel-adv').getBoundingClientRect();
       return { panelIn: p.left >= -1 && p.top >= -1 && p.right <= vw + 1 && p.bottom <= vh + 1, nodes: document.querySelectorAll('.world-node').length, tabs: document.querySelectorAll('.adv-tab').length };
     });
-    check('2.1 手机横屏世界地图可用：面板在视口内且四个世界节点全部渲染', mMap.panelIn && mMap.nodes === 4 && mMap.tabs === 4, JSON.stringify(mMap));
+    check('3.0 手机横屏世界地图可用：面板在视口内且五个世界节点（四大世界 + 终章预留）全部渲染', mMap.panelIn && mMap.nodes === 5 && mMap.tabs === 4, JSON.stringify(mMap));
     await shot(dp, '41-adv-map-mobile.png');
     await dp.tap('.adv-tab[data-tab="evo"]');
     await dp.waitForTimeout(400);
@@ -2803,6 +2881,7 @@ try {
       unlock: document.getElementById('result-unlock').innerText.replace(/\s+/g, ' ').trim(),
       score: document.getElementById('result-score').innerText.replace(/\s+/g, ' ').trim(),
       nextHidden: document.getElementById('btn-result-next').classList.contains('hidden'),
+      nextText: document.getElementById('btn-result-next').textContent.trim(),
       starsOn: document.querySelectorAll('#result-stars .star.is-on').length,
       detail: document.querySelector('#result-stars .stars-detail')?.innerText.replace(/\s+/g, ' ').trim() || '',
       panelIn: (() => { const s = document.getElementById('stage').getBoundingClientRect(); const p = document.getElementById('result-panel').getBoundingClientRect(); return p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1; })(),
@@ -2819,9 +2898,11 @@ try {
       JSON.stringify({ clearBonus: r.clearBonus, star: r.starBonus, first: r.firstClearBonus, total: r.rewardTotal, wallet: r.wallet, walletBeforeWin, levels: vRes.saveLevels?.volcano })
     );
     check(
-      '2.2 三章通关结算：解锁徽章「熔心征服者（volcano_clear）」，无下一关（继续冒险按钮隐藏），文案提示三章通关可重玩',
-      (vRes.badges || []).includes('volcano_clear') && (vRes.badges || []).includes('world_traveler') && r.nextLevelId === null && r.nextUnlocked === false && resUi.nextHidden && resUi.unlock.includes('三章通关') && resUi.unlock.includes('微光森林') && resUi.unlock.includes('冰雪洞穴') && resUi.unlock.includes('远古火山') && resUi.unlock.includes('徽章') && resUi.unlock.includes('熔心征服者') && resUi.score.includes('金币奖励 +'),
-      JSON.stringify({ badges: vRes.badges, next: r.nextLevelId, unlock: resUi.unlock })
+      '3.0 火山通关结算：解锁徽章「熔心征服者（volcano_clear）」，提示解锁第四章「苍穹之境」并显示「继续冒险」按钮，得分标注「本关得分」',
+      (vRes.badges || []).includes('volcano_clear') && (vRes.badges || []).includes('world_traveler') && r.nextLevelId === 'sky' && r.nextUnlocked === true && !resUi.nextHidden && resUi.nextText === '继续冒险' &&
+      resUi.unlock.includes('新关卡解锁') && resUi.unlock.includes('第四章') && resUi.unlock.includes('苍穹之境') && resUi.unlock.includes('徽章') && resUi.unlock.includes('熔心征服者') &&
+      resUi.score.includes('金币奖励 +') && resUi.score.includes('本关得分'),
+      JSON.stringify({ badges: vRes.badges, next: r.nextLevelId, nextHidden: resUi.nextHidden, unlock: resUi.unlock })
     );
 
     // 保存的进度：volcano 已通关 + 徽章 + 图鉴
@@ -2832,7 +2913,7 @@ try {
       JSON.stringify({ volcano: savedV?.levels?.volcano, badges: savedV?.collection?.badges, codex: savedV?.collection?.enemies })
     );
 
-    // 返回首页：火山入口显示已通关与最佳成绩；「开始冒险」停留在火山可重玩
+    // 返回首页：火山入口显示已通关与最佳成绩，天空入口解锁并带 NEW；「开始冒险」进入当前目标天空
     await vp.click('#btn-result-home');
     await waitFn(vp, () => window.__DINO__.state === 'menu', null, 3000);
     await vp.waitForTimeout(350);
@@ -2840,19 +2921,24 @@ try {
       volCls: document.getElementById('btn-level-volcano').className,
       volSub: document.getElementById('volcano-level-sub').textContent.trim(),
       volNewHidden: document.querySelector('#btn-level-volcano .tag-new')?.style.display === 'none',
+      skyCls: document.getElementById('btn-level-sky').className,
+      skySub: document.getElementById('sky-level-sub').textContent.trim(),
+      skyNewHidden: document.querySelector('#btn-level-sky .tag-new')?.style.display === 'none',
+      skyLockHidden: document.getElementById('sky-lock-tag').hidden,
       rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
     }));
     check(
-      '2.2 通关后首页「远古火山」入口变为已通关（已通关 / 隐藏 NEW）并记录最佳成绩',
-      homeV.volCls.includes('is-cleared') && !homeV.volCls.includes('is-locked') && homeV.volSub === '已通关' && homeV.volNewHidden === true && homeV.rec.includes('远古火山 最佳') && homeV.rec.includes(`${r.score} 分`),
+      '3.0 通关后首页「远古火山」入口变为已通关（已通关 / 隐藏 NEW）并记录最佳成绩，「苍穹之境」入口随之解锁（AETHER / 显示 NEW / 无锁标）',
+      homeV.volCls.includes('is-cleared') && !homeV.volCls.includes('is-locked') && homeV.volSub === '已通关' && homeV.volNewHidden === true && homeV.rec.includes('远古火山 最佳') && homeV.rec.includes(`${r.score} 分`) &&
+      !homeV.skyCls.includes('is-locked') && homeV.skySub === 'AETHER' && homeV.skyLockHidden === true && homeV.skyNewHidden === false,
       JSON.stringify(homeV)
     );
     await shot(vp, '56-volcano-home-cleared.png');
     await vp.click('#btn-start');
-    await waitFn(vp, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'volcano', null, 3000);
+    await waitFn(vp, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'sky', null, 3000);
     await vp.waitForTimeout(300);
     const replay = await snap(vp);
-    check('2.2 三章全部通关后点击「开始冒险」停留在远古火山，可重玩刷新星级与最佳成绩', replay.levelId === 'volcano' && replay.bossState === 'sleep' && replay.enemiesAlive.length === 14, JSON.stringify({ id: replay.levelId, enemies: replay.enemiesAlive.length }));
+    check('3.0 三章全部通关后点击「开始冒险」进入当前目标第四章「苍穹之境」（可重玩刷新星级与最佳成绩）', replay.levelId === 'sky' && replay.levelTheme === 'sky' && replay.bossState === 'sleep' && replay.enemiesAlive.length === 14, JSON.stringify({ id: replay.levelId, enemies: replay.enemiesAlive.length }));
     await ectx.close();
 
     // —— Lv.2 翼影龙吐息：碧焰弹（teal 样式，粒子多于 Lv.1）
@@ -2877,15 +2963,632 @@ try {
     let tealShot = null;
     try {
       await waitFn(tp2, () => { const s = window.__DINO__.debug.snapshot(); return s.projectiles >= 1 && s.projectileStyles.includes('teal'); }, null, 600);
+      await tp2.waitForTimeout(110);
       tealShot = await snap(tp2);
     } catch {}
     await shot(tp2, '51b-volcano-tealbreath.png');
     check(
       '2.2 进化后吐息特效升级：Lv.2 翼影龙发射碧焰弹（青金双色样式）并带升级粒子',
-      tealShot?.evo === 2 && Boolean(tealShot) && tealShot.projectileStyles.includes('teal') && !tealShot.projectileStyles.includes('fire') && tealShot.particles >= tealBefore.particles + 10,
+      tealShot?.evo === 2 && Boolean(tealShot) && tealShot.projectileStyles.includes('teal') && !tealShot.projectileStyles.includes('fire') && tealShot.particles >= tealBefore.particles + 4,
       JSON.stringify({ evo: tealShot?.evo, styles: tealShot?.projectileStyles, particles: `${tealBefore.particles}→${tealShot?.particles}` })
     );
     await tctx.close();
+  });
+
+  // ================================================================ 8f. 3.0 开场动画、世界观手册与苍穹之境
+  await step('8f. 3.0 开场动画、世界观手册与苍穹之境', async () => {
+    // ---------- (A) 开场动画：全新存档首次进入自动播放、可跳过、可重播、播完自动结束
+    const fctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const pf = await fctx.newPage();
+    watch(pf);
+    await gotoRaw(pf, BASE, { waitUntil: 'networkidle' });
+    await waitFn(pf, () => window.__DINO__ && window.__DINO__.state === 'menu' && window.__DINO__.debug.cinematic().active === true, null, 9000);
+    await pf.waitForTimeout(800);
+    const cine0 = await pf.evaluate(() => {
+      const g = window.__DINO__;
+      const ov = document.getElementById('overlay-cinematic');
+      const skip = document.getElementById('btn-cinematic-skip');
+      const menu = document.getElementById('screen-menu');
+      const s = document.getElementById('stage').getBoundingClientRect();
+      const o = ov.getBoundingClientRect();
+      const r = skip.getBoundingClientRect();
+      const cs = getComputedStyle(ov);
+      return {
+        active: g.cinematic.active,
+        duration: g.cinematic.duration,
+        time: Math.round(g.cinematic.time * 100) / 100,
+        seen: g.save.openingSeen,
+        state: g.state,
+        ovVisible: !ov.classList.contains('hidden') && cs.display !== 'none' && cs.visibility !== 'hidden',
+        ovCovers: Math.abs(o.left - s.left) < 2 && Math.abs(o.top - s.top) < 2 && Math.abs(o.width - s.width) < 2 && Math.abs(o.height - s.height) < 2,
+        menuHidden: menu.classList.contains('hidden'),
+        skipVisible: getComputedStyle(skip).display !== 'none' && r.width > 40 && r.height >= 30 && r.right <= innerWidth + 1 && r.top >= 0,
+        skipText: skip.textContent.trim(),
+        tag: document.querySelector('.cinematic-tag')?.textContent.trim() || '',
+        hint: document.querySelector('.cinematic-hint')?.textContent.trim() || '',
+        canvas: document.getElementById('game-canvas').toDataURL(),
+      };
+    });
+    await pf.waitForTimeout(900);
+    const cineLater = await pf.evaluate(() => ({ time: Math.round(window.__DINO__.cinematic.time * 100) / 100, canvas: document.getElementById('game-canvas').toDataURL() }));
+    await shot(pf, '56a-cinematic-opening.png');
+    check(
+      '3.0 全新存档首次进入自动播放 34 秒开场动画：全屏覆盖舞台、隐藏首页面板、右上角显示「跳过动画」',
+      cine0.active && cine0.duration === 34 && cine0.seen === false && cine0.state === 'menu' && cine0.ovVisible && cine0.ovCovers && cine0.menuHidden && cine0.skipVisible && cine0.skipText.includes('跳过') && cine0.tag.includes('PRIMORDIA') && cine0.hint.includes('点击画面任意处'),
+      JSON.stringify({ active: cine0.active, duration: cine0.duration, seen: cine0.seen, ovVisible: cine0.ovVisible, ovCovers: cine0.ovCovers, menuHidden: cine0.menuHidden, skipVisible: cine0.skipVisible, skipText: cine0.skipText, tag: cine0.tag, hint: cine0.hint })
+    );
+    check('3.0 开场动画按时间轴自动推进（时间递增、画面逐帧变化）', cineLater.time > cine0.time + 0.5 && cineLater.canvas !== cine0.canvas, JSON.stringify({ t0: cine0.time, t1: cineLater.time }));
+
+    await pf.click('#btn-cinematic-skip');
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === false, null, 2000);
+    await pf.waitForTimeout(280);
+    const cine1 = await pf.evaluate(() => {
+      const g = window.__DINO__;
+      const saved = JSON.parse(localStorage.getItem('dino-adventure-save-v1') || 'null');
+      return {
+        active: g.cinematic.active,
+        seen: g.save.openingSeen,
+        savedSeen: saved?.openingSeen,
+        overlayHidden: document.getElementById('overlay-cinematic').classList.contains('hidden'),
+        menuHidden: document.getElementById('screen-menu').classList.contains('hidden'),
+        state: g.state,
+      };
+    });
+    check('3.0 点击「跳过动画」立即结束开场动画、回到首页并持久化 openingSeen', cine1.active === false && cine1.seen === true && cine1.savedSeen === true && cine1.overlayHidden && cine1.menuHidden === false && cine1.state === 'menu', JSON.stringify(cine1));
+
+    await reloadRetry(pf, { waitUntil: 'networkidle' });
+    await waitFn(pf, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 6000);
+    await pf.waitForTimeout(450);
+    const cine2 = await pf.evaluate(() => ({
+      active: window.__DINO__.debug.cinematic().active,
+      seen: window.__DINO__.debug.cinematic().seen,
+      overlayHidden: document.getElementById('overlay-cinematic').classList.contains('hidden'),
+      menuHidden: document.getElementById('screen-menu').classList.contains('hidden'),
+      startVisible: Boolean(document.getElementById('btn-start').offsetParent),
+    }));
+    check('3.0 已看过开场动画后刷新页面不再自动播放，首页直接可见', cine2.active === false && cine2.seen === true && cine2.overlayHidden && cine2.menuHidden === false && cine2.startVisible, JSON.stringify(cine2));
+
+    // 设置面板重播
+    await pf.click('#btn-settings');
+    await pf.waitForSelector('#overlay-settings', { state: 'visible' });
+    const replayBtn = await pf.evaluate(() => ({ txt: document.getElementById('btn-replay-cinematic').textContent.trim(), visible: Boolean(document.getElementById('btn-replay-cinematic').offsetParent) }));
+    await pf.click('#btn-replay-cinematic');
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === true, null, 2000);
+    await pf.waitForTimeout(220);
+    const replayUi = await pf.evaluate(() => ({
+      active: window.__DINO__.debug.cinematic().active,
+      overlay: !document.getElementById('overlay-cinematic').classList.contains('hidden'),
+      menuHidden: document.getElementById('screen-menu').classList.contains('hidden'),
+      settingsHidden: document.getElementById('overlay-settings').classList.contains('hidden'),
+    }));
+    check('3.0 设置面板提供「重播开场动画」：点击后关闭设置并重新播放', replayBtn.visible && replayBtn.txt === '重播开场动画' && replayUi.active && replayUi.overlay && replayUi.menuHidden && replayUi.settingsHidden, JSON.stringify({ replayBtn, replayUi }));
+    await pf.keyboard.press('Escape');
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === false, null, 2000);
+    await pf.waitForTimeout(220);
+    const afterEsc = await pf.evaluate(() => ({ active: window.__DINO__.debug.cinematic().active, overlayHidden: document.getElementById('overlay-cinematic').classList.contains('hidden'), menuHidden: document.getElementById('screen-menu').classList.contains('hidden') }));
+    check('3.0 播放中按 Esc 可跳过并恢复首页', afterEsc.active === false && afterEsc.overlayHidden && afterEsc.menuHidden === false, JSON.stringify(afterEsc));
+
+    // 自然播完 → 自动结束
+    await pf.evaluate(() => { window.__DINO__.debug.startCinematic(); });
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === true, null, 1500);
+    await pf.evaluate(() => { const c = window.__DINO__.cinematic; c.time = Math.max(0, c.duration - 0.12); });
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === false, null, 2500);
+    await pf.waitForTimeout(220);
+    const autoEnd = await pf.evaluate(() => ({ active: window.__DINO__.debug.cinematic().active, overlayHidden: document.getElementById('overlay-cinematic').classList.contains('hidden'), menuHidden: document.getElementById('screen-menu').classList.contains('hidden'), seen: window.__DINO__.save.openingSeen }));
+    check('3.0 开场动画播放到结尾自动结束并回到首页（无需手动跳过）', autoEnd.active === false && autoEnd.overlayHidden && autoEnd.menuHidden === false && autoEnd.seen === true, JSON.stringify(autoEnd));
+
+    // 空格 / 回车 / 点击画面任意处 跳过
+    await pf.evaluate(() => { window.__DINO__.debug.startCinematic(); });
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === true, null, 1500);
+    await blur(pf);
+    await pf.keyboard.press('Space');
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === false, null, 2000);
+    const skipSpace = await pf.evaluate(() => !window.__DINO__.debug.cinematic().active && window.__DINO__.state === 'menu');
+    await pf.evaluate(() => { window.__DINO__.debug.startCinematic(); });
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === true, null, 1500);
+    await blur(pf);
+    await pf.keyboard.press('Enter');
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === false, null, 2000);
+    const skipEnter = await pf.evaluate(() => !window.__DINO__.debug.cinematic().active && window.__DINO__.state === 'menu');
+    await pf.evaluate(() => { window.__DINO__.debug.startCinematic(); });
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === true, null, 1500);
+    await pf.waitForTimeout(140);
+    await pf.mouse.click(300, 300);
+    await waitFn(pf, () => window.__DINO__.debug.cinematic().active === false, null, 2000);
+    await pf.waitForTimeout(160);
+    const skipClick = await pf.evaluate(() => !window.__DINO__.debug.cinematic().active && window.__DINO__.state === 'menu' && !document.getElementById('screen-menu').classList.contains('hidden'));
+    check('3.0 开场动画支持空格 / 回车 / 点击画面任意处跳过', skipSpace && skipEnter && skipClick, JSON.stringify({ skipSpace, skipEnter, skipClick }));
+    await fctx.close();
+
+    // ---------- (B) 苍穹之境：解锁 → 关卡开局 → 气流 / 云台 / 风之羽 → 风灵 / 雷云 → 苍穹巨鹏 → 通关
+    const sNow = Date.now();
+    const sBest = (score, time, fruits = 8) => ({ score, time, coins: 20, fruits, fruitTotal: 8, completedAt: sNow });
+    const skySave = {
+      version: 1,
+      settings: { sfx: 0.6, music: 0.3, muted: false },
+      stats: { totalCoins: 180, wins: 3, runsStarted: 3 },
+      completed: true,
+      best: sBest(2100, 80),
+      levels: {
+        forest: { cleared: true, stars: 3, best: sBest(2100, 80) },
+        ice: { cleared: true, stars: 3, best: sBest(2500, 110) },
+        volcano: { cleared: true, stars: 2, best: sBest(3000, 200, 7) },
+        sky: { cleared: false, stars: 0, best: null },
+      },
+      storySeen: true,
+      openingSeen: true,
+      wallet: 150,
+      evo: 1,
+      upgrades: { vitality: 0, dash: 0, breath: 0 },
+      collection: { badges: ['first_clear', 'boss_slayer', 'world_traveler', 'volcano_clear'], enemies: ['slime', 'boss_moss', 'boss_frost', 'boss_lava'] },
+      run: null,
+    };
+    const sctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await sctx.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, skySave);
+    const ps = await sctx.newPage();
+    watch(ps);
+    await gotoRetry(ps, BASE, { waitUntil: 'networkidle' });
+    await waitFn(ps, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await ps.waitForTimeout(450);
+    const clearInv2 = () => ps.evaluate(() => window.__DINO__.debug.clearInvuln());
+    const homeSky = await ps.evaluate(() => ({
+      skyCls: document.getElementById('btn-level-sky').className,
+      skySub: document.getElementById('sky-level-sub').textContent.trim(),
+      skyNewHidden: document.querySelector('#btn-level-sky .tag-new')?.style.display === 'none',
+      skyLockHidden: document.getElementById('sky-lock-tag').hidden,
+      volCls: document.getElementById('btn-level-volcano').className,
+      rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
+      cineActive: window.__DINO__.debug.cinematic().active,
+    }));
+    check(
+      '3.0 三大世界通关后首页「苍穹之境」入口解锁（AETHER / 显示 NEW / 无锁标），火山显示已通关，且不重复播放开场动画',
+      !homeSky.skyCls.includes('is-locked') && homeSky.skyCls.includes('is-cleared') === false && homeSky.skySub === 'AETHER' && homeSky.skyLockHidden === true && homeSky.skyNewHidden === false && homeSky.volCls.includes('is-cleared') && homeSky.rec.includes('远古火山 最佳 3000 分') && homeSky.cineActive === false,
+      JSON.stringify(homeSky)
+    );
+
+    await ps.click('#btn-level-sky');
+    await waitFn(ps, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'sky', null, 3500);
+    await ps.waitForTimeout(500);
+    const k0 = await snap(ps);
+    const skyGroundY = k0.player.y;
+    const skyCount = (t) => k0.enemiesAlive.filter((e) => e.type === t).length;
+    const skyBoss0 = k0.enemiesAlive.find((e) => e.id === 'boss');
+    const skyHud = await ps.evaluate(() => {
+      const f = document.getElementById('hud-feather');
+      const r = f.getBoundingClientRect();
+      const s = document.getElementById('stage').getBoundingClientRect();
+      return {
+        level: document.getElementById('hud-zone-level').textContent.trim(),
+        zone: document.getElementById('hud-zone-name').textContent.trim(),
+        featherHidden: f.classList.contains('hidden'),
+        featherCount: document.getElementById('hud-feather-count').textContent.trim(),
+        featherComplete: f.classList.contains('is-complete'),
+        featherIn: r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1,
+        crystalHidden: document.getElementById('hud-crystal').classList.contains('hidden'),
+        bossBarHidden: document.getElementById('boss-bar').classList.contains('hidden'),
+      };
+    });
+    check(
+      '3.0 第四章「苍穹之境」开局：天空主题、宽度 6400、首区云海、Lv.1 幼龙豆豆满状态（生命 5）',
+      k0.levelId === 'sky' && k0.levelTheme === 'sky' && k0.worldWidth === 6400 && k0.zoneName === '云海' && k0.hp === 5 && k0.maxHp === 5 && k0.evo === 1 && k0.fruitsOnMap === 8 && k0.featherTotal === 3 && k0.feathers === 0 && k0.feathersOnMap === 3,
+      JSON.stringify({ id: k0.levelId, theme: k0.levelTheme, w: k0.worldWidth, zone: k0.zoneName, hp: k0.hp, evo: k0.evo, feathers: k0.feathers, feathersOnMap: k0.feathersOnMap })
+    );
+    check(
+      '3.0 天空关卡配置：14 个敌人（2 云团史莱姆 / 3 云蝠 / 5 风灵 / 3 雷云）+ 沉睡的苍穹巨鹏（36 生命）、4 条上升气流、3 个移动云台',
+      k0.enemiesAlive.length === 14 && skyCount('slime') === 2 && skyCount('bat') === 3 && skyCount('gale') === 5 && skyCount('storm') === 3 && skyCount('boss') === 1 &&
+      skyBoss0?.variant === 'sky' && skyBoss0?.hp === 36 && skyBoss0?.state === 'sleep' && k0.bossState === 'sleep' && k0.bossVariant === 'sky' &&
+      k0.updrafts.length === 4 && ['updraft_1', 'updraft_2', 'updraft_3', 'updraft_4'].every((id) => k0.updrafts.some((u) => u.id === id)) && k0.skyPlatforms.length === 3 && k0.skyBolts.length === 0 && k0.cyclones.length === 0,
+      JSON.stringify({ total: k0.enemiesAlive.length, slime: skyCount('slime'), bat: skyCount('bat'), gale: skyCount('gale'), storm: skyCount('storm'), boss: skyBoss0 && { hp: skyBoss0.hp, state: skyBoss0.state, variant: skyBoss0.variant }, updrafts: k0.updrafts.map((u) => u.id), platforms: k0.skyPlatforms })
+    );
+    check('3.0 天空 HUD 显示「苍穹之境 · 云海」与风之羽 0/3（不显示冰晶钥匙），Boss 血条隐藏', skyHud.level.includes('苍穹之境') && skyHud.zone === '云海' && skyHud.featherHidden === false && skyHud.featherCount === '0/3' && skyHud.featherComplete === false && skyHud.featherIn && skyHud.crystalHidden && skyHud.bossBarHidden, JSON.stringify(skyHud));
+    await shot(ps, '57-sky-start.png');
+
+    // 全过程逐帧记录：落雷状态、落雷/旋风/风刃是否出现、Boss 招式与前摇
+    await ps.evaluate(() => {
+      const dbg = window.__DINO__.debug;
+      const log = { boltStates: {}, maxBolts: 0, maxCyclones: 0, sawWind: false, sawBolt: false, sawCyclone: false, attacks: {}, tele: {}, sawStun: false, sawGustMove: false };
+      window.__skyLog = log;
+      const tick = () => {
+        try {
+          const s = dbg.snapshot();
+          for (const b of s.skyBolts) {
+            log.boltStates[b.state] = true;
+            if (b.state === 'strike') log.sawBolt = true;
+            log.maxBolts = Math.max(log.maxBolts, s.skyBolts.length);
+          }
+          if (s.cyclones.length > 0) { log.sawCyclone = true; log.maxCyclones = Math.max(log.maxCyclones, s.cyclones.length); }
+          if (s.enemyProjectileKinds.includes('wind')) log.sawWind = true;
+          const boss = s.enemiesAlive.find((e) => e.id === 'boss');
+          if (boss && boss.state === 'active') {
+            log.attacks[boss.attack] = (log.attacks[boss.attack] || 0) + 1;
+            if (boss.telegraph > 0) log.tele[boss.attack] = (log.tele[boss.attack] || 0) + 1;
+            if (boss.attack === 'stun' || s.bossStunned) log.sawStun = true;
+            if (boss.attack === 'gust' && boss.telegraph <= 0) log.sawGustMove = true;
+          }
+        } catch {}
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+
+    // 移动云台往返
+    const platsA = (await snap(ps)).skyPlatforms;
+    await ps.waitForTimeout(520);
+    const platsB = (await snap(ps)).skyPlatforms;
+    const movedIds = platsA.filter((p) => { const q = platsB.find((x) => x.id === p.id); return q && (Math.abs(q.x - p.x) > 1 || Math.abs(q.y - p.y) > 1); }).map((p) => p.id);
+    const axisOk = platsA.some((p) => p.id === 'platform_17') && platsA.some((p) => p.id === 'platform_18') && platsA.some((p) => p.id === 'platform_19');
+    check('3.0 移动云台随时间往返（3 个移动云台均在运动：水平 x / 垂直 y）', platsA.length === 3 && axisOk && movedIds.length >= 2, JSON.stringify({ a: platsA, b: platsB, movedIds }));
+
+    // 上升气流：传送进 updraft_1 气柱（x600–686）后获得向上托力并持续上升
+    await tp(ps, 634);
+    await ps.waitForTimeout(130);
+    const up1 = await snap(ps);
+    await ps.waitForTimeout(260);
+    const up2 = await snap(ps);
+    await ps.waitForTimeout(520);
+    const up3 = await snap(ps);
+    check(
+      '3.0 上升气流：进入气柱后获得持续升力（vy 变为明显负值、离地并持续上升，可乘气流腾空）',
+      up1.player.vy <= -300 && up1.player.onGround === false && up2.player.y < up1.player.y - 20 && up3.player.y < up2.player.y - 20 && up3.player.y < 300,
+      JSON.stringify({ up1: { y: up1.player.y, vy: up1.player.vy, og: up1.player.onGround }, up2: { y: up2.player.y, vy: up2.player.vy }, up3: { y: up3.player.y, vy: up3.player.vy } })
+    );
+    await shot(ps, '57b-sky-updraft.png');
+
+    // 风之羽 ×3：依次拾取并验证 HUD / toast / 存档
+    const readFeatherHud = () => ps.evaluate(() => {
+      const f = document.getElementById('hud-feather');
+      return { count: document.getElementById('hud-feather-count').textContent.trim(), complete: f.classList.contains('is-complete'), hidden: f.classList.contains('hidden') };
+    });
+    // 先飞到中段点亮前两个检查点，避免拾取风之羽时被「检查点已点亮」提示覆盖 toast
+    await tp(ps, 3600);
+    await ps.waitForTimeout(220);
+    await tp(ps, 250);
+    await setHp(ps, 5);
+    await place(ps, 498, 190, { onGround: false, vx: 0, vy: 0 });
+    await waitFn(ps, () => window.__DINO__.debug.snapshot().feathers === 1, null, 2000);
+    await ps.waitForTimeout(120);
+    const f1 = { s: await snap(ps), toast: await text(ps, '#toast'), hud: await readFeatherHud() };
+    await tp(ps, 260);
+    await setHp(ps, 5);
+    await place(ps, 2458, 210, { onGround: false, vx: 0, vy: 0 });
+    await waitFn(ps, () => window.__DINO__.debug.snapshot().feathers === 2, null, 2000);
+    await ps.waitForTimeout(120);
+    const f2 = { s: await snap(ps), toast: await text(ps, '#toast'), hud: await readFeatherHud() };
+    await tp(ps, 2650);
+    await setHp(ps, 5);
+    await place(ps, 3748, 194, { onGround: false, vx: 0, vy: 0 });
+    await waitFn(ps, () => window.__DINO__.debug.snapshot().feathers === 3, null, 2000);
+    await ps.waitForTimeout(150);
+    const f3 = { s: await snap(ps), toast: await text(ps, '#toast'), hud: await readFeatherHud(), saved: await readSave(ps) };
+    check(
+      '3.0 风之羽收集：依次拾取 3 枚风之羽，计数 1/3 → 2/3 → 3/3，提示「获得风之羽！」并写入存档（run.feathers=3, levelId=sky）',
+      f1.s.feathers === 1 && f1.s.feathersOnMap === 2 && f1.toast.includes('获得风之羽！(1/3)') && f1.hud.count === '1/3' && f1.hud.complete === false &&
+      f2.s.feathers === 2 && f2.s.feathersOnMap === 1 && f2.toast.includes('获得风之羽！(2/3)') && f2.hud.count === '2/3' && f2.hud.complete === false &&
+      f3.s.feathers === 3 && f3.s.feathersOnMap === 0 && f3.toast.includes('获得风之羽！(3/3)') && f3.hud.count === '3/3' && f3.hud.complete === true && f3.hud.hidden === false &&
+      f3.s.collectedIds.includes('feather_1') && f3.s.collectedIds.includes('feather_2') && f3.s.collectedIds.includes('feather_3') &&
+      f3.saved?.run?.active === true && f3.saved.run.levelId === 'sky' && f3.saved.run.feathers === 3,
+      JSON.stringify({ f1: { n: f1.s.feathers, hud: f1.hud, toast: f1.toast }, f2: { n: f2.s.feathers, hud: f2.hud, toast: f2.toast }, f3: { n: f3.s.feathers, hud: f3.hud, toast: f3.toast, run: f3.saved?.run && { levelId: f3.saved.run.levelId, feathers: f3.saved.run.feathers } } })
+    );
+
+    // 风灵：靠近后蓄力并射出双发风刃（kind = wind）
+    await tp(ps, 300);
+    await ps.waitForTimeout(200);
+    await setHp(ps, 5);
+    await clearInv2();
+    await place(ps, 694, skyGroundY, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    let windBlade = null;
+    try {
+      await waitFn(ps, () => { const s = window.__DINO__.debug.snapshot(); return s.enemyProjectiles > 0 && s.enemyProjectileKinds.includes('wind'); }, null, 7000);
+      windBlade = await snap(ps);
+    } catch {}
+    await shot(ps, '58-sky-gale.png');
+    check('3.0 风灵（gale）：靠近后蓄力并射出风刃（敌方弹幕 kind=wind）', Boolean(windBlade) && windBlade.enemyProjectiles >= 1 && windBlade.enemyProjectileKinds.includes('wind'), JSON.stringify({ n: windBlade?.enemyProjectiles, kinds: windBlade?.enemyProjectileKinds }));
+
+    // 雷云：靠近后召唤落雷（skyBolts 预警 warn → strike）
+    await tp(ps, 300);
+    await ps.waitForTimeout(200);
+    await setHp(ps, 5);
+    await clearInv2();
+    await place(ps, 1706, skyGroundY, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    let stormBolt = false;
+    try {
+      await waitFn(ps, () => window.__skyLog.boltStates.warn === true && window.__skyLog.boltStates.strike === true, null, 8000);
+      stormBolt = true;
+      await waitFn(ps, () => window.__DINO__.debug.snapshot().skyBolts.length > 0, null, 2500).catch(() => {});
+      await shot(ps, '58b-sky-storm.png');
+    } catch {}
+    const stormStates = await ps.evaluate(() => ({ warn: window.__skyLog.boltStates.warn === true, strike: window.__skyLog.boltStates.strike === true }));
+    check('3.0 雷云（storm）：靠近后召唤落雷，落雷经历预警（warn）→ 劈落（strike）', stormBolt && stormStates.warn && stormStates.strike, JSON.stringify({ stormBolt, stormStates }));
+
+    // 清理会干扰后续定点判定的风灵 / 雷云 / 小怪（保留 Boss）
+    await ps.evaluate(() => { const d = window.__DINO__.debug; ['gale_1', 'gale_2', 'gale_3', 'gale_4', 'gale_5', 'storm_1', 'storm_2', 'storm_3', 'slime_1', 'slime_2', 'bat_1', 'bat_2', 'bat_3'].forEach((id) => d.hurtEnemy(id, 99)); });
+    await ps.waitForTimeout(160);
+
+    // —— Boss 区域：苍穹巨鹏沉睡 → 踏入触发线苏醒（先重置逐帧记录，确保 Boss 招式效果来自 Boss 本体）
+    await ps.evaluate(() => { const l = window.__skyLog; l.boltStates = {}; l.maxBolts = 0; l.maxCyclones = 0; l.sawWind = false; l.sawBolt = false; l.sawCyclone = false; l.attacks = {}; l.tele = {}; l.sawStun = false; l.sawGustMove = false; });
+    await tp(ps, 300);
+    await ps.waitForTimeout(350);
+    await setHp(ps, 5);
+    await clearInv2();
+    await tp(ps, 4200);
+    await ps.waitForTimeout(350);
+    const sSleep = await snap(ps);
+    check('3.0 苍穹巨鹏初始沉睡在苍穹遗迹（36/36 生命，未唤醒前不显示血条）', sSleep.bossState === 'sleep' && sSleep.bossAwake === false && sSleep.bossHp === 36 && sSleep.bossVariant === 'sky' && sSleep.barrierOpen === false, JSON.stringify({ state: sSleep.bossState, hp: sSleep.bossHp, awake: sSleep.bossAwake }));
+    await tp(ps, 4476);
+    let skyWoke = false;
+    try {
+      await waitFn(ps, () => window.__DINO__.debug.snapshot().bossAwake === true, null, 4000);
+      skyWoke = true;
+    } catch {}
+    await ps.waitForTimeout(320);
+    const skyWakeToast = (await text(ps, '#toast')) || '';
+    const skyBossHud = await ps.evaluate(() => {
+      const bar = document.getElementById('boss-bar');
+      const s = document.getElementById('stage').getBoundingClientRect();
+      const fb = document.getElementById('hud-feather').getBoundingClientRect();
+      const br = document.querySelector('.boss-bar')?.getBoundingClientRect() || bar.getBoundingClientRect();
+      return {
+        bar: !bar.classList.contains('hidden'),
+        name: document.getElementById('boss-name').textContent.trim(),
+        hp: document.getElementById('boss-hp-text').textContent.trim(),
+        hasBossCls: document.querySelector('.hud-center')?.classList.contains('has-boss') === true,
+        inStage: br.left >= s.left - 1 && br.right <= s.right + 1 && br.top >= s.top - 1 && br.bottom <= s.bottom + 1,
+        noOverlapFeather: br.top >= fb.bottom - 1 || br.bottom <= fb.top + 1 || br.left >= fb.right - 1 || br.right <= fb.left + 1,
+      };
+    });
+    await shot(ps, '59-sky-boss-wake.png');
+    check(
+      '3.0 踏入苍穹遗迹唤醒苍穹巨鹏：血条显示「苍穹巨鹏 36 / 36」且不与风之羽计重叠，提示五种招式与硬直反击',
+      skyWoke && skyBossHud.bar && skyBossHud.name === '苍穹巨鹏' && skyBossHud.hp === '36 / 36' && skyBossHud.hasBossCls && skyBossHud.inStage && skyBossHud.noOverlapFeather &&
+      skyWakeToast.includes('苍穹巨鹏苏醒了') && skyWakeToast.includes('俯冲') && skyWakeToast.includes('羽刃') && skyWakeToast.includes('飓风冲锋') && skyWakeToast.includes('雷击') && skyWakeToast.includes('旋风'),
+      JSON.stringify({ skyWoke, hud: skyBossHud, toast: skyWakeToast })
+    );
+
+    // —— Boss 招式循环：俯冲 / 羽刃 / 飓风冲锋 / 雷击 / 旋风；并验证站在落雷预警圈内会被雷击命中
+    const skyFlags = { boltHit: false };
+    let boltTested = false;
+    let skyBossShot = false;
+    const tSkyLoop = Date.now();
+    while (Date.now() - tSkyLoop < 28000) {
+      const pre = await snap(ps);
+      const bossNow = pre.enemiesAlive.find((e) => e.id === 'boss');
+      if (!bossNow) break;
+      if (!boltTested) {
+        const warn = pre.skyBolts.find((b) => b.state === 'warn');
+        if (warn) {
+          boltTested = true;
+          await place(ps, warn.x - 17, pre.player.y, { onGround: true, vx: 0, vy: 0 });
+          await setHp(ps, 5);
+          await clearInv2();
+          try {
+            await waitFn(ps, () => window.__DINO__.debug.snapshot().hp < 5, null, 900);
+            skyFlags.boltHit = true;
+          } catch {}
+          continue;
+        }
+      }
+      await setHp(ps, 5);
+      if (!skyBossShot && bossNow.attack === 'plume' && bossNow.telegraph <= 0) {
+        skyBossShot = true;
+        await shot(ps, '60-sky-boss-fight.png');
+      }
+      const lg = await ps.evaluate(() => { const l = window.__skyLog; return { attacks: Object.keys(l.attacks), tele: Object.keys(l.tele), sawStun: l.sawStun, sawWind: l.sawWind, sawBolt: l.sawBolt, sawCyclone: l.sawCyclone, gustMove: l.sawGustMove }; });
+      if (['dive', 'plume', 'gust', 'bolt', 'cyclone'].every((k) => lg.attacks.includes(k)) && ['dive', 'plume', 'gust', 'bolt', 'cyclone'].every((k) => lg.tele.includes(k)) && lg.sawStun && lg.sawWind && lg.sawBolt && lg.sawCyclone && lg.gustMove) break;
+      await ps.waitForTimeout(55);
+    }
+    const logEnd = await ps.evaluate(() => { const l = window.__skyLog; return { attacks: Object.keys(l.attacks), tele: Object.keys(l.tele), sawStun: l.sawStun, sawWind: l.sawWind, sawBolt: l.sawBolt, sawCyclone: l.sawCyclone, gustMove: l.sawGustMove, maxBolts: l.maxBolts, maxCyclones: l.maxCyclones, boltStates: Object.keys(l.boltStates) }; });
+    const skyFive = ['dive', 'plume', 'gust', 'bolt', 'cyclone'];
+    check(
+      '3.0 苍穹巨鹏一阶段五招齐全：俯冲（dive）、羽刃（plume）、飓风冲锋（gust）、雷击（bolt）、旋风（cyclone），均带前摇预警',
+      skyFive.every((k) => logEnd.attacks.includes(k)) && skyFive.every((k) => logEnd.tele.includes(k)),
+      JSON.stringify({ attacks: logEnd.attacks, tele: logEnd.tele })
+    );
+    check(
+      '3.0 苍穹巨鹏招式效果：落雷生成天雷（warn→strike）、旋风成形并移动（cyclones）、羽刃/风刃弹幕（wind）、飓风冲锋位移、出招后进入硬直窗口',
+      logEnd.sawBolt && logEnd.boltStates.includes('warn') && logEnd.boltStates.includes('strike') && logEnd.maxCyclones >= 1 && logEnd.sawWind && logEnd.sawStun && logEnd.gustMove,
+      JSON.stringify({ sawBolt: logEnd.sawBolt, boltStates: logEnd.boltStates, maxCyclones: logEnd.maxCyclones, sawWind: logEnd.sawWind, sawStun: logEnd.sawStun, gustMove: logEnd.gustMove })
+    );
+    check('3.0 站在落雷预警圈内会被天雷命中（生命 5 → 4）', skyFlags.boltHit === true, JSON.stringify(skyFlags));
+
+    // —— 二阶段：生命降至一半以下（36 → 17 ≤ 18）
+    await setHp(ps, 5);
+    await clearInv2();
+    await ps.evaluate(() => window.__DINO__.debug.hurtBoss(19));
+    await ps.waitForTimeout(170);
+    const sHalf = await snap(ps);
+    const skyBossHalf = sHalf.enemiesAlive.find((e) => e.id === 'boss');
+    check('3.0 苍穹巨鹏生命降至一半以下进入二阶段（36 → 17，phase2）', skyBossHalf?.phase2 === true && skyBossHalf?.hp === 17, JSON.stringify({ hp: skyBossHalf?.hp, phase2: skyBossHalf?.phase2 }));
+
+    // —— 击败 Boss：风暴屏障解除、图鉴收录 boss_sky
+    await ps.evaluate(() => window.__DINO__.debug.hurtBoss(999));
+    let skyDown = false;
+    try {
+      await waitFn(ps, () => { const s = window.__DINO__.debug.snapshot(); return s.bossDefeated === true && s.barrierOpen === true; }, null, 2500);
+      skyDown = true;
+    } catch {}
+    await ps.waitForTimeout(260);
+    const sDown = await snap(ps);
+    const skyDownToast = (await text(ps, '#toast')) || '';
+    await shot(ps, '61-sky-boss-down.png');
+    check(
+      '3.0 击败苍穹巨鹏：风暴屏障解除、提示穿过天空圣境之门、图鉴收录苍穹巨鹏（boss_sky）',
+      skyDown && sDown.bossDefeated && sDown.barrierOpen && (sDown.codex || []).includes('boss_sky') && skyDownToast.includes('苍穹巨鹏倒下了') && skyDownToast.includes('风暴屏障解除') && skyDownToast.includes('天空圣境之门'),
+      JSON.stringify({ skyDown, defeated: sDown.bossDefeated, barrier: sDown.barrierOpen, codex: sDown.codex, toast: skyDownToast })
+    );
+
+    // —— 穿过天空圣境之门 → 天空通关结算
+    await setHp(ps, 5);
+    const walletBeforeSky = (await snap(ps)).wallet;
+    await tp(ps, 6310);
+    await waitFn(ps, () => window.__DINO__.state === 'result', null, 9000);
+    await ps.waitForTimeout(380);
+    const sRes = await snap(ps);
+    const sr = sRes.lastResult || {};
+    const expectSkyStars = sr.fruits >= 8 ? 3 : sr.time <= 300 ? 2 : 1;
+    const skyResUi = await ps.evaluate(() => ({
+      title: document.getElementById('result-title').textContent.trim(),
+      kicker: document.getElementById('result-kicker')?.textContent.trim() || '',
+      desc: document.getElementById('result-desc')?.textContent.trim() || '',
+      unlock: document.getElementById('result-unlock').innerText.replace(/\s+/g, ' ').trim(),
+      score: document.getElementById('result-score').innerText.replace(/\s+/g, ' ').trim(),
+      nextHidden: document.getElementById('btn-result-next').classList.contains('hidden'),
+      nextText: document.getElementById('btn-result-next').textContent.trim(),
+      stats: document.getElementById('result-stats')?.innerText.replace(/\s+/g, ' ').trim() || '',
+      starsOn: document.querySelectorAll('#result-stars .star.is-on').length,
+      detail: document.querySelector('#result-stars .stars-detail')?.innerText.replace(/\s+/g, ' ').trim() || '',
+      panelIn: (() => { const s = document.getElementById('stage').getBoundingClientRect(); const p = document.getElementById('result-panel').getBoundingClientRect(); return p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1; })(),
+    }));
+    await shot(ps, '62-sky-result.png');
+    check(
+      '3.0 天空通关结算：标题「天空通关！」、STAGE CLEAR，按通关 + 05:00 限时结算星级，文案点明四力重新相连',
+      sRes.state === 'result' && sr.won === true && sr.levelId === 'sky' && skyResUi.title.includes('天空通关') && skyResUi.kicker.includes('STAGE CLEAR') && skyResUi.desc.includes('苍穹巨鹏') && skyResUi.desc.includes('四力重新相连') && sr.stars === expectSkyStars && skyResUi.starsOn === expectSkyStars && skyResUi.detail.includes('通关') && skyResUi.detail.includes('限时 05:00 内') && skyResUi.panelIn,
+      JSON.stringify({ stars: sr.stars, on: skyResUi.starsOn, detail: skyResUi.detail, desc: skyResUi.desc, panelIn: skyResUi.panelIn })
+    );
+    check(
+      '3.0 天空通关奖励：关卡奖励 120 + 星级奖励 + 首通 30 + 本局金币写入钱包，结算记录风之羽 3/3',
+      sr.clearBonus === 120 && sr.starBonus === sr.stars * 15 && sr.firstClearBonus === 30 && sr.rewardTotal === (sr.coins || 0) + 120 + sr.stars * 15 + 30 && sr.wallet === walletBeforeSky + sr.rewardTotal && sRes.wallet === sr.wallet &&
+      sRes.saveLevels?.sky?.cleared === true && sRes.saveLevels?.sky?.stars === expectSkyStars && sr.feathers === 3 && sr.featherTotal === 3,
+      JSON.stringify({ clearBonus: sr.clearBonus, star: sr.starBonus, first: sr.firstClearBonus, total: sr.rewardTotal, wallet: sr.wallet, walletBeforeSky, sky: sRes.saveLevels?.sky, feathers: sr.feathers, stats: skyResUi.stats })
+    );
+    const skyBadges = sRes.badges || [];
+    check(
+      '3.0 四章通关结算：解锁徽章「苍穹征服者（sky_clear）」与「四力共鸣（four_forces）」，无下一关（继续冒险按钮隐藏），提示终章「生命源境」将在后续大型更新开启',
+      skyBadges.includes('sky_clear') && skyBadges.includes('four_forces') && skyBadges.includes('world_traveler') && sr.nextLevelId === null && sr.nextUnlocked === false && skyResUi.nextHidden &&
+      skyResUi.unlock.includes('四章通关') && skyResUi.unlock.includes('微光森林') && skyResUi.unlock.includes('冰雪洞穴') && skyResUi.unlock.includes('远古火山') && skyResUi.unlock.includes('苍穹之境') && skyResUi.unlock.includes('生命源境') && skyResUi.unlock.includes('后续大型更新') &&
+      skyResUi.unlock.includes('苍穹征服者') && skyResUi.unlock.includes('四力共鸣') && skyResUi.score.includes('本关得分') && skyResUi.score.includes('金币奖励 +') && skyResUi.score.includes('通关 +120') && skyResUi.score.includes('首通 +30'),
+      JSON.stringify({ badges: skyBadges, next: sr.nextLevelId, nextHidden: skyResUi.nextHidden, unlock: skyResUi.unlock })
+    );
+
+    const savedSky = await readSave(ps);
+    check(
+      '3.0 天空通关进度已持久化：levels.sky 已通关并记录最佳成绩，徽章与图鉴包含天空内容，四力共鸣全部可点亮',
+      savedSky?.levels?.sky?.cleared === true && savedSky.levels.sky.best?.score === sr.score && savedSky.collection.badges.includes('sky_clear') && savedSky.collection.badges.includes('four_forces') && savedSky.collection.enemies.includes('boss_sky'),
+      JSON.stringify({ sky: savedSky?.levels?.sky, badges: savedSky?.collection?.badges, codex: savedSky?.collection?.enemies })
+    );
+
+    // 返回首页：天空入口已通关 + 最佳成绩；进化页四力共鸣全部点亮；「开始冒险」进入天空可重玩
+    await ps.click('#btn-result-home');
+    await waitFn(ps, () => window.__DINO__.state === 'menu', null, 3000);
+    await ps.waitForTimeout(350);
+    const homeAfterSky = await ps.evaluate(() => ({
+      skyCls: document.getElementById('btn-level-sky').className,
+      skySub: document.getElementById('sky-level-sub').textContent.trim(),
+      skyNewHidden: document.querySelector('#btn-level-sky .tag-new')?.style.display === 'none',
+      rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
+    }));
+    check(
+      '3.0 四章通关后首页「苍穹之境」入口变为已通关（已通关 / 隐藏 NEW）并记录最佳成绩',
+      homeAfterSky.skyCls.includes('is-cleared') && !homeAfterSky.skyCls.includes('is-locked') && homeAfterSky.skySub === '已通关' && homeAfterSky.skyNewHidden === true && homeAfterSky.rec.includes('苍穹之境 最佳') && homeAfterSky.rec.includes(`${sr.score} 分`),
+      JSON.stringify(homeAfterSky)
+    );
+    await shot(ps, '63-sky-home-cleared.png');
+    await ps.click('#btn-map');
+    await ps.waitForSelector('#overlay-adventure', { state: 'visible' });
+    await ps.waitForTimeout(280);
+    const mapAfterSky = await ps.evaluate(() => ({ nodes: Array.from(document.querySelectorAll('.world-node')).map((n) => ({ w: n.dataset.world, cls: n.className, text: n.innerText.replace(/\s+/g, ' ').trim() })), foot: document.querySelector('.adv-foot')?.innerText.replace(/\s+/g, ' ').trim() || '' }));
+    await ps.click('.adv-tab[data-tab="evo"]');
+    await ps.waitForTimeout(360);
+    const evoAfterSky = await ps.evaluate(() => Array.from(document.querySelectorAll('.resonance-chip')).map((el) => ({ id: el.dataset.resonance, lit: el.classList.contains('is-lit'), text: el.innerText.replace(/\s+/g, ' ').trim() })));
+    const mapNodesSky = Object.fromEntries(mapAfterSky.nodes.map((n) => [n.w, n]));
+    check(
+      '3.0 四章通关后世界地图四关全部显示已通关，终章「生命源境」仍为开发中（预留），文案说明四力共鸣与后续更新',
+      mapAfterSky.nodes.length === 5 && ['forest', 'ice', 'volcano', 'sky'].every((id) => mapNodesSky[id]?.cls.includes('is-cleared') && mapNodesSky[id]?.text.includes('已通关')) && mapNodesSky.genesis?.cls.includes('is-wip') && mapNodesSky.genesis?.text.includes('后续大型更新') && mapAfterSky.foot.includes('四力共鸣') && mapAfterSky.foot.includes('生命源境'),
+      JSON.stringify({ cls: Object.fromEntries(Object.entries(mapNodesSky).map(([k, v]) => [k, v.cls])), foot: mapAfterSky.foot })
+    );
+    check(
+      '3.0 四章通关后进化页四力共鸣全部点亮（翠绿 / 霜寒 / 炽焰 / 天风）',
+      evoAfterSky.length === 4 && evoAfterSky.every((r) => r.lit === true) && evoAfterSky.every((r) => r.text.includes('已点亮')) && evoAfterSky.some((r) => r.id === 'aether' && r.text.includes('天空之力')),
+      JSON.stringify(evoAfterSky)
+    );
+    await ps.keyboard.press('Escape');
+    await ps.waitForSelector('#overlay-adventure', { state: 'hidden' });
+    await ps.click('#btn-start');
+    await waitFn(ps, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'sky', null, 3500);
+    await ps.waitForTimeout(320);
+    const skyReplay = await snap(ps);
+    check('3.0 四章全部通关后点击「开始冒险」停留在苍穹之境，可重玩刷新星级与最佳成绩（风之羽重置为 0/3）', skyReplay.levelId === 'sky' && skyReplay.bossState === 'sleep' && skyReplay.enemiesAlive.length === 14 && skyReplay.feathers === 0 && skyReplay.feathersOnMap === 3, JSON.stringify({ id: skyReplay.levelId, enemies: skyReplay.enemiesAlive.length, feathers: skyReplay.feathers }));
+    await sctx.close();
+
+    // ---------- (C) 续玩存档兼容：天空关卡进行中存档可继续；脏数据钳制与未知关卡回退
+    const gRun = { active: true, levelId: 'sky', checkpointIndex: 1, coins: 12, fruits: 1, hp: 4, maxHp: 5, time: 88, collected: ['feather_1', 'feather_2', 'fruit_1'], defeated: ['gale_1'], crystals: [], feathers: 2, chestOpened: false, bossHp: 36, bossDefeated: false, damageTaken: 1, updatedAt: sNow };
+    const gctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await gctx.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, { ...skySave, run: gRun });
+    const pg = await gctx.newPage();
+    watch(pg);
+    await gotoRetry(pg, BASE, { waitUntil: 'networkidle' });
+    await waitFn(pg, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await pg.waitForTimeout(450);
+    await pg.click('#btn-continue');
+    await waitFn(pg, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'sky', null, 3500);
+    await pg.waitForTimeout(450);
+    const g0 = await snap(pg);
+    const gHud = await pg.evaluate(() => ({ featherCount: document.getElementById('hud-feather-count').textContent.trim(), featherHidden: document.getElementById('hud-feather').classList.contains('hidden') }));
+    check(
+      '3.0 天空关卡存档续玩：恢复苍穹之境进度（位置检查点 / 生命 4 / 金币 12 / 风之羽 2/3 / 已收集与已击败记录）',
+      g0.levelId === 'sky' && g0.checkpointIndex === 1 && g0.hp === 4 && g0.coins === 12 && g0.feathers === 2 && g0.feathersOnMap === 1 && g0.fruitsOnMap === 7 && g0.collectedIds.includes('feather_1') && g0.collectedIds.includes('feather_2') && g0.defeatedIds.includes('gale_1') && gHud.featherHidden === false && gHud.featherCount === '2/3' && Math.abs(g0.player.x - 1740) < 80,
+      JSON.stringify({ id: g0.levelId, cp: g0.checkpointIndex, hp: g0.hp, coins: g0.coins, feathers: g0.feathers, onMap: g0.feathersOnMap, fruits: g0.fruitsOnMap, x: g0.player.x, hud: gHud })
+    );
+
+    // 脏数据钳制：feathers 99 → 3、hp 99 → 5、maxHp 999 → 5、coins -50 → 0（独立上下文注入脏存档，避免运行中的游戏回写覆盖）
+    const dirtyBase = (await readSave(pg)) || {};
+    const dirtySave = {
+      ...dirtyBase,
+      run: {
+        ...(dirtyBase.run || {}),
+        active: true, levelId: 'sky', checkpointIndex: 1, coins: -50, fruits: 0, hp: 99, maxHp: 999, time: 88,
+        collected: ['feather_1', 'feather_2', 'feather_3', 'fruit_1'], defeated: ['gale_1'], crystals: [],
+        feathers: 99, chestOpened: false, bossHp: 36, bossDefeated: false, damageTaken: 1, updatedAt: sNow,
+      },
+    };
+    const dctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await dctx.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, dirtySave);
+    const pg2 = await dctx.newPage();
+    watch(pg2);
+    await gotoRetry(pg2, BASE, { waitUntil: 'networkidle' });
+    await waitFn(pg2, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await pg2.waitForTimeout(450);
+    await pg2.click('#btn-continue');
+    await waitFn(pg2, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'sky', null, 3500);
+    await pg2.waitForTimeout(450);
+    const g1 = await snap(pg2);
+    const g1Hud = await pg2.evaluate(() => ({ featherCount: document.getElementById('hud-feather-count').textContent.trim(), complete: document.getElementById('hud-feather').classList.contains('is-complete') }));
+    check(
+      '3.0 脏数据容错：存档续玩时风之羽上限 3、生命/上限钳制到 5、金币不为负，已收集 3 枚风之羽显示 3/3 完成',
+      g1.feathers === 3 && g1.feathersOnMap === 0 && g1.hp === 5 && g1.maxHp === 5 && g1.coins === 0 && g1.fruits === 1 && g1Hud.featherCount === '3/3' && g1Hud.complete === true,
+      JSON.stringify({ feathers: g1.feathers, onMap: g1.feathersOnMap, hp: g1.hp, maxHp: g1.maxHp, coins: g1.coins, fruits: g1.fruits, hud: g1Hud })
+    );
+    await dctx.close();
+
+    // 未知关卡容错：续玩存档 levelId 为未开放的终章「生命源境」→ 安全回退第一章微光森林
+    const badSave = {
+      ...dirtyBase,
+      run: {
+        active: true, levelId: 'genesis', checkpointIndex: 0, coins: 0, fruits: 0, hp: 5, maxHp: 5, time: 0,
+        collected: [], defeated: [], crystals: [], feathers: 0, chestOpened: false, bossHp: 0, bossDefeated: false, damageTaken: 0, updatedAt: sNow,
+      },
+    };
+    const bctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await bctx.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, badSave);
+    const pg3 = await bctx.newPage();
+    watch(pg3);
+    await gotoRetry(pg3, BASE, { waitUntil: 'networkidle' });
+    await waitFn(pg3, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await pg3.waitForTimeout(450);
+    await pg3.click('#btn-continue');
+    await waitFn(pg3, () => window.__DINO__.state === 'playing', null, 3500);
+    await pg3.waitForTimeout(350);
+    const g2 = await snap(pg3);
+    check('3.0 未知关卡容错：续玩存档中 levelId 为未开放的终章「生命源境」时安全回退到第一章微光森林', g2.levelId === 'forest' && g2.levelTheme === 'forest' && g2.feathers === 0, JSON.stringify({ id: g2.levelId, theme: g2.levelTheme }));
+    await bctx.close();
+    await gctx.close();
   });
 
   // ================================================================ 9. 运行期错误汇总

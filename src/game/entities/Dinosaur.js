@@ -390,7 +390,9 @@ export class Dinosaur {
       this.vx = 0;
     }
 
-    this.x = clamp(this.x, 0, WORLD.width - this.width);
+    // 3.0：以关卡宽度为准（天空关卡 6400 宽），缺省回退到森林宽度
+    const worldW = level && level.width ? level.width : WORLD.width;
+    this.x = clamp(this.x, 0, worldW - this.width);
   }
 
   _moveVertical(dt, level, game) {

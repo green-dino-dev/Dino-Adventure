@@ -47,6 +47,21 @@ const VOLCANO_BASS = [
   65.41, null, null, 65.41, 73.42, null, null, null,
 ];
 
+// 苍穹之境：清亮空灵的大调五声音阶，带一点飞翔的轻盈与辽阔
+const SKY_MELODY = [
+  659.25, null, 783.99, 880.0, null, 987.77, null, 880.0,
+  783.99, null, 659.25, null, 587.33, 659.25, null, 783.99,
+  880.0, null, 987.77, null, 1174.66, null, 987.77, 880.0,
+  783.99, null, 880.0, 783.99, 659.25, null, null, null,
+];
+
+const SKY_BASS = [
+  164.81, null, null, null, 164.81, null, null, null,
+  130.81, null, null, null, 146.83, null, null, null,
+  196.0, null, null, null, 164.81, null, null, null,
+  146.83, null, null, null, 164.81, null, null, null,
+];
+
 export class AudioSystem {
   constructor() {
     this.ctx = null;
@@ -301,6 +316,40 @@ export class AudioSystem {
     this._noise({ dur: 0.16, vol: 0.15, filterType: 'lowpass', freq: 1400, to: 220 });
   }
 
+  // ------------------------------------------------------------------ 苍穹之境音效
+
+  /** 风灵 / 苍穹巨鹏：风刃破空 */
+  windShot() {
+    this._tone({ freq: 880, to: 1470, type: 'sine', dur: 0.14, vol: 0.08 });
+    this._noise({ dur: 0.2, vol: 0.1, filterType: 'bandpass', freq: 2400, to: 900, q: 1.6 });
+  }
+
+  /** 雷云 / 巨鹏蓄力落雷 */
+  thunder() {
+    this._noise({ dur: 0.42, vol: 0.2, filterType: 'highpass', freq: 1800, to: 600, q: 0.7 });
+    this._tone({ freq: 120, to: 42, type: 'sawtooth', dur: 0.36, vol: 0.13, delay: 0.02 });
+    this._tone({ freq: 1900, to: 300, type: 'square', dur: 0.08, vol: 0.06 });
+  }
+
+  /** 雷云 / 风灵蓄力时的细微电流声 */
+  staticCharge() {
+    this._tone({ freq: 1500, to: 2200, type: 'sine', dur: 0.16, vol: 0.035 });
+    this._noise({ dur: 0.16, vol: 0.035, filterType: 'highpass', freq: 3600 });
+  }
+
+  /** 旋风生成 / 飓风冲锋 */
+  whirlwind() {
+    this._noise({ dur: 0.6, vol: 0.13, filterType: 'bandpass', freq: 420, to: 1600, q: 2.2 });
+    this._tone({ freq: 220, to: 440, type: 'triangle', dur: 0.4, vol: 0.06 });
+  }
+
+  /** 苍穹巨鹏苏醒的尖啸 */
+  windRoar() {
+    this._tone({ freq: 520, to: 240, type: 'sawtooth', dur: 0.7, vol: 0.11, attack: 0.04 });
+    this._tone({ freq: 780, to: 360, type: 'triangle', dur: 0.6, vol: 0.07, delay: 0.05 });
+    this._noise({ dur: 0.7, vol: 0.12, filterType: 'bandpass', freq: 1800, to: 600, q: 1.2 });
+  }
+
   barrierBreak() {
     [392, 493.88, 587.33, 783.99, 987.77].forEach((freq, i) => {
       this._tone({ freq, type: 'triangle', dur: 0.45, vol: 0.1, delay: i * 0.08 });
@@ -359,8 +408,8 @@ export class AudioSystem {
     if (this.ctx.state === 'suspended') return;
     const step = this.musicStep % MELODY.length;
     const mode = this.musicMode;
-    const melody = mode === 'ice' ? ICE_MELODY[step] : mode === 'volcano' ? VOLCANO_MELODY[step] : MELODY[step];
-    const bass = mode === 'ice' ? ICE_BASS[step] : mode === 'volcano' ? VOLCANO_BASS[step] : BASS[step];
+    const melody = mode === 'ice' ? ICE_MELODY[step] : mode === 'volcano' ? VOLCANO_MELODY[step] : mode === 'sky' ? SKY_MELODY[step] : MELODY[step];
+    const bass = mode === 'ice' ? ICE_BASS[step] : mode === 'volcano' ? VOLCANO_BASS[step] : mode === 'sky' ? SKY_BASS[step] : BASS[step];
     if (melody) {
       this._tone({ freq: melody, type: 'triangle', dur: 0.36, vol: 0.075, bus: 'music', attack: 0.02 });
       this._tone({ freq: melody * 2, type: 'sine', dur: 0.18, vol: 0.018, bus: 'music', delay: 0.02 });

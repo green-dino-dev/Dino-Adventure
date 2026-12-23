@@ -60,7 +60,7 @@ export class Enemy {
       this.maxHp = def.hp;
       this.drop = def.drop ?? 1;
     } else if (this.type === 'boss') {
-      this.variant = def.variant === 'frost' ? 'frost' : def.variant === 'lava' ? 'lava' : 'moss';
+      this.variant = def.variant === 'frost' ? 'frost' : def.variant === 'lava' ? 'lava' : def.variant === 'sky' ? 'sky' : 'moss';
       this.attack = 'idle';
       this.telegraph = 0;
       this.attackTimer = 0;
@@ -109,6 +109,29 @@ export class Enemy {
         this.volleyLeft = 0;
         this.breathLeft = 0;
         this.breathTick = 0;
+      } else if (this.variant === 'sky') {
+        // 第四章 Boss「苍穹巨鹏」：五招式循环（俯冲 → 羽刃 → 飓风冲锋 → 雷击 → 旋风）
+        this.x = def.x;
+        this.y = def.y;
+        this.w = def.w ?? 116;
+        this.h = def.h ?? 86;
+        this.minX = def.minX ?? 4520;
+        this.maxX = def.maxX ?? 5150;
+        this.maxHp = def.hp ?? 36;
+        this.hp = clamp(options.bossHp ?? def.hp ?? 36, 1, this.maxHp);
+        this.drop = def.drop ?? 18;
+        this.state = 'sleep';
+        this.timer = 0.6;
+        this.vx = 0;
+        this.vy = 0;
+        this.onGround = true;
+        this.wasJumping = false;
+        this.facing = -1;
+        this.shardTimer = 0;
+        this.volleyLeft = 0;
+        this.breathLeft = 0;
+        this.breathTick = 0;
+        this.flap = 0;
       } else {
         this.x = def.x;
         this.y = def.y;
@@ -182,6 +205,45 @@ export class Enemy {
       this.chargeDir = 1;
       this.chargeSpeed = this.speed * 2.5;
       this.chargeCooldown = 0.6 + (this.phase % 1) * 0.5;
+    } else if (this.type === 'gale') {
+      // 风灵：云海间游走的远程风精，蓄力后向玩家射出双发风刃
+      this.w = 32;
+      this.h = 28;
+      this.cx = def.cx;
+      this.cy = def.cy;
+      this.range = def.range ?? 340;
+      this.cooldown = def.cooldown ?? 2.3;
+      this.timer = 0.9 + (this.phase % 1) * 0.8;
+      this.charge = 0;
+      this.chargeTime = 0.46;
+      this.hp = def.hp ?? 2;
+      this.maxHp = this.hp;
+      this.drop = def.drop ?? 3;
+      this.x = def.cx - this.w / 2;
+      this.y = def.cy - this.h / 2;
+      this.facing = -1;
+      this.hurtTimer = 0;
+      this.knockDir = 0;
+    } else if (this.type === 'storm') {
+      // 雷云：缓慢漂移的雷暴云团，蓄力后召唤一道落雷
+      this.w = 52;
+      this.h = 32;
+      this.cx = def.cx;
+      this.cy = def.cy;
+      this.range = def.range ?? 360;
+      this.cooldown = def.cooldown ?? 2.8;
+      this.timer = 1.1 + (this.phase % 1) * 0.9;
+      this.charge = 0;
+      this.chargeTime = 0.62;
+      this.hp = def.hp ?? 3;
+      this.maxHp = this.hp;
+      this.drop = def.drop ?? 3;
+      this.x = def.cx - this.w / 2;
+      this.y = def.cy - this.h / 2;
+      this.facing = -1;
+      this.hurtTimer = 0;
+      this.knockDir = 0;
+      this.spark = 0;
     }
   }
 
@@ -204,13 +266,15 @@ export class Enemy {
     if (this.type === 'frost') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 6 };
     if (this.type === 'ember') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 8 };
     if (this.type === 'magma') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 4 };
+    if (this.type === 'gale') return { x: this.x + 4, y: this.y + 3, w: this.w - 8, h: this.h - 6 };
+    if (this.type === 'storm') return { x: this.x + 6, y: this.y + 4, w: this.w - 12, h: this.h - 6 };
     return { x: this.x + 10, y: this.y + 6, w: this.w - 20, h: this.h - 8 };
   }
 
   wake() {
     if (this.type !== 'boss' || this.state !== 'sleep') return false;
     this.state = 'active';
-    this.timer = this.variant === 'lava' ? 0.55 : 0.75;
+    this.timer = this.variant === 'lava' || this.variant === 'sky' ? 0.55 : 0.75;
     this.onGround = true;
     this.wasJumping = false;
     return true;
@@ -240,6 +304,13 @@ export class Enemy {
         // 打断蓄力，重置冷却
         this.charge = 0;
         this.timer = Math.max(this.timer, 0.7);
+      }
+    } else if (this.type === 'gale' || this.type === 'storm') {
+      this.hurtTimer = 0.2;
+      this.knockDir = fromDir;
+      if (this.charge > 0) {
+        this.charge = 0;
+        this.timer = Math.max(this.timer, this.type === 'storm' ? 1.1 : 0.8);
       }
     }
     if (this.hp <= 0) {
@@ -404,6 +475,85 @@ export class Enemy {
       return;
     }
 
+    if (this.type === 'gale') {
+      // 悬浮游走 + 蓄力双发风刃
+      const worldW = game.level?.width || WORLD.width;
+      if (this.hurtTimer > 0) {
+        this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+        this.cx = clamp(this.cx + this.knockDir * 95 * dt, 60, worldW - 60);
+      }
+      const px = this.cx + Math.sin(this.animTime * 0.85 + this.phase) * (this.range * 0.3);
+      const py = this.cy + Math.sin(this.animTime * 1.7 + this.phase * 2) * 10;
+      this.x = px - this.w / 2;
+      this.y = py - this.h / 2;
+
+      const player = game.dino;
+      if (!player || game.state !== 'playing') return;
+      const dx = player.x + player.width / 2 - this.centerX;
+      const dy = player.y + player.height / 2 - this.centerY;
+      const inRange = Math.abs(dx) <= this.range && Math.abs(dy) < 250;
+      if (inRange) this.facing = dx >= 0 ? 1 : -1;
+      if (this.charge > 0) {
+        this.charge = Math.max(0, this.charge - dt);
+        if (this.charge === 0) {
+          if (inRange) game.spawnWindBlades(this);
+          else this.timer = 0.6;
+        }
+      } else if (inRange) {
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          this.charge = this.chargeTime;
+          this.timer = this.cooldown;
+          game.onGaleCharge?.(this);
+        }
+      } else {
+        this.timer = Math.min(this.timer, 0.8);
+      }
+      return;
+    }
+
+    if (this.type === 'storm') {
+      // 缓慢漂移 + 蓄力落雷
+      const worldW = game.level?.width || WORLD.width;
+      this.spark = Math.max(0, this.spark - dt);
+      if (this.hurtTimer > 0) {
+        this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+        this.cx = clamp(this.cx + this.knockDir * 70 * dt, 80, worldW - 80);
+      }
+      const px = this.cx + Math.sin(this.animTime * 0.35 + this.phase) * (this.range * 0.18);
+      const py = this.cy + Math.sin(this.animTime * 0.9 + this.phase * 2) * 8;
+      this.x = px - this.w / 2;
+      this.y = py - this.h / 2;
+
+      const player = game.dino;
+      if (!player || game.state !== 'playing') return;
+      const dx = player.x + player.width / 2 - this.centerX;
+      const dy = player.y + player.height / 2 - this.centerY;
+      const inRange = Math.abs(dx) <= this.range && Math.abs(dy) < 330;
+      if (inRange) this.facing = dx >= 0 ? 1 : -1;
+      if (this.charge > 0) {
+        this.charge = Math.max(0, this.charge - dt);
+        if (this.charge === 0) {
+          if (inRange) {
+            game.spawnSkyBolt(this.centerX);
+            this.spark = 0.35;
+          } else {
+            this.timer = 0.7;
+          }
+        }
+      } else if (inRange) {
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          this.charge = this.chargeTime;
+          this.timer = this.cooldown;
+          game.onStormCharge?.(this);
+        }
+      } else {
+        this.timer = Math.min(this.timer, 1.0);
+      }
+      return;
+    }
+
     if (this.type === 'boss') {
       if (this.state !== 'active') return;
       if (this.variant === 'frost') {
@@ -412,6 +562,10 @@ export class Enemy {
       }
       if (this.variant === 'lava') {
         this._updateLavaBoss(dt, game);
+        return;
+      }
+      if (this.variant === 'sky') {
+        this._updateSkyBoss(dt, game);
         return;
       }
 
@@ -732,6 +886,157 @@ export class Enemy {
     }
   }
 
+  _updateSkyBoss(dt, game) {
+    const player = game.dino;
+    const p2 = this.hp <= this.maxHp / 2;
+    this.phase2 = p2;
+    this.flap += dt * (p2 ? 9.5 : 7.5);
+
+    // 空中阶段（俯冲）
+    if (!this.onGround) {
+      this.vy += BOSS.gravity * dt;
+      this.x = clamp(this.x + this.vx * dt, this.minX, this.maxX);
+      this.y += this.vy * dt;
+      if (this.y + this.h >= GROUND_TOP) {
+        this.y = GROUND_TOP - this.h;
+        this.vy = 0;
+        this.vx = 0;
+        this.onGround = true;
+        if (this.wasJumping) {
+          this.wasJumping = false;
+          this.attack = 'dive';
+          this.attackTimer = p2 ? 0.5 : 0.72; // 落地硬直 = 玩家的反击窗口
+          this.timer = p2 ? 0.66 : 0.95;
+          game.onBossLand(this);
+          game.onSkyBossLand?.(this);
+        }
+      }
+      return;
+    }
+
+    // 飓风冲锋：前摇结束后贴地高速横冲，撞到尽头或冲完进入硬直
+    if (this.attack === 'gust' && this.telegraph <= 0) {
+      this.attackTimer -= dt;
+      this.x = clamp(this.x + this.vx * dt, this.minX, this.maxX);
+      const atWall = (this.vx > 0 && this.x >= this.maxX) || (this.vx < 0 && this.x <= this.minX);
+      if (atWall || this.attackTimer <= 0) {
+        this.vx = 0;
+        this.attack = 'stun';
+        this.stunTimer = p2 ? 0.56 : 0.84;
+        this.timer = p2 ? 0.66 : 0.94;
+        if (atWall) {
+          game.camera.addShake(8, 0.24);
+          game.onSkyBossWallCrash?.(this);
+        }
+      }
+      return;
+    }
+
+    // 羽刃：前摇后扇形连发风刃
+    if (this.attack === 'plume') {
+      if (this.telegraph > 0) {
+        this.telegraph = Math.max(0, this.telegraph - dt);
+        if (this.telegraph === 0) {
+          this.shardTimer = 0;
+          this.volleyLeft = p2 ? 7 : 5;
+        }
+        return;
+      }
+      if (this.volleyLeft > 0) {
+        this.shardTimer -= dt;
+        if (this.shardTimer <= 0) {
+          const total = p2 ? 7 : 5;
+          const idx = total - this.volleyLeft;
+          const offset = (idx - (total - 1) / 2) * 0.18;
+          game.spawnEnemyShard(this, offset);
+          this.volleyLeft -= 1;
+          this.shardTimer = 0.11;
+        }
+        return;
+      }
+      this.attack = 'stun';
+      this.stunTimer = p2 ? 0.36 : 0.56;
+      this.timer = p2 ? 0.6 : 0.84;
+      return;
+    }
+
+    // 俯冲落地后的硬直
+    if (this.attack === 'dive' && this.attackTimer > 0) {
+      this.attackTimer = Math.max(0, this.attackTimer - dt);
+      if (this.attackTimer === 0) this.attack = 'idle';
+      return;
+    }
+
+    // 攻击前摇
+    if (this.telegraph > 0) {
+      this.telegraph = Math.max(0, this.telegraph - dt);
+      if (player && this.attack !== 'cyclone') {
+        this.facing = player.x + player.width / 2 >= this.centerX ? 1 : -1;
+      }
+      if (this.telegraph > 0) return;
+      if (this.attack === 'dive') {
+        this.vy = -585;
+        this.onGround = false;
+        this.wasJumping = true;
+        this.attack = 'jump';
+        const targetDx = player ? player.x + player.width / 2 - this.centerX : 0;
+        this.vx = clamp(targetDx * 1.5, -235, 235);
+        game.onBossJump(this);
+        game.onSkyBossDive?.(this);
+      } else if (this.attack === 'gust') {
+        this.vx = this.facing * (p2 ? 425 : 365);
+        this.attackTimer = 0.95;
+        game.onSkyBossGust?.(this);
+      } else if (this.attack === 'plume') {
+        this.shardTimer = 0;
+        this.volleyLeft = p2 ? 7 : 5;
+        game.onSkyBossPlume?.(this);
+      } else if (this.attack === 'bolt') {
+        game.onSkyBossBolt?.(this);
+        this.attackTimer = p2 ? 0.46 : 0.66;
+        this.timer = p2 ? 0.64 : 0.9;
+      } else if (this.attack === 'cyclone') {
+        game.onSkyBossCyclone?.(this);
+        this.attackTimer = p2 ? 0.46 : 0.66;
+        this.timer = p2 ? 0.64 : 0.9;
+      }
+      return;
+    }
+
+    // 雷击 / 旋风施放后的收势
+    if ((this.attack === 'bolt' || this.attack === 'cyclone') && this.telegraph <= 0) {
+      this.attackTimer = Math.max(0, this.attackTimer - dt);
+      if (this.attackTimer === 0) this.attack = 'idle';
+      return;
+    }
+
+    // 硬直
+    if (this.stunTimer > 0) {
+      this.stunTimer = Math.max(0, this.stunTimer - dt);
+      if (this.stunTimer === 0) this.attack = 'idle';
+      return;
+    }
+
+    // 出招循环：一阶段五招；二阶段提速并额外插入一次雷击
+    this.timer -= dt;
+    if (this.timer <= 0 && player) {
+      const dx = player.x + player.width / 2 - this.centerX;
+      this.facing = dx >= 0 ? 1 : -1;
+      const cycle = p2
+        ? ['dive', 'bolt', 'plume', 'cyclone', 'gust', 'bolt']
+        : ['dive', 'plume', 'gust', 'bolt', 'cyclone'];
+      const pick = cycle[this.attackIndex % cycle.length];
+      this.attackIndex += 1;
+      this.attack = pick;
+      if (pick === 'dive') this.telegraph = p2 ? 0.3 : 0.38;
+      else if (pick === 'plume') this.telegraph = p2 ? 0.4 : 0.5;
+      else if (pick === 'gust') this.telegraph = p2 ? 0.44 : 0.52;
+      else if (pick === 'bolt') this.telegraph = p2 ? 0.5 : 0.62;
+      else this.telegraph = p2 ? 0.48 : 0.6;
+      game.onSkyBossTelegraph?.(this, pick);
+    }
+  }
+
   draw(ctx, time) {
     if (!this.alive) return;
     if (this.type === 'slime') this._drawSlime(ctx);
@@ -739,9 +1044,12 @@ export class Enemy {
     else if (this.type === 'frost') this._drawFrost(ctx, time);
     else if (this.type === 'ember') this._drawEmber(ctx, time);
     else if (this.type === 'magma') this._drawMagma(ctx, time);
+    else if (this.type === 'gale') this._drawGale(ctx, time);
+    else if (this.type === 'storm') this._drawStorm(ctx, time);
     else if (this.type === 'boss') {
       if (this.variant === 'frost') this._drawFrostBoss(ctx, time);
       else if (this.variant === 'lava') this._drawLavaBoss(ctx, time);
+      else if (this.variant === 'sky') this._drawSkyBoss(ctx, time);
       else this._drawBoss(ctx, time);
     }
   }
@@ -1278,6 +1586,429 @@ export class Enemy {
       ctx.fillText('Z', cx + 66, this.y - 2 + drift * 0.6);
       ctx.restore();
     }
+  }
+
+  /** 第四章 Boss「苍穹巨鹏」：金白羽翼 + 青蓝身躯 + 胸口风之核心，俯冲/羽刃/飓风/雷击/旋风均有清晰可读姿态。 */
+  _drawSkyBoss(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const footY = this.y + this.h;
+    const flash = this.hurtFlash > 0;
+    const p2 = this.phase2;
+    const awake = this.state === 'active';
+    const tele = this.telegraph > 0;
+    const airborne = !this.onGround;
+    const diving = airborne || (this.attack === 'jump');
+    const windDive = tele && this.attack === 'dive';
+    const windPlume = tele && this.attack === 'plume';
+    const windGust = tele && this.attack === 'gust';
+    const windBolt = tele && this.attack === 'bolt';
+    const windCyclone = tele && this.attack === 'cyclone';
+    const casting = (this.attack === 'bolt' || this.attack === 'cyclone') && tele;
+    const dashing = this.attack === 'gust' && this.telegraph <= 0;
+    const recovering = this.attack === 'dive' && this.attackTimer > 0;
+    const stunned = this.attack === 'stun' || recovering;
+
+    const C = flash
+      ? { body: '#ffffff', dark: '#ffffff', light: '#ffffff', belly: '#ffffff', wing: '#ffffff', wingDark: '#ffffff', gold: '#ffffff', goldLight: '#ffffff', beak: '#ffffff', eye: '#ffffff', gem: '#ffffff', storm: '#ffffff' }
+      : {
+          body: p2 ? '#4478c9' : '#4da3d9',
+          dark: p2 ? '#274a8f' : '#2a6fa8',
+          light: p2 ? '#8fb6f2' : '#8fd3ff',
+          belly: '#e8f7ff',
+          wing: '#f4fbff',
+          wingDark: p2 ? '#b7c8f0' : '#b9dcf7',
+          gold: p2 ? '#ffb347' : '#ffd166',
+          goldLight: p2 ? '#ffe0a8' : '#fff3c4',
+          beak: '#ffb347',
+          eye: p2 ? '#ff8a5c' : '#16324d',
+          gem: p2 ? '#ffb0e8' : '#7ff0ff',
+          storm: p2 ? '#b28cff' : '#8fd3ff',
+        };
+
+    // 地面 / 高空投影
+    ctx.fillStyle = 'rgba(8, 30, 58, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(cx, GROUND_TOP + 2, airborne ? 34 : 46, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 二阶段风暴光环
+    if (p2 && awake) {
+      const aura = 0.16 + 0.08 * Math.sin(time * 6);
+      const g = ctx.createRadialGradient(cx, footY - 44, 8, cx, footY - 44, 86);
+      g.addColorStop(0, `rgba(190,150,255,${aura + 0.08})`);
+      g.addColorStop(0.6, `rgba(120,210,255,${aura})`);
+      g.addColorStop(1, 'rgba(120,210,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - 90, footY - 136, 180, 144);
+    }
+
+    // 蓄力雷光：环绕全身的电弧
+    if (casting) {
+      ctx.save();
+      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(time * 22);
+      ctx.strokeStyle = p2 ? '#d8c2ff' : '#c9f1ff';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i += 1) {
+        const a = time * 9 + i * 2.1;
+        const r1 = 46 + Math.sin(a * 1.7) * 8;
+        const r2 = 60 + Math.cos(a * 1.3) * 10;
+        const px1 = cx + Math.cos(a) * r1;
+        const py1 = footY - 52 + Math.sin(a) * r1 * 0.7;
+        const px2 = cx + Math.cos(a + 0.24) * r2;
+        const py2 = footY - 52 + Math.sin(a + 0.24) * r2 * 0.7;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(px1), Math.round(py1));
+        ctx.lineTo(Math.round((px1 + px2) / 2 + Math.sin(time * 30 + i) * 5), Math.round((py1 + py2) / 2));
+        ctx.lineTo(Math.round(px2), Math.round(py2));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 地面 / 空中前的提示环
+    if (windDive || windGust) {
+      const dur = windDive ? 0.38 : 0.52;
+      const k = Math.max(0, Math.min(1, 1 - this.telegraph / dur));
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.4 * k;
+      ctx.strokeStyle = windGust ? '#ffe9a8' : '#bfeaff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, GROUND_TOP + 1, 48 + k * 14, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      if (windGust) {
+        ctx.fillStyle = 'rgba(255, 240, 200, 0.5)';
+        for (let i = 0; i < 4; i += 1) {
+          const ly = footY - 22 - i * 15;
+          const lx = cx - this.facing * (42 + i * 9);
+          ctx.fillRect(Math.round(lx + this.facing * 0) - (this.facing > 0 ? 26 : 0), Math.round(ly), 26 + i * 6, 3);
+        }
+      }
+    }
+    if (dashing) {
+      ctx.fillStyle = 'rgba(200, 240, 255, 0.6)';
+      for (let i = 0; i < 5; i += 1) {
+        const ly = footY - 18 - i * 14;
+        const len = 30 + i * 7;
+        const lx = cx - this.facing * (44 + i * 10);
+        ctx.fillRect(Math.round(lx - len / 2), Math.round(ly), len, 3);
+      }
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(footY));
+    ctx.scale(this.facing, 1);
+
+    const bob = airborne ? 0 : Math.sin(time * 2.4) * 1.4;
+    const crouch = windDive ? 0.88 + 0.03 * Math.sin(time * 26) : windGust ? 0.92 : 1;
+    const lean = dashing ? 5 : windGust ? 2 : 0;
+    const spread = airborne || dashing ? 1 : windPlume || windCyclone ? 0.85 : 0.55;
+    const flap = Math.sin(this.flap);
+    const wingLift = -Math.abs(flap) * 14 * spread - (spread - 0.5) * 12;
+
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color || C.body;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+    const tri = (pts, color) => {
+      ctx.fillStyle = color || C.body;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    ctx.translate(lean, 0);
+    ctx.scale(1, crouch);
+    ctx.translate(0, bob);
+
+    // 远侧后翼
+    tri([[-12, -64 - bob], [-62, -76 + wingLift - bob], [-56, -46 - bob], [-18, -44 - bob]], C.wingDark);
+    tri([[-62, -76 + wingLift - bob], [-80, -58 + wingLift - bob], [-58, -50 - bob]], C.wingDark);
+    tri([[-52, -66 + wingLift * 0.7 - bob], [-68, -56 + wingLift * 0.7 - bob], [-50, -54 - bob]], C.gold);
+
+    // 尾羽
+    tri([[-30, -36], [-70, -22], [-62, -10], [-28, -18]], C.dark);
+    tri([[-40, -32], [-80, -30], [-60, -18]], C.body);
+    tri([[-48, -26], [-84, -16], [-64, -6]], C.dark);
+    tri([[-58, -26], [-84, -18], [-68, -12]], C.gold);
+
+    // 近侧大翼（前）
+    tri([[4, -68], [52, -96 + wingLift], [76, -78 + wingLift], [52, -52], [8, -46]], C.wing);
+    tri([[52, -96 + wingLift], [88, -86 + wingLift], [72, -68 + wingLift], [56, -62]], C.wingDark);
+    tri([[40, -86 + wingLift * 0.8], [60, -96 + wingLift * 0.8], [58, -76 + wingLift * 0.8]], C.goldLight);
+    tri([[30, -78 + wingLift * 0.6], [46, -86 + wingLift * 0.6], [44, -68 + wingLift * 0.6]], C.gold);
+    R(20, -66, 30, 3, C.wingDark);
+    R(26, -58, 26, 3, C.wingDark);
+    R(16, -74, 20, 2, C.wingDark);
+
+    // 躯干
+    R(-34, -72, 66, 54, C.body);
+    R(-38, -60, 74, 30, C.body);
+    R(-34, -72, 66, 6, C.light);
+    R(-38, -38, 74, 8, C.dark);
+    R(-36, -64, 5, 22, C.dark);
+    R(22, -70, 6, 28, C.light);
+    // 腹部
+    R(-10, -44, 46, 26, C.belly);
+    R(-6, -44, 38, 4, '#ffffff');
+    R(-10, -32, 46, 2, 'rgba(120, 170, 210, 0.5)');
+    R(-8, -25, 42, 2, 'rgba(120, 170, 210, 0.5)');
+    // 胸羽层
+    R(-28, -58, 18, 10, C.light);
+    R(-32, -50, 12, 6, C.dark);
+    tri([[-26, -58], [-36, -66], [-22, -62]], C.light);
+
+    // 胸口风之核心（蓄力时高亮）
+    const corePulse = tele ? 1 : 0.55 + 0.2 * Math.sin(time * 4);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, 0.35 + corePulse * 0.55);
+    ctx.fillStyle = C.gem;
+    ctx.beginPath();
+    ctx.arc(8, -54, tele ? 16 : 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    tri([[8, -66], [18, -54], [8, -42], [-2, -54]], flash ? '#ffffff' : C.gem);
+    tri([[8, -61], [13, -54], [8, -47], [3, -54]], flash ? '#ffffff' : '#ffffff');
+
+    // 爪
+    R(-22, -22, 9, 16, C.gold);
+    R(-28, -8, 20, 5, C.goldLight);
+    R(-30, -3, 6, 3, C.gold);
+    R(8, -22, 9, 16, C.gold);
+    R(2, -8, 20, 5, C.goldLight);
+    R(24, -3, 6, 3, C.gold);
+
+    // 头部
+    ctx.save();
+    ctx.translate(16, -76);
+    R(-12, -8, 34, 26, C.body);
+    R(-10, -12, 28, 6, C.light);
+    R(-12, -8, 34, 4, C.light);
+    R(-4, 12, 30, 4, C.dark);
+    // 头冠金羽
+    tri([[-8, -8], [-18, -32], [0, -12]], C.gold);
+    tri([[-2, -10], [-6, -38], [8, -12]], C.goldLight);
+    tri([[4, -10], [10, -32], [14, -9]], C.gold);
+    // 喙
+    const beakOpen = windPlume || casting || this.attack === 'plume' ? 4 : 1;
+    tri([[16, -3], [46, 2], [18, 8]], C.beak);
+    R(18, 0, 14, 3, C.goldLight);
+    tri([[18, 6 + beakOpen], [40, 8 + beakOpen], [18, 12 + beakOpen]], C.gold);
+    // 眼睛
+    if (!awake) {
+      R(2, -2, 6, 1, '#16324d');
+    } else if (stunned) {
+      R(0, -2, 2, 2, C.eye);
+      R(2, 0, 2, 2, C.eye);
+      R(4, -2, 2, 2, C.eye);
+      R(2, -4, 2, 2, C.eye);
+    } else {
+      if (tele || p2) {
+        ctx.save();
+        ctx.globalAlpha = 0.35 + 0.25 * Math.sin(time * 14);
+        ctx.fillStyle = C.eye;
+        ctx.fillRect(0, -4, 11, 7);
+        ctx.restore();
+      }
+      R(2, -2, 6, 3, C.eye);
+      R(5, -2, 2, 3, '#ffffff');
+      R(2, -4, 6, 1, C.dark);
+    }
+    // 口中凝聚的风光
+    if (windPlume || casting) {
+      ctx.save();
+      ctx.globalAlpha = 0.6 + 0.3 * Math.sin(time * 18);
+      ctx.fillStyle = C.gem;
+      ctx.beginPath();
+      ctx.arc(30, 4, 4 + Math.abs(Math.sin(time * 12)) * 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 受击白闪
+    if (flash) {
+      ctx.globalAlpha = 0.3;
+      R(-40, -100, 88, 100, '#ffffff');
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+
+    // 硬直眩晕星
+    if (stunned && awake) {
+      for (let i = 0; i < 3; i += 1) {
+        const a = time * 4 + (i * Math.PI * 2) / 3;
+        ctx.fillStyle = '#fff3b0';
+        ctx.fillRect(Math.round(cx - 8 + Math.cos(a) * 26), Math.round(footY - 104 + Math.sin(a) * 5), 4, 4);
+      }
+    }
+
+    // 沉睡时的 Zzz
+    if (!awake) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 240, 200, 0.78)';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 15px "Courier New", monospace';
+      const drift = Math.sin(time * 1.5) * 3;
+      ctx.fillText('z', cx + 50, this.y + 16 + drift * 0.4);
+      ctx.font = 'bold 20px "Courier New", monospace';
+      ctx.fillText('Z', cx + 64, this.y - 2 + drift * 0.6);
+      ctx.restore();
+    }
+  }
+
+  /** 风灵：半透明的青白风精，身姿轻盈；蓄力时身前凝聚风球。 */
+  _drawGale(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const cy = this.y + this.h / 2;
+    const flash = this.hurtFlash > 0;
+    const charging = this.charge > 0;
+    const chargeK = charging ? 1 - this.charge / this.chargeTime : 0;
+    const C = flash
+      ? { body: '#ffffff', dark: '#ffffff', light: '#ffffff', core: '#ffffff', eye: '#ffffff', pupil: '#ffffff', tail: 'rgba(255,255,255,0.6)' }
+      : { body: '#bfe9ff', dark: '#5fb6e8', light: '#f2fbff', core: '#7ff0ff', eye: '#1a3550', pupil: '#0e2238', tail: 'rgba(140,215,255,0.6)' };
+
+    ctx.fillStyle = 'rgba(10, 34, 60, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(cx, GROUND_TOP + 2, 13, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (charging) {
+      ctx.save();
+      ctx.globalAlpha = 0.25 + 0.4 * chargeK;
+      ctx.strokeStyle = '#bff4ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 15 + chargeK * 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const bob = Math.sin(this.animTime * 2.8 + this.phase) * 2.4;
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(cy + bob));
+    ctx.scale(this.facing >= 0 ? 1 : -1, 1);
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+    const tri = (pts, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    const sway = Math.sin(time * 6 + this.phase) * 2;
+    // 拖尾风丝
+    R(-24 + sway, -2, 10, 4, C.dark);
+    R(-30 - sway, 2, 12, 3, C.tail);
+    R(-34 + sway, -6, 6, 2, C.tail);
+
+    // 风团身躯
+    R(-9, -12, 18, 24, C.body);
+    R(-13, -8, 26, 16, C.body);
+    R(-7, -15, 14, 4, C.light);
+    R(-11, -10, 6, 8, C.light);
+    R(-9, 7, 18, 4, C.dark);
+    // 头顶两撮风羽
+    tri([[-10, -10], [-18, -19], [-6, -4]], C.body);
+    tri([[8, -10], [18, -19], [8, -4]], C.light);
+    tri([[-14, -14], [-20, -20], [-10, -12]], C.core);
+    // 眼睛
+    R(-7, -4, 5, 7, C.eye);
+    R(2, -4, 5, 7, C.eye);
+    R(-6, -1, 2, 4, C.pupil);
+    R(3, -1, 2, 4, C.pupil);
+    R(-6, -5, 3, 1, '#ffffff');
+    R(3, -5, 3, 1, '#ffffff');
+    // 小嘴
+    R(-1, 5, 4, 2, C.dark);
+    // 蓄力风球
+    if (charging) {
+      const r = 3 + chargeK * 5;
+      R(13, -r, r * 2, r * 2, C.core);
+      R(15, -r + 2, r * 2 - 4, r * 2 - 4, '#ffffff');
+    }
+    ctx.restore();
+
+    this._drawMiniHealth(ctx, cx, this.y - 14);
+  }
+
+  /** 雷云：紫灰色的雷暴云团，蓄力时电光闪烁；落雷后残留电火花。 */
+  _drawStorm(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const cy = this.y + this.h / 2;
+    const flash = this.hurtFlash > 0;
+    const charging = this.charge > 0;
+    const chargeK = charging ? 1 - this.charge / this.chargeTime : 0;
+    const sparked = this.spark > 0;
+    const C = flash
+      ? { body: '#ffffff', dark: '#ffffff', light: '#ffffff', belly: '#ffffff', eye: '#ffffff', pupil: '#ffffff', bolt: '#ffffff' }
+      : { body: '#8e86c9', dark: '#5e559e', light: '#c3bdf0', belly: '#6f67b0', eye: '#fff3b0', pupil: '#2a2250', bolt: '#fff3a8' };
+
+    // 蓄力时云体光晕
+    if (charging) {
+      const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, 46);
+      g.addColorStop(0, `rgba(255, 243, 168, ${0.35 + 0.3 * chargeK})`);
+      g.addColorStop(1, 'rgba(255, 243, 168, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - 48, cy - 48, 96, 96);
+    }
+
+    const bob = Math.sin(this.animTime * 1.6 + this.phase) * 3;
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(cy + bob));
+    ctx.scale(this.facing >= 0 ? 1 : -1, 1);
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+    const flick = Math.sin(time * 12 + this.phase) * 1.5;
+    // 云团
+    R(-22, -4, 44, 16, C.body);
+    R(-26, 2, 52, 10, C.dark);
+    R(-16, -12, 32, 12, C.body);
+    R(-10 + flick * 0.5, -18, 18, 8, C.light);
+    R(-24, 8, 14, 5, C.belly);
+    R(10, 8, 14, 5, C.belly);
+    R(6, -14, 12, 5, C.light);
+    R(-22, 0, 6, 5, C.light);
+    // 怒目
+    R(-12, 1, 7, 4, C.eye);
+    R(5, 1, 7, 4, C.eye);
+    R(-10 + (charging ? 2 : 0), 2, 3, 3, C.pupil);
+    R(7 + (charging ? 2 : 0), 2, 3, 3, C.pupil);
+    R(-13, -1, 9, 2, C.dark);
+    R(4, -1, 9, 2, C.dark);
+    // 嘴角电弧
+    if (charging) {
+      const k = Math.max(0, chargeK);
+      R(-8, 11, 2 + k * 3, 2, C.bolt);
+      R(6, 11, 2 + k * 3, 2, C.bolt);
+      R(-2 + Math.sin(time * 24) * 3, 14 + k * 3, 4, 3, C.bolt);
+      R(-2, -22 - k * 4, 4, 5 + k * 3, C.bolt);
+    } else if (sparked) {
+      ctx.globalAlpha = 0.8;
+      R(-4, 13, 3, 4, C.bolt);
+      R(-6, 17, 3, 3, C.bolt);
+      R(2, 13, 2, 3, C.bolt);
+      ctx.globalAlpha = 1;
+    }
+    // 受击白闪
+    if (flash) {
+      ctx.globalAlpha = 0.35;
+      R(-26, -18, 52, 32, '#ffffff');
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+
+    this._drawMiniHealth(ctx, cx, this.y - 16);
   }
 
   /** 余烬火灵：悬浮的橙红火焰团，蓄力时核心发亮、外焰收拢。 */

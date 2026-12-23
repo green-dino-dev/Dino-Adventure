@@ -19,6 +19,12 @@ import {
   createVolcanoLevel,
   getVolcanoRegionIndex,
 } from './VolcanoLevel.js';
+import {
+  SKY_REGIONS,
+  SKY_WORLD_WIDTH,
+  createSkyLevel,
+  getSkyRegionIndex,
+} from './SkyLevel.js';
 
 export const DEFAULT_LEVEL_ID = 'forest';
 
@@ -84,6 +90,27 @@ const DEFINITIONS = {
     regions: VOLCANO_REGIONS,
     getRegionIndex: getVolcanoRegionIndex,
     createState: () => createVolcanoLevel(),
+    unlockHint: '',
+  },
+  sky: {
+    id: 'sky',
+    order: 4,
+    name: '苍穹之境',
+    chapter: '第四关 · 云海圣境',
+    en: 'AETHERIA',
+    desc: '乘气流腾空、踏云台越谷，穿过云海与漂浮群岛，在苍穹遗迹击败苍穹巨鹏，寻找天空之心。',
+    worldWidth: SKY_WORLD_WIDTH,
+    theme: 'sky',
+    hasBoss: true,
+    bossName: '苍穹巨鹏',
+    bossHp: 36,
+    parTime: 300,
+    special: '在 05:00 内通关并集齐 8 颗星星果实',
+    crystalTotal: 0,
+    music: 'sky',
+    regions: SKY_REGIONS,
+    getRegionIndex: getSkyRegionIndex,
+    createState: () => createSkyLevel(),
     unlockHint: '',
   },
 };

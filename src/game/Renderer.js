@@ -37,8 +37,22 @@ import {
   drawVolcanoGate,
   drawVolcanoTerrain,
 } from './levels/VolcanoLevel.js';
+import {
+  drawCyclones,
+  drawFeathers,
+  drawSkyAtmosphere,
+  drawSkyBackdrop,
+  drawSkyBarrier,
+  drawSkyBolts,
+  drawSkyCheckpoint,
+  drawSkyForeground,
+  drawSkyGate,
+  drawSkyTerrain,
+  drawWindOrb,
+} from './levels/SkyLevel.js';
 import { drawDino } from './entities/Dinosaur.js';
 import { drawCoin, drawFruit } from './entities/Collectible.js';
+import { drawCinematic } from './Cinematic.js';
 
 const TAU = Math.PI * 2;
 
@@ -135,6 +149,14 @@ export class Renderer {
     this.ctx = game.ctx;
   }
 
+  /** 开场动画帧（纯 Canvas 绘制，界面按钮由 DOM 叠加层负责）。 */
+  renderCinematic(time) {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, VIEW.width, VIEW.height);
+    ctx.imageSmoothingEnabled = false;
+    drawCinematic(ctx, time);
+  }
+
   renderMenu(time) {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, VIEW.width, VIEW.height);
@@ -209,6 +231,7 @@ export class Renderer {
     const time = g.worldTime;
     const ice = level.theme === 'ice';
     const volcano = level.theme === 'volcano';
+    const sky = level.theme === 'sky';
 
     ctx.clearRect(0, 0, VIEW.width, VIEW.height);
     ctx.imageSmoothingEnabled = false;
@@ -216,6 +239,7 @@ export class Renderer {
     // 1) 视差背景
     if (ice) drawIceBackdrop(ctx, cam.x, time);
     else if (volcano) drawVolcanoBackdrop(ctx, cam.x, time);
+    else if (sky) drawSkyBackdrop(ctx, cam.x, time);
     else drawBackdrop(ctx, cam.x, time);
 
     const shakeX = Math.round(cam.x - cam.offsetX);
@@ -227,19 +251,29 @@ export class Renderer {
     // 2) 地形、机关与场景物件
     if (ice) drawIceTerrain(ctx, level, time);
     else if (volcano) drawVolcanoTerrain(ctx, level, time);
+    else if (sky) drawSkyTerrain(ctx, level, time);
     else drawTerrain(ctx, level, time);
     if (ice) {
       for (const cp of level.checkpoints) drawIceCheckpoint(ctx, cp, time);
       if (level.icicles) drawIcicles(ctx, level.icicles, time);
     } else if (volcano) {
       for (const cp of level.checkpoints) drawVolcanoCheckpoint(ctx, cp, time);
+    } else if (sky) {
+      for (const cp of level.checkpoints) drawSkyCheckpoint(ctx, cp, time);
     } else {
       for (const cp of level.checkpoints) drawCheckpoint(ctx, cp, time);
     }
     drawChest(ctx, level.chest, time);
     if (ice) drawIceGate(ctx, level.gate, Boolean(level.gate.open), time);
     else if (volcano) drawVolcanoGate(ctx, level.gate, Boolean(level.gate.open), time);
+    else if (sky) drawSkyGate(ctx, level.gate, Boolean(level.gate.open), time);
     else drawGate(ctx, level.gate, time);
+
+    // 2b) 天空关卡专属机关：落雷预警 / 雷柱与旋风
+    if (sky) {
+      if (level.skyBolts) drawSkyBolts(ctx, level.skyBolts, time);
+      if (level.cyclones) drawCyclones(ctx, level.cyclones.filter((c) => !(c.grace > 0)), time);
+    }
 
     // 3) 收集物
     for (const coin of level.coins) {
@@ -252,6 +286,7 @@ export class Renderer {
       drawFruit(ctx, fruit.x, fruit.y, time, idx * 1.37);
     }
     if (ice && level.crystals) drawCrystals(ctx, level.crystals, time);
+    if (sky && level.feathers) drawFeathers(ctx, level.feathers, time);
 
     // 4) 移动障碍
     for (const mover of level.movers) {
@@ -293,13 +328,15 @@ export class Renderer {
       for (const shard of g.enemyProjectiles) {
         if (shard.dead) continue;
         if (shard.kind === 'lava') drawLavaOrb(ctx, shard, time);
+        else if (shard.kind === 'wind') drawWindOrb(ctx, shard, time);
         else drawEnemyShard(ctx, shard, time);
       }
     }
 
-    // 9) 藤蔓屏障 / 晶柱结界 / 熔岩屏障（在主角之后绘制，形成“挡在身前”的感觉）
+    // 9) 藤蔓屏障 / 晶柱结界 / 熔岩屏障 / 风暴屏障（在主角之后绘制，形成“挡在身前”的感觉）
     if (ice) drawIceBarrier(ctx, level.barrier, time);
     else if (volcano) drawVolcanoBarrier(ctx, level.barrier, time);
+    else if (sky) drawSkyBarrier(ctx, level.barrier, time);
     else drawBarrier(ctx, level.barrier, time);
 
     // 10) 粒子、冲击波、飘字
@@ -314,6 +351,9 @@ export class Renderer {
     } else if (volcano) {
       drawVolcanoForeground(ctx, cam.x, time);
       drawVolcanoAtmosphere(ctx, time);
+    } else if (sky) {
+      drawSkyForeground(ctx, cam.x, time);
+      drawSkyAtmosphere(ctx, time);
     } else {
       drawForeground(ctx, cam.x, time);
     }
@@ -321,8 +361,8 @@ export class Renderer {
     // 击败 Boss / 解开结界后的柔和光晕，提示前方道路已经打开
     if ((level.barrier.open || level.gate.open) && g.state === 'playing') {
       const glow = ctx.createLinearGradient(0, 280, 0, 540);
-      glow.addColorStop(0, ice ? 'rgba(160,235,255,0)' : volcano ? 'rgba(255,190,110,0)' : 'rgba(255,240,170,0)');
-      glow.addColorStop(1, ice ? 'rgba(160,235,255,0.1)' : volcano ? 'rgba(255,190,110,0.1)' : 'rgba(255,240,170,0.08)');
+      glow.addColorStop(0, ice ? 'rgba(160,235,255,0)' : volcano ? 'rgba(255,190,110,0)' : sky ? 'rgba(190,240,255,0)' : 'rgba(255,240,170,0)');
+      glow.addColorStop(1, ice ? 'rgba(160,235,255,0.1)' : volcano ? 'rgba(255,190,110,0.1)' : sky ? 'rgba(190,240,255,0.1)' : 'rgba(255,240,170,0.08)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 280, VIEW.width, 260);
     }

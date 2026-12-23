@@ -9,10 +9,10 @@
     <meta name="theme-color" content="#12372a" />
     <meta
       name="description"
-      content="Dino Adventure 小恐龙的大冒险 —— 一款原创的像素森林横版冒险网页游戏。和小恐龙豆豆一起跳跃、冲刺、吐息，穿过阳光森林、蘑菇山谷与古老遗迹！"
+      content="Dino Adventure 3.0 · PRIMORDIA 初生纪元 —— 一款原创的像素奇幻史前世界横版冒险网页游戏。和小恐龙豆豆一起穿越远古翡翠森林、永冻冰川、烈焰火山与苍穹之境，用四力共鸣重新唤醒枯寂的世界。"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Dino Adventure · 小恐龙的大冒险</title>
+    <title>Dino Adventure · PRIMORDIA 初生纪元</title>
   </head>
   <body>
     <div id="viewport">
@@ -23,13 +23,13 @@
         <!-- ============================== 首页 ============================== -->
         <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
           <div class="menu-panel">
-            <div class="version-chip"><span class="chip-dot"></span>2.2 · EMBER VOLCANO</div>
+            <div class="version-chip"><span class="chip-dot"></span>3.0 · PRIMORDIA</div>
             <h1 class="logo" aria-label="Dino Adventure">
               <span class="logo-line logo-dino">DINO</span>
               <span class="logo-line logo-adventure">ADVENTURE</span>
             </h1>
-            <p class="logo-cn">小恐龙的大冒险</p>
-            <p class="logo-tagline">A Tiny Dinosaur, A Big Adventure.</p>
+            <p class="logo-cn">小恐龙的大冒险 · 初生纪元</p>
+            <p class="logo-tagline">PRIMORDIA — A Tiny Dinosaur, A Big Adventure.</p>
 
             <div class="menu-profile" aria-label="成长信息">
               <span class="profile-chip" title="金币钱包：通关与收集获得，用于进化和升级"><span class="icon icon-coin"></span><b id="menu-wallet">0</b><span>金币</span></span>
@@ -61,6 +61,10 @@
                     <span class="btn-main">远古火山 <i class="tag-new">NEW</i><i class="tag-lock" id="volcano-lock-tag" hidden>未解锁</i></span>
                     <span class="btn-en" id="volcano-level-sub">EMBER</span>
                   </button>
+                  <button id="btn-level-sky" class="btn btn-level btn-level-sky" type="button">
+                    <span class="btn-main">苍穹之境 <i class="tag-new">NEW</i><i class="tag-lock" id="sky-lock-tag" hidden>未解锁</i></span>
+                    <span class="btn-en" id="sky-level-sub">AETHER</span>
+                  </button>
                 </div>
               </div>
               <div class="menu-row menu-nav" role="group" aria-label="冒险手册与设置">
@@ -89,6 +93,7 @@
               <div class="hud-metric" title="金币"><span class="icon icon-coin"></span><span id="hud-coins">0</span></div>
               <div class="hud-metric" title="星星果实"><span class="icon icon-fruit"></span><span id="hud-fruits">0/8</span></div>
               <div class="hud-metric hidden" id="hud-crystal" title="冰晶钥匙"><span class="icon icon-crystal"></span><span id="hud-crystal-count">0/1</span></div>
+              <div class="hud-metric hidden" id="hud-feather" title="风之羽"><span class="icon icon-feather"></span><span id="hud-feather-count">0/3</span></div>
               <span class="hud-divider"></span>
               <div class="hud-metric hud-time" title="本次冒险用时"><span class="icon icon-clock"></span><span id="hud-time">00:00</span></div>
             </div>
@@ -149,21 +154,32 @@
           </div>
         </div>
 
+        <!-- ============================== 开场动画（首次进入自动播放，可跳过） ============================== -->
+        <div id="overlay-cinematic" class="overlay overlay-cinematic hidden" role="dialog" aria-modal="true" aria-label="开场动画">
+          <div class="cinematic-bar">
+            <span class="cinematic-tag">OPENING · PRIMORDIA 初生纪元</span>
+            <button id="btn-cinematic-skip" class="btn btn-ghost cinematic-skip" type="button">跳过动画 ▸</button>
+          </div>
+          <p class="cinematic-hint">点击画面任意处 / 按空格或 Esc 也可以跳过</p>
+        </div>
+
         <!-- ============================== 故事简介（开场 / 重播） ============================== -->
         <div id="overlay-story" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="story-title">
           <div class="panel panel-story">
-            <div class="panel-kicker">PROLOGUE · 世界的故事</div>
-            <h2 id="story-title">星辉纪元 · 龙之传承</h2>
+            <div class="panel-kicker">PROLOGUE · PRIMORDIA 初生纪元</div>
+            <h2 id="story-title">创世源核 · 四力与枯寂</h2>
             <div class="story-scroll">
-              <p>很久以前，一颗陨星坠入大地，碎裂成三枚「星辉核心」：<b>森之核</b>沉睡在微光森林，<b>霜之核</b>封存在冰雪洞穴，<b>炎之核</b>则沉入远古火山的熔心。</p>
-              <p>三枚核心维系着世界的四季与光亮，也孕育了守护它们的巨兽——苔藓巨像、冰霜巨兽与熔岩巨龙。岁月流转，封印渐弱，森林的藤蔓、冰窟的晶柱、火山的熔岩屏障开始失衡。</p>
-              <p>一只名叫<b>豆豆</b>的小恐龙，在星辉的召唤下踏上旅途。它能甩尾近战、冲刺冲撞、吐息远攻，并在冒险中不断进化：长出滑翔双翼、凝出能量护盾，最终让火焰与寒霜在双翼上交汇，成为<b>霜焰龙</b>。</p>
-              <p>现在，越过微光森林与冰雪洞穴的豆豆，将踏入熔岩流淌的远古火山，直面沉睡在火山口王座上的<b>熔岩巨龙</b>。</p>
+              <p>在时间开始之前，宇宙的中心悬浮着一枚<b>创世源核</b>。它释放出四种平等的原初之力：<b>VERDANT 生命</b>、<b>GLACIA 寒冰</b>、<b>IGNIS 火焰</b>与<b>AETHER 天空</b>。四力没有高低，世界的繁荣来自它们的平衡与连接。</p>
+              <p>初醒、繁盛、分离……当四力之间的流动渐渐减弱，<b>枯寂（THE WITHERING）</b>降临了：森林停止生长，冰晶失去光芒，岩浆不再流动，浮空岛一片片碎裂，生态之间失去了联系。</p>
+              <p>在翡翠森林的心脏，一颗生命之种悄悄苏醒。一只名叫<b>豆豆</b>的小恐龙——被称作「THE LITTLE ONE」——诞生了。它天生能感知生命之间的联系，并在旅途中觉醒对四力的<b>共鸣</b>：生命的萌芽、寒冰的记忆、火焰的勇气、天空的梦想。</p>
+              <p>现在，豆豆将穿越 <b>VERDANTIA 远古翡翠森林</b>、<b>GLACIERA 永冻冰川</b>、<b>IGNISIA 烈焰火山</b>与 <b>AETHERIA 苍穹之境</b>，寻回失落的生命之种、冰封记忆、熔岩之心与天空之心，让四力重新连接。而在旅途的尽头，<b>生命源境</b>的寂静之门正等待被再次推开……</p>
             </div>
             <div class="story-chapters">
-              <span><b>第一章</b> 微光森林</span>
-              <span><b>第二章</b> 冰雪洞穴</span>
-              <span><b>第三章</b> 远古火山</span>
+              <span><b>第一章</b> 远古翡翠森林</span>
+              <span><b>第二章</b> 永冻冰川</span>
+              <span><b>第三章</b> 烈焰火山</span>
+              <span><b>第四章</b> 苍穹之境</span>
+              <span class="is-coming"><b>终章</b> 生命源境 · 后续更新</span>
             </div>
             <div class="panel-actions panel-actions-row">
               <button id="btn-story-start" class="btn btn-primary" type="button"><span class="btn-main">开始冒险</span><span class="btn-en">START</span></button>
@@ -286,7 +302,9 @@
               <span>站在高台可以躲开巨像的砸地冲击</span>
               <span>冰雪洞穴冰面打滑，吐息可融化冰块；拿到冰晶钥匙后还要击败冰霜巨兽，结界才会解除</span>
               <span>远古火山：地面裂缝泛红后地脉喷口会喷出烈焰；掉进熔岩池会烫伤并被弹回岸边；熔岩巨龙会跳砸、烈焰吐息、冲锋、熔岩弹幕与地脉喷发</span>
-              <span>集齐 8 颗星星果实，别漏掉隐藏宝箱</span>
+              <span>苍穹之境：跳上浮空岛，走进上升气流会被托着往上飞（可摘到高处的风之羽）；移动云台会带着你一起走；风灵蓄力后射出风刃，雷云蓄力后落雷会先在地面出现预警圈，走开就能躲过；掉下云海裂谷会扣 1 点生命并回到检查点</span>
+              <span>苍穹巨鹏：俯冲（跳起躲开地面冲击）、羽刃（风刃扇形）、飓风冲锋（跳过或上高台）、雷击（离开预警圈）、旋风（远离旋转气柱），趁它硬直用尾击与火球反击</span>
+              <span>集齐 8 颗星星果实，别漏掉隐藏宝箱；四章全部通关即可集齐「四力共鸣」徽章</span>
             </div>
 
             <div class="panel-actions">
@@ -319,9 +337,10 @@
 
             <div class="settings-actions">
               <button id="btn-settings-done" class="btn btn-primary" type="button">完成</button>
+              <button id="btn-replay-cinematic" class="btn btn-secondary" type="button">重播开场动画</button>
               <button id="btn-reset-save" class="btn btn-danger-ghost" type="button">重置全部存档</button>
             </div>
-            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录和进行中的冒险。</p>
+            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录和进行中的冒险。当前版本 3.0 · PRIMORDIA 初生纪元。</p>
           </div>
         </div>
 

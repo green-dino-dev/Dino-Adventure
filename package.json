@@ -1,8 +1,8 @@
 {
   "name": "dino-adventure",
   "private": true,
-  "version": "0.1.1",
-  "description": "Dino Adventure — 小恐龙的大冒险。一个用 Vite + Canvas 2D 制作的原创像素森林横版冒险游戏。",
+  "version": "3.0.0",
+  "description": "Dino Adventure 3.0 PRIMORDIA 初生纪元 — 小恐龙的大冒险。一个用 Vite + Canvas 2D 制作的原创像素横版冒险游戏：四大世界、开场动画、四力共鸣与终章预留。",
   "type": "module",
   "scripts": {
     "dev": "vite",

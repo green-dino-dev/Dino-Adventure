@@ -12,9 +12,12 @@ import {
   UPGRADES,
   BADGES,
   ENEMY_CODEX,
+  RESONANCES,
+  EVOLUTION_LINEAGE,
   MAX_EVO,
   getWorldByLevel,
   getWorldDef,
+  getResonanceState,
   getEvolution,
   getNextEvolution,
   getPlayerMods,
@@ -70,6 +73,8 @@ export class GameUI {
       'btn-start', 'btn-continue', 'continue-sub', 'btn-help', 'btn-settings', 'home-record',
       'btn-level-forest', 'btn-level-ice', 'ice-level-sub', 'ice-lock-tag', 'hud-crystal', 'hud-crystal-count',
       'btn-level-volcano', 'volcano-level-sub', 'volcano-lock-tag', 'btn-story',
+      'btn-level-sky', 'sky-level-sub', 'sky-lock-tag', 'hud-feather', 'hud-feather-count',
+      'overlay-cinematic', 'btn-cinematic-skip', 'btn-replay-cinematic',
       'overlay-story', 'btn-story-start', 'btn-story-skip',
       'menu-wallet', 'menu-evo-name', 'menu-evo-lv', 'menu-evo-dot',
       'btn-map', 'btn-evo', 'btn-codex', 'skill-shield', 'hud-crystal-hidden',
@@ -107,6 +112,14 @@ export class GameUI {
       btnLevelVolcano: this._els['btn-level-volcano'],
       volcanoLevelSub: this._els['volcano-level-sub'],
       volcanoLockTag: this._els['volcano-lock-tag'],
+      btnLevelSky: this._els['btn-level-sky'],
+      skyLevelSub: this._els['sky-level-sub'],
+      skyLockTag: this._els['sky-lock-tag'],
+      hudFeather: this._els['hud-feather'],
+      hudFeatherCount: this._els['hud-feather-count'],
+      overlayCinematic: this._els['overlay-cinematic'],
+      btnCinematicSkip: this._els['btn-cinematic-skip'],
+      btnReplayCinematic: this._els['btn-replay-cinematic'],
       btnStory: this._els['btn-story'],
       overlayStory: this._els['overlay-story'],
       btnStoryStart: this._els['btn-story-start'],
@@ -185,6 +198,7 @@ export class GameUI {
     };
     this._advTab = 'map';
     this._evoRaf = null;
+    this._evoRitualTimer = null;
     this._resultNextLevel = null;
     this.skillState = {};
     this._cache = {};
@@ -220,6 +234,11 @@ export class GameUI {
     this.syncSettingsControls();
     this.enterMenu();
 
+    // 3.0 开场动画：全新存档首次进入时自动播放（老存档 openingSeen 视为 true，不重播）
+    if (!this.save.openingSeen) {
+      this.game.startCinematic();
+    }
+
     if (this.saveSystem.corrupted) {
       window.setTimeout(() => {
         if (this.game.state === 'menu') {
@@ -245,6 +264,7 @@ export class GameUI {
     this.els.overlayResult.classList.add('hidden');
     this.els.overlayAdventure?.classList.add('hidden');
     this._stopEvoPreview();
+    this.els.overlayCinematic?.classList.add('hidden');
     this.els.overlayStory?.classList.add('hidden');
     this.els.overlayHelp.classList.add('hidden');
     this.els.overlaySettings.classList.add('hidden');
@@ -281,6 +301,43 @@ export class GameUI {
     this.syncMuteButtons();
   }
 
+  // ================================================================== 开场动画（Cinematic）
+
+  showCinematic() {
+    const overlay = this.els.overlayCinematic;
+    if (!overlay) return;
+    // 动画期间隐藏首页的其他弹层，避免叠加
+    this.els.overlayStory?.classList.add('hidden');
+    this.els.overlayHelp.classList.add('hidden');
+    this.els.overlaySettings.classList.add('hidden');
+    this.els.overlayAdventure?.classList.add('hidden');
+    this.els.overlayConfirm.classList.add('hidden');
+    this._clearTransient();
+    overlay.classList.remove('hidden');
+    // 开场动画播放时隐藏首页面板与气泡，让 Canvas 动画完整呈现
+    this.els.menu.classList.add('hidden');
+    window.setTimeout(() => {
+      if (!overlay.classList.contains('hidden')) {
+        this.els.btnCinematicSkip?.focus({ preventScroll: true });
+      }
+    }, 30);
+  }
+
+  hideCinematic() {
+    this.els.overlayCinematic?.classList.add('hidden');
+    if (this.game && this.game.state === 'menu') this.els.menu.classList.remove('hidden');
+    this._blurActive();
+  }
+
+  _finishCinematic() {
+    if (this.game && typeof this.game.skipCinematic === 'function' && this.game.skipCinematic()) {
+      this.audio.click();
+      this.syncHome();
+      return;
+    }
+    this.hideCinematic();
+  }
+
   enterGameplay() {
     this._blurActive();
     this._clearTransient();
@@ -309,7 +366,14 @@ export class GameUI {
   syncHome() {
     const save = this.save;
     const run = save.run && save.run.active ? save.run : null;
-    const runPrefix = run && run.levelId === 'ice' ? '冰雪洞穴 · ' : run && run.levelId === 'volcano' ? '远古火山 · ' : '';
+    const runPrefix =
+      run && run.levelId === 'ice'
+        ? '冰雪洞穴 · '
+        : run && run.levelId === 'volcano'
+          ? '远古火山 · '
+          : run && run.levelId === 'sky'
+            ? '苍穹之境 · '
+            : '';
     const runTotal = run ? (run.levelId === 'ice' ? 4 : 4) : 4;
 
     if (run) {
@@ -366,8 +430,29 @@ export class GameUI {
     }
     if (this.els.volcanoLockTag) this.els.volcanoLockTag.hidden = volcanoUnlocked;
     const volcanoNewTag = this.els.btnLevelVolcano?.querySelector('.tag-new');
-    if (volcanoNewTag) volcanoNewTag.style.display = volcanoCleared ? 'none' : '';
+    if (volcanoNewTag) volcanoNewTag.style.display = volcanoCleared || !volcanoUnlocked ? 'none' : '';
     const volcanoLine = volcano?.best ? `<div class="record-sub">远古火山 最佳 ${volcano.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'volcano'))}</div>` : '';
+
+    // 苍穹之境：通关远古火山后解锁
+    const sky = save.levels?.sky;
+    const skyCleared = Boolean(sky?.cleared || sky?.best);
+    const skyUnlocked = isLevelUnlocked(save, 'sky');
+    const skyWorld = getWorldByLevel('sky');
+    if (this.els.skyLevelSub) {
+      this.els.skyLevelSub.textContent = skyCleared ? '已通关' : skyUnlocked ? 'AETHER' : 'LOCKED';
+    }
+    if (this.els.btnLevelSky) {
+      this.els.btnLevelSky.classList.toggle('is-cleared', skyCleared);
+      this.els.btnLevelSky.classList.toggle('is-locked', !skyUnlocked);
+      this.els.btnLevelSky.setAttribute(
+        'aria-label',
+        skyUnlocked ? `苍穹之境${skyCleared ? '（已通关）' : ''}` : `苍穹之境（未解锁：${skyWorld?.unlock?.text || '先通关远古火山'}）`
+      );
+    }
+    if (this.els.skyLockTag) this.els.skyLockTag.hidden = skyUnlocked;
+    const skyNewTag = this.els.btnLevelSky?.querySelector('.tag-new');
+    if (skyNewTag) skyNewTag.style.display = skyCleared || !skyUnlocked ? 'none' : '';
+    const skyLine = sky?.best ? `<div class="record-sub">苍穹之境 最佳 ${sky.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'sky'))}</div>` : '';
 
     const totalCoins = save.stats?.totalCoins || 0;
     const wins = save.stats?.wins || 0;
@@ -379,6 +464,7 @@ export class GameUI {
         <div class="record-sub">累计金币 ${totalCoins} · 已通关 ${wins} 次</div>
         ${iceLine}
         ${volcanoLine}
+        ${skyLine}
       `;
     } else {
       this.els.homeRecord.innerHTML = `
@@ -386,6 +472,7 @@ export class GameUI {
         <div class="record-sub">还没有通关纪录，向右出发去创造第一个吧！</div>
         ${iceLine}
         ${volcanoLine}
+        ${skyLine}
       `;
     }
   }
@@ -423,7 +510,7 @@ export class GameUI {
       cache.timeText = timeText;
       els.hudTime.textContent = timeText;
     }
-    const levelPrefix = (info.levelId === 'ice' || info.levelId === 'volcano') && info.levelName ? info.levelName : '';
+    const levelPrefix = (info.levelId === 'ice' || info.levelId === 'volcano' || info.levelId === 'sky') && info.levelName ? info.levelName : '';
     const zoneText = `${levelPrefix ? `${levelPrefix} · ` : ''}${info.zoneName}`;
     if (cache.zoneName !== zoneText) {
       cache.zoneName = zoneText;
@@ -445,6 +532,22 @@ export class GameUI {
       } else if (cache.crystal !== null) {
         cache.crystal = null;
         els.hudCrystal.classList.add('hidden');
+      }
+    }
+
+    // 风之羽（仅苍穹之境显示）
+    if (els.hudFeather) {
+      if (info.feather) {
+        const featherText = `${info.feather.have}/${info.feather.total}`;
+        if (cache.feather !== featherText) {
+          cache.feather = featherText;
+          els.hudFeather.classList.remove('hidden');
+          els.hudFeather.classList.toggle('is-complete', info.feather.have >= info.feather.total);
+          els.hudFeatherCount.textContent = featherText;
+        }
+      } else if (cache.feather !== null) {
+        cache.feather = null;
+        els.hudFeather.classList.add('hidden');
       }
     }
 
@@ -487,6 +590,7 @@ export class GameUI {
     }
 
     // Boss 血条
+    els.hudCenter?.classList.toggle('has-boss', Boolean(info.boss));
     if (info.boss) {
       if (cache.bossVisible !== true) {
         cache.bossVisible = true;
@@ -591,6 +695,7 @@ export class GameUI {
     const won = Boolean(result.won);
     const isIce = result.levelId === 'ice';
     const isVolcano = result.levelId === 'volcano';
+    const isSky = result.levelId === 'sky';
     panel.classList.toggle('is-win', won);
     panel.classList.toggle('is-lose', !won);
     panel.classList.toggle('has-next', Boolean(won && result.nextUnlocked && result.nextLevelId));
@@ -604,15 +709,20 @@ export class GameUI {
       const volcanoDesc = result.chestOpened
         ? '小恐龙豆豆顶着烈焰与落石穿过熔心山口，击败了熔岩巨龙，穿过熔心之门，还顺手找到了隐藏宝箱！'
         : '小恐龙豆豆顶着烈焰与落石穿过熔心山口，击败了熔岩巨龙，穿过熔心之门，远古火山重归平静。';
-      this.els.resultKicker.textContent = isIce || isVolcano ? 'STAGE CLEAR' : 'ADVENTURE COMPLETE';
-      this.els.resultTitle.textContent = isVolcano ? '火山通关！' : isIce ? '洞穴通关！' : '冒险成功！';
-      this.els.resultDesc.textContent = isVolcano
-        ? volcanoDesc
-        : isIce
-          ? iceDesc
-          : result.chestOpened
-            ? '小恐龙豆豆抵达了森林之门，还顺手找到了隐藏宝箱！'
-            : '小恐龙豆豆抵达了传说中的森林之门，微光森林恢复了平静。';
+      const skyDesc = result.chestOpened
+        ? '小恐龙豆豆乘着气流穿过云海与漂浮群岛，在苍穹遗迹击败了苍穹巨鹏，穿过天空圣境之门，四力重新相连，还顺手找到了隐藏宝箱！'
+        : '小恐龙豆豆乘着气流穿过云海与漂浮群岛，在苍穹遗迹击败了苍穹巨鹏，穿过天空圣境之门，四力重新相连，初生纪元的天空重现晴朗。';
+      this.els.resultKicker.textContent = isIce || isVolcano || isSky ? 'STAGE CLEAR' : 'ADVENTURE COMPLETE';
+      this.els.resultTitle.textContent = isSky ? '天空通关！' : isVolcano ? '火山通关！' : isIce ? '洞穴通关！' : '冒险成功！';
+      this.els.resultDesc.textContent = isSky
+        ? skyDesc
+        : isVolcano
+          ? volcanoDesc
+          : isIce
+            ? iceDesc
+            : result.chestOpened
+              ? '小恐龙豆豆抵达了森林之门，还顺手找到了隐藏宝箱！'
+              : '小恐龙豆豆抵达了传说中的森林之门，微光森林恢复了平静。';
 
       // 星级与达成条件
       const stars = Math.max(1, Math.min(3, Number(result.stars) || 1));
@@ -636,7 +746,7 @@ export class GameUI {
       const rewardParts = [`通关 +${result.clearBonus ?? 0}`, `星级 +${result.starBonus ?? 0}`];
       if (result.firstClearBonus) rewardParts.push(`首通 +${result.firstClearBonus}`);
       this.els.resultScore.innerHTML = `
-        <span>${isIce || isVolcano ? '本关得分' : '总得分'}</span><strong>${result.score}</strong>
+        <span>${isIce || isVolcano || isSky ? '本关得分' : '总得分'}</span><strong>${result.score}</strong>
         ${result.isNewBest
           ? '<span class="new-record">NEW RECORD</span>'
           : `<span>历史最佳 ${result.bestScore}</span>`}
@@ -658,6 +768,8 @@ export class GameUI {
         const nextDef = getLevelDef(result.nextLevelId);
         const world = getWorldByLevel(result.nextLevelId);
         unlockMain = `<div class="unlock-main"><span class="unlock-badge">新关卡解锁</span>${world?.chapter || ''}「${nextDef.name}」已开放！</div>`;
+      } else if (isSky) {
+        unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">四章通关</span>微光森林 · 冰雪洞穴 · 远古火山 · 苍穹之境全部通关，四力重新连接，生命循环再次流动；终章「生命源境」将在后续大型更新开启</div>';
       } else if (isVolcano) {
         unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">三章通关</span>微光森林 · 冰雪洞穴 · 远古火山全部通关，可重玩本关刷新星级与最佳成绩</div>';
       } else if (isIce) {
@@ -782,6 +894,37 @@ export class GameUI {
       }
       this.audio.click();
       this.game.newGame('volcano');
+    });
+    els.btnLevelSky?.addEventListener('click', () => {
+      this.audio.unlock();
+      if (!isLevelUnlocked(this.save, 'sky')) {
+        const world = getWorldByLevel('sky');
+        this.audio.click();
+        this.toast(`苍穹之境尚未解锁：${world?.unlock?.text || '先通关远古火山'}`, 'warn', 2400);
+        this.openAdventure('map');
+        return;
+      }
+      this.audio.click();
+      this.game.newGame('sky');
+    });
+    // 开场动画：跳过按钮 / 点击画面任意处
+    els.btnCinematicSkip?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this._finishCinematic();
+    });
+    els.overlayCinematic?.addEventListener('click', () => {
+      this._finishCinematic();
+    });
+    // 设置：重播开场动画
+    els.btnReplayCinematic?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.click();
+      els.overlayConfirm.classList.add('hidden');
+      els.overlaySettings.classList.add('hidden');
+      this._blurActive();
+      if (!this.game.startCinematic()) {
+        this.toast('回到首页后即可重播开场动画', 'info', 2000);
+      }
     });
     // 故事简介（开场 / 重播）
     els.btnStory?.addEventListener('click', () => {
@@ -947,8 +1090,17 @@ export class GameUI {
       this.toast('存档已重置，欢迎开始新的冒险！', 'success', 2400);
     });
 
-    // 键盘：Esc 关闭首页的弹窗（暂停/继续的 Esc 由 InputManager 统一处理）
+    // 键盘：开场动画期间 Esc / 空格 / 回车跳过；其余 Esc 关闭首页的弹窗（暂停/继续的 Esc 由 InputManager 统一处理）
     window.addEventListener('keydown', (event) => {
+      if (els.overlayCinematic && !els.overlayCinematic.classList.contains('hidden')) {
+        const key = event.key;
+        const code = event.code;
+        if (key === 'Escape' || code === 'Escape' || code === 'Space' || key === ' ' || key === 'Enter' || code === 'Enter') {
+          event.preventDefault();
+          this._finishCinematic();
+        }
+        return;
+      }
       if (event.key !== 'Escape' && event.code !== 'Escape') return;
       if (!els.overlayConfirm.classList.contains('hidden')) {
         event.preventDefault();
@@ -1021,7 +1173,7 @@ export class GameUI {
         state === 'cleared'
           ? `最佳 ${best?.score ?? 0} 分`
           : state === 'open'
-            ? w.unlock?.text || '点击出发'
+            ? '点击出发'
             : w.unlock?.text || '';
       const starsHtml = state === 'cleared' ? `<span class="mini-stars" aria-label="${stars} 星">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>` : '';
       return `
@@ -1038,7 +1190,7 @@ export class GameUI {
     }).join('');
     return `
       <div class="world-route">${nodes}</div>
-      <p class="adv-foot">通关一个世界后解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。</p>
+      <p class="adv-foot">四力共鸣：通关一个世界即可点亮对应的自然共鸣，并解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。终章「生命源境」将在后续大型更新开放。</p>
     `;
   }
 
@@ -1102,8 +1254,24 @@ export class GameUI {
     } else {
       actionHtml = '<div class="evo-max">已达到最高进化 · 霜焰龙</div>';
     }
-    const skillsHtml = SKILLS.map((sk) => {
-      const on = (Number(save.evo) || 1) >= sk.unlockEvo;
+    const resonanceHtml = getResonanceState(save)
+      .map(
+        (r) => `
+        <div class="resonance-chip ${r.lit ? 'is-lit' : 'is-off'}" data-resonance="${r.id}" style="--r-color:${r.color};--r-glow:${r.color}66" title="${r.en} · ${r.desc}">
+          <i class="resonance-orb" aria-hidden="true"></i>
+          <div class="resonance-chip-body">
+            <strong>${r.name}</strong>
+            <span>${r.lit ? `${r.force}之力 · 已点亮` : `${r.force} · 通关${getWorldDef(r.worldId)?.name || ''}点亮`}</span>
+          </div>
+        </div>`
+      )
+      .join('');
+    const curEvo = Number(save.evo) || 1;
+    const lineageHtml = EVOLUTION_LINEAGE.map((s, i) => {
+      const cls = [i + 1 === curEvo ? 'is-current' : '', s.state === 'planned' ? 'is-planned' : ''].filter(Boolean).join(' ');
+      return `<div class="lineage-stage ${cls}" data-stage="${s.id}"><b>${s.stage}</b><span>${s.name}</span><em>${s.state === 'planned' ? '后续版本' : s.id}</em></div>`;
+    }).join('');
+    const skillsHtml = SKILLS.map((sk) => {      const on = (Number(save.evo) || 1) >= sk.unlockEvo;
       return `
         <div class="skill-card ${on ? 'is-on' : 'is-off'}">
           <span class="skill-ico">${on ? '✦' : '○'}</span>
@@ -1140,6 +1308,10 @@ export class GameUI {
           <div class="evo-stats"><span>生命 ${mods.maxHp}</span><span>冲刺 ${mods.dashCooldown.toFixed(2)}s</span><span>吐息 ${mods.fireDamage}</span><span>滑翔 ${mods.glide ? '已解锁' : '未解锁'}</span><span>护盾 ${mods.shield ? '已解锁' : '未解锁'}</span></div>
         </div>
         <div class="evo-right">
+          <h3 class="evo-h">四力共鸣 · Resonance</h3>
+          <div class="evo-resonance">${resonanceHtml}</div>
+          <h3 class="evo-h">进化谱系 · Lineage</h3>
+          <div class="evolution-lineage">${lineageHtml}</div>
           <h3 class="evo-h">技能</h3>
           <div class="skill-list">${skillsHtml}</div>
           <h3 class="evo-h">金币升级</h3>
@@ -1152,12 +1324,14 @@ export class GameUI {
     const save = this.save;
     const badgesOn = BADGES.filter((b) => hasBadge(save, b.id)).length;
     const codexOn = ENEMY_CODEX.filter((e) => hasCodexEntry(save, e.id)).length;
+    const resonanceOn = RESONANCES.filter((r) => isLevelCleared(save, r.worldId)).length;
     const evo = getEvolution(save.evo || 1);
     const stats = `
       <div class="codex-stats">
         <div class="codex-stat"><span>金币钱包</span><strong>${save.wallet || 0}</strong></div>
         <div class="codex-stat"><span>通关次数</span><strong>${save.stats?.wins || 0}</strong></div>
         <div class="codex-stat"><span>进化阶段</span><strong>Lv.${evo.level} ${evo.name}</strong></div>
+        <div class="codex-stat"><span>四力共鸣</span><strong>${resonanceOn}/${RESONANCES.length}</strong></div>
         <div class="codex-stat"><span>徽章 / 图鉴</span><strong>${badgesOn}/${BADGES.length} · ${codexOn}/${ENEMY_CODEX.length}</strong></div>
       </div>`;
     const badges = BADGES.map((b) => {
@@ -1214,6 +1388,24 @@ export class GameUI {
       cancelAnimationFrame(this._evoRaf);
       this._evoRaf = null;
     }
+    if (this._evoRitualTimer) {
+      window.clearTimeout(this._evoRitualTimer);
+      this._evoRitualTimer = null;
+    }
+  }
+
+  /** 进化仪式：在进化展示台上播放一段短暂的光爆动画（不阻塞界面与提示）。 */
+  _playEvoRitual() {
+    const stage = this.els.advBody?.querySelector('.evo-stage');
+    if (!stage) return;
+    stage.classList.remove('is-evolving');
+    void stage.offsetWidth;
+    stage.classList.add('is-evolving');
+    if (this._evoRitualTimer) window.clearTimeout(this._evoRitualTimer);
+    this._evoRitualTimer = window.setTimeout(() => {
+      stage.classList.remove('is-evolving');
+      this._evoRitualTimer = null;
+    }, 1150);
   }
 
   _handleAdventureAction(action, el) {
@@ -1222,7 +1414,11 @@ export class GameUI {
       const world = getWorldDef(el.dataset.world);
       if (!world) return;
       if (world.status !== 'ready' || !world.levelId) {
-        this.toast(`${world.name}仍在开发中，下一阶段开放，敬请期待`, 'info', 2300);
+        this.toast(
+          world.unlock?.type === 'wip' ? `${world.name}将在后续大型更新开放，敬请期待` : `${world.name}仍在开发中，下一阶段开放，敬请期待`,
+          'info',
+          2400
+        );
         return;
       }
       if (!isLevelUnlocked(save, world.levelId)) {
@@ -1237,7 +1433,11 @@ export class GameUI {
       const id = el.dataset.level;
       const world = getWorldByLevel(id) || getWorldDef(id);
       if (!world || world.status !== 'ready' || !world.levelId) {
-        this.toast(`${world?.name || '该世界'}仍在开发中，敬请期待`, 'info', 2300);
+        this.toast(
+          world?.unlock?.type === 'wip' ? `${world.name}将在后续大型更新开放，敬请期待` : `${world?.name || '该世界'}仍在开发中，敬请期待`,
+          'info',
+          2300
+        );
         return;
       }
       if (!isLevelUnlocked(save, id)) {
@@ -1260,6 +1460,7 @@ export class GameUI {
       const skill = SKILLS.find((s) => s.id === res.evo.unlockSkill);
       this.toast(`进化成功！豆豆进化为「${res.evo.name}」${skill ? `，解锁「${skill.name}」` : ''}`, 'success', 3200);
       this._renderAdventure();
+      this._playEvoRitual();
       this.syncHome();
       return;
     }

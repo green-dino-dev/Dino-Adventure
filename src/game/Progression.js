@@ -3,15 +3,22 @@
 
 export const MAX_EVO = 3;
 
-/** 四个冒险世界（长期方向）。未完成的世界如实标记为 wip，不伪造可玩内容。 */
+/**
+ * 3.0 世界观 Canon：PRIMORDIA 初生纪元 · 创世源核释放的四种原初之力
+ * 对应四大生态世界（VERDANTIA / GLACIERA / IGNISIA / AETHERIA）与预留的终章「生命源境」。
+ * 未开放的终章如实标记为 wip，不伪造可玩内容。
+ */
 export const WORLDS = Object.freeze([
   {
     id: 'forest',
     order: 1,
     chapter: '第一章',
-    name: '微光森林',
-    en: 'GLIMMER FOREST',
-    desc: '穿过阳光森林、蘑菇山谷与古老遗迹，击败遗迹守卫·苔藓巨像。',
+    name: '远古翡翠森林',
+    en: 'VERDANTIA',
+    force: '生命',
+    theme: '萌芽 · 希望 · 好奇',
+    desc: '穿过微光森林、低语溪流与根系遗迹，寻找失落的生命之种，击败遗迹守卫·苔藓巨像。',
+    levelName: '微光森林',
     levelId: 'forest',
     status: 'ready',
     tint: '#63cf5c',
@@ -21,9 +28,12 @@ export const WORLDS = Object.freeze([
     id: 'ice',
     order: 2,
     chapter: '第二章',
-    name: '冰雪洞穴',
-    en: 'FROST CAVERN',
-    desc: '在会打滑的冰面上稳住脚步，躲开冰柱与冰霜哨兵，击败冰霜巨兽。',
+    name: '永冻冰川',
+    en: 'GLACIERA',
+    force: '寒冰',
+    theme: '沉淀 · 坚韧 · 记忆',
+    desc: '在冰封平原与冰晶洞穴间滑行，寻找冰封的记忆，了解世界曾经繁荣的历史。',
+    levelName: '冰雪洞穴',
     levelId: 'ice',
     status: 'ready',
     tint: '#5fc8f0',
@@ -33,9 +43,12 @@ export const WORLDS = Object.freeze([
     id: 'volcano',
     order: 3,
     chapter: '第三章',
-    name: '远古火山',
-    en: 'EMBER VOLCANO',
-    desc: '穿越熔岩裂谷与烈焰喷口，躲开落石与火灵，在火山口击败熔岩巨龙。',
+    name: '烈焰火山',
+    en: 'IGNISIA',
+    force: '火焰',
+    theme: '勇气 · 力量 · 蜕变',
+    desc: '穿越灰烬山谷、岩浆河与黑曜石悬崖，寻找熔岩之心，在火山口击败熔岩巨龙。',
+    levelName: '远古火山',
     levelId: 'volcano',
     status: 'ready',
     tint: '#ff8a4c',
@@ -45,15 +58,48 @@ export const WORLDS = Object.freeze([
     id: 'sky',
     order: 4,
     chapter: '第四章',
-    name: '天空遗迹',
-    en: 'SKY RUINS',
-    desc: '浮空平台、风场与高空跳跃，天空守卫守护着失落的遗迹。',
+    name: '苍穹之境',
+    en: 'AETHERIA',
+    force: '天空',
+    theme: '自由 · 梦想 · 突破',
+    desc: '乘着气流飞越云海、漂浮群岛与天空瀑布，在苍穹遗迹击败苍穹巨鹏，寻找天空之心。',
+    levelName: '苍穹之境',
+    levelId: 'sky',
+    status: 'ready',
+    tint: '#8fd3ff',
+    unlock: { type: 'level', levelId: 'volcano', text: '通关远古火山后解锁' },
+  },
+  {
+    id: 'genesis',
+    order: 5,
+    chapter: '终章',
+    name: '生命源境',
+    en: 'GENESIS SANCTUARY',
+    force: '共生',
+    theme: '联结 · 重生',
+    desc: '寂静之门后，四种原初之力交汇于生命源核。重建自然联结、唤醒生命循环的终极旅程，将在后续大型更新中开启。',
+    levelName: null,
     levelId: null,
     status: 'wip',
-    tint: '#c9a0ff',
-    unlock: { type: 'wip', text: '开发中 · 通关远古火山后开放' },
+    tint: '#ffd166',
+    unlock: { type: 'wip', text: '终章 · 后续大型更新开放' },
   },
 ]);
+
+/** 四种自然共鸣：主角对世界的理解，随通关对应世界而点亮（不拆分主角，不改变核心操作）。 */
+export const RESONANCES = Object.freeze([
+  { id: 'verdant', worldId: 'forest', name: '翠绿共鸣', en: 'VERDANT RESONANCE', force: '生命', color: '#63cf5c', desc: '理解萌芽与生长：生命从不放弃任何一寸土地。' },
+  { id: 'glacia', worldId: 'ice', name: '霜寒共鸣', en: 'GLACIA RESONANCE', force: '寒冰', color: '#5fc8f0', desc: '理解沉淀与坚韧：冰封的记忆仍在等待被记起。' },
+  { id: 'ignis', worldId: 'volcano', name: '炽焰共鸣', en: 'IGNIS RESONANCE', force: '火焰', color: '#ff8a4c', desc: '理解勇气与蜕变：火焰既能焚毁，也能孕育新生。' },
+  { id: 'aether', worldId: 'sky', name: '天风共鸣', en: 'AETHER RESONANCE', force: '天空', color: '#8fd3ff', desc: '理解自由与突破：风会托起敢于跃向云海的人。' },
+]);
+
+export function getResonanceState(save) {
+  return RESONANCES.map((r) => ({
+    ...r,
+    lit: isLevelCleared(save, r.worldId),
+  }));
+}
 
 export function getWorldDef(worldId) {
   return WORLDS.find((w) => w.id === worldId) || null;
@@ -98,6 +144,7 @@ export function isWorldUnlocked(save, worldId) {
     return isLevelCleared(save, 'forest') || legacyIce;
   }
   if (world.id === 'volcano') return isLevelCleared(save, 'ice');
+  if (world.id === 'sky') return isLevelCleared(save, 'volcano');
   return false;
 }
 
@@ -112,17 +159,18 @@ export function currentAdventureLevel(save) {
   if (!isLevelCleared(save, 'forest')) return 'forest';
   if (!isLevelCleared(save, 'ice')) return 'ice';
   if (!isLevelCleared(save, 'volcano')) return 'volcano';
-  return 'volcano';
+  return 'sky';
 }
 
 export function nextLevelId(levelId) {
   if (levelId === 'forest') return 'ice';
   if (levelId === 'ice') return 'volcano';
+  if (levelId === 'volcano') return 'sky';
   return null;
 }
 
 export function unlockedLevelIds(save) {
-  return ['forest', 'ice', 'volcano'].filter((id) => isLevelUnlocked(save, id));
+  return ['forest', 'ice', 'volcano', 'sky'].filter((id) => isLevelUnlocked(save, id));
 }
 
 // ------------------------------------------------------------------ 进化与技能
@@ -131,9 +179,10 @@ export const EVOLUTIONS = Object.freeze([
   {
     level: 1,
     id: 'hatchling',
+    stage: 'Stage 01 · HATCHLING',
     name: '幼龙豆豆',
-    en: 'HATCHLING',
-    desc: '刚踏上冒险的小恐龙，勇敢又好奇。',
+    en: 'THE LITTLE ONE',
+    desc: '在翡翠森林诞生的小恐龙，没有传奇的身世，却能感知生命之间的联系。',
     cost: 0,
     requires: null,
     unlockSkill: null,
@@ -143,6 +192,7 @@ export const EVOLUTIONS = Object.freeze([
   {
     level: 2,
     id: 'wyvern',
+    stage: 'Stage 02 · JUVENILE',
     name: '翼影龙',
     en: 'WIND WYVERN',
     desc: '长出风之翼膜，背刺染上天空的青色，能在空中滑翔。',
@@ -155,6 +205,7 @@ export const EVOLUTIONS = Object.freeze([
   {
     level: 3,
     id: 'frostflare',
+    stage: 'Stage 03 · ADOLESCENT',
     name: '霜焰龙',
     en: 'FROSTFLARE',
     desc: '霜晶与火焰在体内共鸣，尾焰与吐息化作冰蓝外焰、金色焰心，可唤出能量护盾。',
@@ -164,6 +215,15 @@ export const EVOLUTIONS = Object.freeze([
     perk: '解锁「能量护盾」：按 L（触屏护盾键）展开护盾吸收一次伤害，冷却 12 秒；体色进化为霜青色，翼膜凝冰、金刺覆霜、尾焰燃起冰蓝外焰与金色焰心，吐息化为霜焰弹。',
     palette: { body: '#3fb7c9', spike: '#ffd166' },
   },
+]);
+
+/** 进化谱系目标（3.0 世界观）：现有三阶对应 Stage 01–03，ADULT / LEGENDARY 预留给后续版本。 */
+export const EVOLUTION_LINEAGE = Object.freeze([
+  { stage: 'Stage 01', id: 'HATCHLING', name: '初生', state: 'ready' },
+  { stage: 'Stage 02', id: 'JUVENILE', name: '幼年', state: 'ready' },
+  { stage: 'Stage 03', id: 'ADOLESCENT', name: '少年', state: 'ready' },
+  { stage: 'Stage 04', id: 'ADULT', name: '成熟', state: 'planned' },
+  { stage: 'Stage 05', id: 'LEGENDARY', name: '传奇', state: 'planned' },
 ]);
 
 export function getEvolution(level) {
@@ -188,21 +248,21 @@ export const SKILLS = Object.freeze([
     id: 'dash',
     name: '冲刺',
     key: 'Shift',
-    desc: '朝面朝方向快速冲刺，冲刺中短暂无敌；可穿过攻击与冰晶弹。',
+    desc: '朝面朝方向快速冲刺，冲刺中短暂无敌，途中撞到敌人还会造成冲撞伤害。',
     unlockEvo: 1,
   },
   {
     id: 'fire',
     name: '火焰吐息',
     key: 'K',
-    desc: '发射火球远程攻击敌人，也能融化冰雪洞穴的冰块。',
+    desc: '发射火球远程攻击敌人，进化后化作碧焰弹 / 霜焰弹。',
     unlockEvo: 1,
   },
   {
     id: 'glide',
     name: '滑翔',
     key: '空中长按跳跃',
-    desc: '下降速度大幅减慢，可跨越宽阔地形、抵达高处的隐藏金币。',
+    desc: '下降速度大幅减慢，可跨越宽阔地形、乘着气流抵达高空浮岛。',
     unlockEvo: 2,
   },
   {
@@ -343,6 +403,9 @@ export const ENEMY_CODEX = Object.freeze([
   { id: 'ember', name: '余烬火灵', desc: '飘浮在火山半空的火灵，靠近后会吐出追踪的余烬火弹。' },
   { id: 'magma', name: '熔岩甲虫', desc: '披着熔岩背甲的火山爬虫，发现入侵者会一路横冲直撞。' },
   { id: 'boss_lava', name: '熔岩巨龙', desc: '第三章 Boss：跳砸、冲锋、烈焰吐息、熔岩弹幕与地脉喷发。' },
+  { id: 'gale', name: '风灵', desc: '乘着气流飘行的天空精灵，靠近后会射出两道追踪风刃。' },
+  { id: 'storm', name: '雷云', desc: '悬停在云海间的雷暴云，蓄力后会在你头顶劈下闪电。' },
+  { id: 'boss_sky', name: '苍穹巨鹏', desc: '第四章 Boss：俯冲、羽刃、飓风冲锋、雷击与旋风。' },
 ]);
 
 export const BADGES = Object.freeze([
@@ -353,6 +416,8 @@ export const BADGES = Object.freeze([
   { id: 'boss_slayer', name: '巨兽克星', desc: '击败任意章节 Boss。' },
   { id: 'world_traveler', name: '双界旅人', desc: '通关微光森林与冰雪洞穴。' },
   { id: 'volcano_clear', name: '熔心征服者', desc: '击败熔岩巨龙，通关远古火山。' },
+  { id: 'sky_clear', name: '苍穹征服者', desc: '击败苍穹巨鹏，通关苍穹之境。' },
+  { id: 'four_forces', name: '四力共鸣', desc: '通关四大世界，让生命循环重新流动。' },
 ]);
 
 export function hasBadge(save, id) {
@@ -366,10 +431,10 @@ export function hasCodexEntry(save, id) {
 // ------------------------------------------------------------------ 通关奖励
 
 export const REWARDS = Object.freeze({
-  clearBonus: { forest: 40, ice: 60, volcano: 90 },
+  clearBonus: { forest: 40, ice: 60, volcano: 90, sky: 120 },
   starBonus: 15,
   firstClearBonus: 30,
-  parTime: { forest: 120, ice: 180, volcano: 240 },
+  parTime: { forest: 120, ice: 180, volcano: 240, sky: 300 },
 });
 
 /**
@@ -377,7 +442,7 @@ export const REWARDS = Object.freeze({
  * 传入的 save 应为“通关结算前”的状态。
  */
 export function computeVictoryRewards(save, result = {}) {
-  const levelId = ['ice', 'volcano'].includes(result.levelId) ? result.levelId : 'forest';
+  const levelId = ['ice', 'volcano', 'sky'].includes(result.levelId) ? result.levelId : 'forest';
   const levelDef = { parTime: REWARDS.parTime[levelId] };
   const fruits = Math.max(0, Math.round(Number(result.fruits) || 0));
   const fruitTotal = Math.max(1, Math.round(Number(result.fruitTotal) || 8));
@@ -409,9 +474,14 @@ export function computeVictoryRewards(save, result = {}) {
   const iceDone = levelId === 'ice' ? true : isLevelCleared(save, 'ice');
   if (forestDone && iceDone) award('world_traveler');
   if (levelId === 'volcano') award('volcano_clear');
+  if (levelId === 'sky') award('sky_clear');
+  const volcanoDone = levelId === 'volcano' ? true : isLevelCleared(save, 'volcano');
+  const skyDone = levelId === 'sky' ? true : isLevelCleared(save, 'sky');
+  if (forestDone && iceDone && volcanoDone && skyDone) award('four_forces');
 
   const next = nextLevelId(levelId);
-  const nextUnlocked = Boolean(next) && (levelId === 'forest' || levelId === 'ice' ? true : isLevelUnlocked(save, next));
+  // 每章通关后，下一章的解锁条件正好由本次通关满足（森林→冰洞、冰洞→火山、火山→天空）
+  const nextUnlocked = Boolean(next);
 
   return {
     levelId,
