@@ -3,6 +3,35 @@
 
 import { FRUIT_TOTAL } from '../game/config.js';
 import { ViewportManager } from './ViewportManager.js';
+import { getLevelDef, listLevels } from '../game/levels/Levels.js';
+import { drawDino } from '../game/entities/Dinosaur.js';
+import {
+  WORLDS,
+  EVOLUTIONS,
+  SKILLS,
+  UPGRADES,
+  BADGES,
+  ENEMY_CODEX,
+  MAX_EVO,
+  getWorldByLevel,
+  getWorldDef,
+  getEvolution,
+  getNextEvolution,
+  getPlayerMods,
+  isLevelCleared,
+  isLevelUnlocked,
+  isWorldUnlocked,
+  getLevelStars,
+  getBestRecord,
+  currentAdventureLevel,
+  getUpgradeLevel,
+  getUpgradeCost,
+  getUpgradeDef,
+  buyUpgrade,
+  evolveDino,
+  hasBadge,
+  hasCodexEntry,
+} from '../game/Progression.js';
 
 const HEART_SVG = `<svg viewBox="0 0 7 6" width="21" height="18" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="1" y="0" width="2" height="1"/><rect x="4" y="0" width="2" height="1"/><rect x="0" y="1" width="7" height="2"/><rect x="1" y="3" width="5" height="1"/><rect x="2" y="4" width="3" height="1"/><rect x="3" y="5" width="1" height="1"/></g><rect x="1" y="1" width="1" height="1" fill="rgba(255,255,255,.55)"/></svg>`;
 
@@ -39,13 +68,16 @@ export class GameUI {
     const ids = [
       'viewport', 'stage', 'game-canvas', 'fx-vignette', 'screen-menu', 'hud',
       'btn-start', 'btn-continue', 'continue-sub', 'btn-help', 'btn-settings', 'home-record',
-      'btn-level-forest', 'btn-level-ice', 'ice-level-sub', 'hud-crystal', 'hud-crystal-count',
+      'btn-level-forest', 'btn-level-ice', 'ice-level-sub', 'ice-lock-tag', 'hud-crystal', 'hud-crystal-count',
+      'menu-wallet', 'menu-evo-name', 'menu-evo-lv', 'menu-evo-dot',
+      'btn-map', 'btn-evo', 'btn-codex', 'skill-shield', 'hud-crystal-hidden',
       'hud-hearts', 'hud-coins', 'hud-fruits', 'hud-time', 'hud-zone-level', 'hud-zone-name', 'hud-center', 'boss-bar', 'boss-name',
       'boss-hp-text', 'boss-fill', 'btn-mute', 'btn-pause', 'skill-dash', 'skill-attack', 'skill-fire',
       'zone-banner', 'zone-banner-en', 'zone-banner-name', 'zone-banner-desc', 'toast',
       'touch-controls', 'overlay-pause', 'btn-resume', 'btn-restart', 'btn-pause-home',
       'overlay-result', 'result-panel', 'result-kicker', 'result-title', 'result-desc', 'result-stats',
-      'result-score', 'btn-result-retry', 'btn-result-home',
+      'result-score', 'result-stars', 'result-unlock', 'btn-result-retry', 'btn-result-home', 'btn-result-next',
+      'overlay-adventure', 'adv-title', 'adv-kicker', 'adv-wallet', 'adv-evo-chip', 'adv-body',
       'overlay-help', 'overlay-settings', 'overlay-confirm', 'btn-confirm-reset',
       'set-sfx', 'set-sfx-val', 'set-music', 'set-music-val', 'set-muted', 'btn-settings-done', 'btn-reset-save',
       'rotate-hint', 'btn-rotate-continue',
@@ -69,6 +101,21 @@ export class GameUI {
       btnLevelForest: this._els['btn-level-forest'],
       btnLevelIce: this._els['btn-level-ice'],
       iceLevelSub: this._els['ice-level-sub'],
+      iceLockTag: this._els['ice-lock-tag'],
+      menuWallet: this._els['menu-wallet'],
+      menuEvoName: this._els['menu-evo-name'],
+      menuEvoLv: this._els['menu-evo-lv'],
+      menuEvoDot: this._els['menu-evo-dot'],
+      btnMap: this._els['btn-map'],
+      btnEvo: this._els['btn-evo'],
+      btnCodex: this._els['btn-codex'],
+      skillShield: this._els['skill-shield'],
+      overlayAdventure: this._els['overlay-adventure'],
+      advTitle: this._els['adv-title'],
+      advKicker: this._els['adv-kicker'],
+      advWallet: this._els['adv-wallet'],
+      advEvoChip: this._els['adv-evo-chip'],
+      advBody: this._els['adv-body'],
       hudCrystal: this._els['hud-crystal'],
       hudCrystalCount: this._els['hud-crystal-count'],
       hudHearts: this._els['hud-hearts'],
@@ -101,8 +148,11 @@ export class GameUI {
       resultDesc: this._els['result-desc'],
       resultStats: this._els['result-stats'],
       resultScore: this._els['result-score'],
+      resultStars: this._els['result-stars'],
+      resultUnlock: this._els['result-unlock'],
       btnResultRetry: this._els['btn-result-retry'],
       btnResultHome: this._els['btn-result-home'],
+      btnResultNext: this._els['btn-result-next'],
       overlayHelp: this._els['overlay-help'],
       overlaySettings: this._els['overlay-settings'],
       overlayConfirm: this._els['overlay-confirm'],
@@ -122,7 +172,11 @@ export class GameUI {
       dash: this._els['skill-dash'],
       attack: this._els['skill-attack'],
       fire: this._els['skill-fire'],
+      shield: this._els['skill-shield'],
     };
+    this._advTab = 'map';
+    this._evoRaf = null;
+    this._resultNextLevel = null;
     this.skillState = {};
     this._cache = {};
 
@@ -180,6 +234,8 @@ export class GameUI {
   _hideAllOverlays() {
     this.els.overlayPause.classList.add('hidden');
     this.els.overlayResult.classList.add('hidden');
+    this.els.overlayAdventure?.classList.add('hidden');
+    this._stopEvoPreview();
     this.els.overlayHelp.classList.add('hidden');
     this.els.overlaySettings.classList.add('hidden');
     this.els.overlayConfirm.classList.add('hidden');
@@ -244,30 +300,51 @@ export class GameUI {
     const save = this.save;
     const run = save.run && save.run.active ? save.run : null;
     const runPrefix = run && run.levelId === 'ice' ? '冰雪洞穴 · ' : '';
+    const runTotal = run ? (run.levelId === 'ice' ? 4 : 4) : 4;
 
     if (run) {
       this.els.btnContinue.disabled = false;
-      this.els.continueSub.textContent = `${runPrefix}第 ${Math.min(4, (run.checkpointIndex || 0) + 1)} 段 · ${run.coins || 0} 金币`;
+      this.els.continueSub.textContent = `${runPrefix}第 ${Math.min(runTotal, (run.checkpointIndex || 0) + 1)} 段 · ${run.coins || 0} 金币`;
     } else {
       this.els.btnContinue.disabled = true;
       this.els.continueSub.textContent = '暂无存档';
     }
 
+    // 成长信息（金币钱包 / 进化阶段）
+    const evo = getEvolution(save.evo || 1);
+    if (this.els.menuWallet) this.els.menuWallet.textContent = String(Math.max(0, Number(save.wallet) || 0));
+    if (this.els.menuEvoName) this.els.menuEvoName.textContent = evo.name;
+    if (this.els.menuEvoLv) this.els.menuEvoLv.textContent = `Lv.${evo.level}`;
+    if (this.els.menuEvoDot) this.els.menuEvoDot.style.background = evo.palette.body;
+
+    // 冰雪洞穴：按顺序解锁；未解锁时显示条件，点击给出提示
     const ice = save.levels?.ice;
-    const iceCleared = Boolean(ice?.cleared);
-    if (this.els.iceLevelSub) this.els.iceLevelSub.textContent = iceCleared ? '已通关' : 'FROST';
-    this.els.btnLevelIce?.classList.toggle('is-cleared', iceCleared);
+    const iceCleared = Boolean(ice?.cleared || ice?.best);
+    const iceUnlocked = isLevelUnlocked(save, 'ice');
+    const iceWorld = getWorldByLevel('ice');
+    if (this.els.iceLevelSub) {
+      this.els.iceLevelSub.textContent = iceCleared ? '已通关' : iceUnlocked ? 'FROST' : 'LOCKED';
+    }
+    if (this.els.btnLevelIce) {
+      this.els.btnLevelIce.classList.toggle('is-cleared', iceCleared);
+      this.els.btnLevelIce.classList.toggle('is-locked', !iceUnlocked);
+      this.els.btnLevelIce.setAttribute(
+        'aria-label',
+        iceUnlocked ? `冰雪洞穴${iceCleared ? '（已通关）' : ''}` : `冰雪洞穴（未解锁：${iceWorld?.unlock?.text || '先通关微光森林'}）`
+      );
+    }
+    if (this.els.iceLockTag) this.els.iceLockTag.hidden = iceUnlocked;
     const iceNewTag = this.els.btnLevelIce?.querySelector('.tag-new');
     if (iceNewTag) iceNewTag.style.display = iceCleared ? 'none' : '';
-    const iceLine = ice?.best ? `<div class="record-sub">冰雪洞穴 最佳 ${ice.best.score} 分</div>` : '';
+    const iceLine = ice?.best ? `<div class="record-sub">冰雪洞穴 最佳 ${ice.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'ice'))}</div>` : '';
 
     const totalCoins = save.stats?.totalCoins || 0;
     const wins = save.stats?.wins || 0;
     const best = save.best;
     if (best) {
       this.els.homeRecord.innerHTML = `
-        <div class="record-line"><span class="record-tag">最佳纪录</span><span>${best.score} 分</span></div>
-        <div class="record-sub">用时 ${formatTime(best.time)} · 金币 ${best.coins} · 星星果实 ${best.fruits}/${best.fruitTotal || FRUIT_TOTAL}</div>
+        <div class="record-line"><span class="record-tag">冒险日志 · 最佳纪录</span><span>${best.score} 分</span></div>
+        <div class="record-sub">用时 ${formatTime(best.time)} · 金币 ${best.coins} · 星星果实 ${best.fruits}/${best.fruitTotal || FRUIT_TOTAL} · ${'★'.repeat(getLevelStars(save, 'forest'))}</div>
         <div class="record-sub">累计金币 ${totalCoins} · 已通关 ${wins} 次</div>
         ${iceLine}
       `;
@@ -338,16 +415,25 @@ export class GameUI {
       }
     }
 
-    // 技能冷却
-    for (const key of ['dash', 'attack', 'fire']) {
+    // 技能冷却（护盾仅进化 Lv.3 后显示）
+    const shieldEl = this.skillEls.shield;
+    if (shieldEl) {
+      const unlocked = Boolean(info.shield && info.shield.unlocked);
+      if (cache.shieldUnlocked !== unlocked) {
+        cache.shieldUnlocked = unlocked;
+        shieldEl.classList.toggle('hidden', !unlocked);
+      }
+    }
+    for (const key of ['dash', 'attack', 'fire', 'shield']) {
       const el = this.skillEls[key];
       const st = info[key];
       if (!el || !st) continue;
+      if (key === 'shield' && !st.unlocked) continue;
       const cooling = st.cd > 0.03;
       const active = Boolean(st.active);
       const ratio = cooling ? clamp(1 - st.cd / st.max, 0, 1) : 1;
       const stateKey = active ? 'active' : cooling ? 'cooling' : 'ready';
-      const text = active ? '发动' : cooling ? `${Math.max(0, st.cd).toFixed(1)}s` : '就绪';
+      const text = active ? (key === 'shield' ? '展开' : '发动') : cooling ? `${Math.max(0, st.cd).toFixed(1)}s` : '就绪';
       const prev = this.skillState[key] || {};
       if (prev.stateKey !== stateKey) {
         el.classList.toggle('cooling', stateKey === 'cooling');
@@ -464,6 +550,8 @@ export class GameUI {
     this.els.touch.classList.add('hidden');
     this.els.fx.classList.remove('hit');
     this.els.overlayPause.classList.add('hidden');
+    this.els.overlayAdventure?.classList.add('hidden');
+    this._stopEvoPreview();
     this.els.bossBar.classList.add('hidden');
 
     const panel = this.els.resultPanel;
@@ -471,11 +559,14 @@ export class GameUI {
     const isIce = result.levelId === 'ice';
     panel.classList.toggle('is-win', won);
     panel.classList.toggle('is-lose', !won);
+    panel.classList.toggle('has-next', Boolean(won && result.nextUnlocked && result.nextLevelId));
+
+    this._resultNextLevel = won && result.nextUnlocked && result.nextLevelId ? result.nextLevelId : null;
 
     if (won) {
       const iceDesc = result.chestOpened
-        ? '小恐龙豆豆用冰晶钥匙解开了晶柱结界，穿过霜之门，还顺手找到了隐藏宝箱！'
-        : '小恐龙豆豆用冰晶钥匙解开了晶柱结界，穿过霜之门，霜语冰窟重现光芒。';
+        ? '小恐龙豆豆用冰晶钥匙解开了晶柱结界，击败冰霜巨兽，穿过霜之门，还顺手找到了隐藏宝箱！'
+        : '小恐龙豆豆用冰晶钥匙解开了晶柱结界，击败冰霜巨兽，穿过霜之门，霜语冰窟重现光芒。';
       this.els.resultKicker.textContent = isIce ? 'STAGE CLEAR' : 'ADVENTURE COMPLETE';
       this.els.resultTitle.textContent = isIce ? '洞穴通关！' : '冒险成功！';
       this.els.resultDesc.textContent = isIce
@@ -483,24 +574,62 @@ export class GameUI {
         : result.chestOpened
           ? '小恐龙豆豆抵达了森林之门，还顺手找到了隐藏宝箱！'
           : '小恐龙豆豆抵达了传说中的森林之门，微光森林恢复了平静。';
+
+      // 星级与达成条件
+      const stars = Math.max(1, Math.min(3, Number(result.stars) || 1));
+      const detail = result.starDetail || { clear: true, fruits: false, time: false };
+      this.els.resultStars.innerHTML = `
+        <div class="stars-row" aria-label="通关星级 ${stars} / 3">
+          ${[1, 2, 3].map((i) => `<span class="star ${i <= stars ? 'is-on' : ''}">★</span>`).join('')}
+        </div>
+        <div class="stars-detail">
+          <span class="${detail.clear !== false ? 'ok' : ''}">通关</span>
+          <span class="${detail.fruits ? 'ok' : ''}">集齐果实 ${result.fruits}/${result.fruitTotal}</span>
+          <span class="${detail.time ? 'ok' : ''}">限时 ${formatTime(result.parTime || 120)} 内</span>
+        </div>
+      `;
+
       this.els.resultStats.innerHTML = `
         <div class="result-stat"><span class="stat-label">金币</span><span class="stat-value">${result.coins}</span></div>
         <div class="result-stat is-highlight"><span class="stat-label">星星果实</span><span class="stat-value">${result.fruits}<small> / ${result.fruitTotal}</small></span></div>
         <div class="result-stat"><span class="stat-label">通关时间</span><span class="stat-value">${formatTime(result.time)}</span></div>
       `;
+      const rewardParts = [`通关 +${result.clearBonus ?? 0}`, `星级 +${result.starBonus ?? 0}`];
+      if (result.firstClearBonus) rewardParts.push(`首通 +${result.firstClearBonus}`);
       this.els.resultScore.innerHTML = `
         <span>${isIce ? '本关得分' : '总得分'}</span><strong>${result.score}</strong>
         ${result.isNewBest
           ? '<span class="new-record">NEW RECORD</span>'
           : `<span>历史最佳 ${result.bestScore}</span>`}
         <span>时间奖励 +${result.timeBonus ?? 0}</span>
+        <span class="score-reward">金币奖励 +${result.rewardTotal ?? 0}（${rewardParts.join(' · ')}）· 钱包 ${result.wallet ?? 0}</span>
       `;
       this.els.btnResultRetry.textContent = '重新挑战';
       this.els.btnResultHome.textContent = '返回首页';
+
+      // 解锁与徽章提示
+      const badgeNames = (result.badgesEarned || [])
+        .map((id) => BADGES.find((b) => b.id === id)?.name)
+        .filter(Boolean);
+      const badgeHtml = badgeNames.length
+        ? `<div class="result-badges">获得徽章：${badgeNames.join('、')}</div>`
+        : '';
+      let unlockMain = '';
+      if (result.nextUnlocked && result.nextLevelId) {
+        const nextDef = getLevelDef(result.nextLevelId);
+        const world = getWorldByLevel(result.nextLevelId);
+        unlockMain = `<div class="unlock-main"><span class="unlock-badge">新关卡解锁</span>${world?.chapter || ''}「${nextDef.name}」已开放！</div>`;
+      } else if (isIce) {
+        unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">旅程继续</span>第三章「远古火山」正在开发中，敬请期待</div>';
+      } else {
+        unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">已通关</span>可重玩本关刷新星级与最佳成绩</div>';
+      }
+      this.els.resultUnlock.innerHTML = `${unlockMain}<div class="unlock-note">本次拾取 ${result.coins} 金币已计入钱包 · 当前钱包 ${result.wallet ?? 0}</div>${badgeHtml}`;
     } else {
       this.els.resultKicker.textContent = 'ADVENTURE FAILED';
       this.els.resultTitle.textContent = '游戏结束';
       this.els.resultDesc.textContent = `小恐龙豆豆在${result.zoneName || '森林'}倒下了……别灰心，调整节奏再试一次吧！`;
+      this.els.resultStars.innerHTML = '';
       this.els.resultStats.innerHTML = `
         <div class="result-stat"><span class="stat-label">本次金币</span><span class="stat-value">${result.coins}</span></div>
         <div class="result-stat"><span class="stat-label">星星果实</span><span class="stat-value">${result.fruits}<small> / ${result.fruitTotal}</small></span></div>
@@ -510,8 +639,16 @@ export class GameUI {
         <span>本次冒险止步于</span><span class="result-zone">${result.zoneName || '微光森林'}</span>
         <span>下一次一定能走得更远！</span>
       `;
+      this.els.resultUnlock.innerHTML = `<div class="unlock-note">本次拾取的金币 +${result.walletGained ?? result.coins ?? 0} 已存入钱包（当前 ${this.save.wallet ?? 0}）</div>`;
       this.els.btnResultRetry.textContent = '重新挑战';
       this.els.btnResultHome.textContent = '返回主菜单';
+    }
+
+    // 继续冒险按钮：仅当下一关已解锁时出现
+    if (this.els.btnResultNext) {
+      const showNext = Boolean(this._resultNextLevel);
+      this.els.btnResultNext.classList.toggle('hidden', !showNext);
+      if (showNext) this.els.btnResultNext.textContent = '继续冒险';
     }
 
     this.els.stage.dataset.screen = 'result';
@@ -519,7 +656,8 @@ export class GameUI {
     if (this._resultFocusTimer) window.clearTimeout(this._resultFocusTimer);
     this._resultFocusTimer = window.setTimeout(() => {
       if (!this.els.overlayResult.classList.contains('hidden')) {
-        this.els.btnResultRetry.focus({ preventScroll: true });
+        const target = this.els.btnResultNext && !this.els.btnResultNext.classList.contains('hidden') ? this.els.btnResultNext : this.els.btnResultRetry;
+        target.focus({ preventScroll: true });
       }
       this._resultFocusTimer = null;
     }, 60);
@@ -560,7 +698,8 @@ export class GameUI {
     els.btnStart.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.click();
-      this.game.newGame();
+      // 连续冒险：从当前应挑战的关卡开始（未通关森林 → 森林；已通关森林 → 冰雪洞穴）
+      this.game.newGame(currentAdventureLevel(this.save));
     });
     els.btnContinue.addEventListener('click', () => {
       if (els.btnContinue.disabled) return;
@@ -576,8 +715,49 @@ export class GameUI {
     });
     els.btnLevelIce?.addEventListener('click', () => {
       this.audio.unlock();
+      if (!isLevelUnlocked(this.save, 'ice')) {
+        const world = getWorldByLevel('ice');
+        this.audio.click();
+        this.toast(`冰雪洞穴尚未解锁：${world?.unlock?.text || '先通关微光森林'}`, 'warn', 2400);
+        this.openAdventure('map');
+        return;
+      }
       this.audio.click();
       this.game.newGame('ice');
+    });
+    // 冒险手册入口：世界地图 / 进化 / 收藏
+    els.btnMap?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.openAdventure('map');
+    });
+    els.btnEvo?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.openAdventure('evo');
+    });
+    els.btnCodex?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.openAdventure('codex');
+    });
+    // 冒险手册内的动态按钮（委托）
+    els.advBody?.addEventListener('click', (event) => {
+      const target = event.target && typeof event.target.closest === 'function' ? event.target.closest('[data-adv-action]') : null;
+      if (!target || target.disabled) return;
+      this._handleAdventureAction(target.dataset.advAction, target);
+    });
+    // 冒险手册标签页
+    document.querySelectorAll('.adv-tab').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        this.audio.click();
+        this._advTab = tabBtn.dataset.tab || 'map';
+        this._renderAdventure();
+      });
+    });
+    // 触屏 / 点击护盾技能条（Lv.3 解锁后显示）
+    els.skillShield?.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      if (this.game.state === 'playing' && this.save.evo >= 3) {
+        this.input.pressed.add('shield');
+      }
     });
     els.btnHelp.addEventListener('click', () => {
       this.audio.unlock();
@@ -630,6 +810,11 @@ export class GameUI {
       this.audio.click();
       this.game.returnToHome();
     });
+    els.btnResultNext?.addEventListener('click', () => {
+      if (!this._resultNextLevel) return;
+      this.audio.click();
+      this.game.startLevelFromResult(this._resultNextLevel);
+    });
 
     // 通用关闭按钮
     document.querySelectorAll('[data-close]').forEach((button) => {
@@ -651,6 +836,7 @@ export class GameUI {
     backdropClose(els.overlayHelp, 'help');
     backdropClose(els.overlaySettings, 'settings');
     backdropClose(els.overlayConfirm, 'confirm');
+    if (els.overlayAdventure) backdropClose(els.overlayAdventure, 'adventure');
 
     // 设置：实时生效
     els.setSfx.addEventListener('input', () => {
@@ -697,11 +883,325 @@ export class GameUI {
       } else if (!els.overlaySettings.classList.contains('hidden')) {
         event.preventDefault();
         this._closeModal('settings');
+      } else if (els.overlayAdventure && !els.overlayAdventure.classList.contains('hidden')) {
+        event.preventDefault();
+        this._closeModal('adventure');
       } else if (!els.overlayHelp.classList.contains('hidden')) {
         event.preventDefault();
         this._closeModal('help');
       }
     });
+  }
+
+  // ================================================================== 冒险手册（世界地图 / 关卡 / 进化 / 收藏）
+
+  openAdventure(tab = 'map') {
+    this.audio.click();
+    this._advTab = tab;
+    this.els.overlayAdventure.classList.remove('hidden');
+    this._renderAdventure();
+  }
+
+  _renderAdventure() {
+    const save = this.save;
+    const tab = this._advTab || 'map';
+    const evo = getEvolution(save.evo || 1);
+    if (this.els.advWallet) this.els.advWallet.textContent = String(Math.max(0, Number(save.wallet) || 0));
+    if (this.els.advEvoChip) this.els.advEvoChip.textContent = `Lv.${evo.level} · ${evo.name}`;
+    const meta = {
+      map: ['WORLD MAP', '世界地图'],
+      levels: ['LEVEL SELECT', '关卡选择'],
+      evo: ['EVOLUTION', '进化'],
+      codex: ['COLLECTION', '收藏'],
+    }[tab] || ['WORLD MAP', '世界地图'];
+    if (this.els.advKicker) this.els.advKicker.textContent = meta[0];
+    if (this.els.advTitle) this.els.advTitle.textContent = meta[1];
+    document.querySelectorAll('.adv-tab').forEach((btn) => {
+      const on = btn.dataset.tab === tab;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    if (!this.els.advBody) return;
+    if (tab === 'levels') this.els.advBody.innerHTML = this._advLevelsHtml();
+    else if (tab === 'evo') this.els.advBody.innerHTML = this._advEvoHtml();
+    else if (tab === 'codex') this.els.advBody.innerHTML = this._advCodexHtml();
+    else this.els.advBody.innerHTML = this._advMapHtml();
+    if (tab === 'evo') this._startEvoPreview();
+    else this._stopEvoPreview();
+  }
+
+  _advMapHtml() {
+    const save = this.save;
+    const current = currentAdventureLevel(save);
+    const nodes = WORLDS.map((w) => {
+      const ready = w.status === 'ready' && w.levelId;
+      const unlocked = ready ? isLevelUnlocked(save, w.levelId) : false;
+      const cleared = ready ? isLevelCleared(save, w.levelId) : false;
+      const best = ready ? getBestRecord(save, w.levelId) : null;
+      const stars = ready ? getLevelStars(save, w.levelId) : 0;
+      const state = !ready ? 'wip' : cleared ? 'cleared' : unlocked ? 'open' : 'locked';
+      const statusText = state === 'cleared' ? '已通关' : state === 'open' ? (current === w.levelId ? '当前目标' : '可进入') : state === 'locked' ? '未解锁' : '开发中';
+      const cond =
+        state === 'cleared'
+          ? `最佳 ${best?.score ?? 0} 分`
+          : state === 'open'
+            ? w.unlock?.text || '点击出发'
+            : w.unlock?.text || '';
+      const starsHtml = state === 'cleared' ? `<span class="mini-stars" aria-label="${stars} 星">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>` : '';
+      return `
+        <button class="world-node is-${state}" data-adv-action="enter-world" data-world="${w.id}" type="button">
+          <span class="world-step">${w.order}</span>
+          <span class="world-scene world-scene-${w.id}" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="world-chapter">${w.chapter}</span>
+          <strong class="world-name">${w.name}</strong>
+          <span class="world-en">${w.en}</span>
+          <span class="world-desc">${w.desc}</span>
+          <span class="world-meta"><span class="world-status">${statusText}</span>${starsHtml}</span>
+          <span class="world-cond">${cond}</span>
+        </button>`;
+    }).join('');
+    return `
+      <div class="world-route">${nodes}</div>
+      <p class="adv-foot">通关一个世界后解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。</p>
+    `;
+  }
+
+  _advLevelsHtml() {
+    const save = this.save;
+    const cards = WORLDS.map((w) => {
+      const ready = w.status === 'ready' && w.levelId;
+      if (!ready) {
+        return `
+          <div class="level-card is-wip" data-world="${w.id}">
+            <div class="level-card-top">
+              <span class="level-no">${w.order}-1</span>
+              <div class="level-title"><strong class="level-name">${w.name}</strong><span class="level-chapter">${w.chapter} · ${w.en}</span></div>
+              <span class="level-status">开发中</span>
+            </div>
+            <p class="level-desc">${w.desc}</p>
+            <div class="level-special"><b>解锁条件</b> ${w.unlock?.text || '开发中'}</div>
+            <button class="btn btn-ghost btn-level-enter" data-adv-action="enter-level" data-level="${w.id}" type="button">开发中</button>
+          </div>`;
+      }
+      const def = getLevelDef(w.levelId);
+      const unlocked = isLevelUnlocked(save, w.levelId);
+      const cleared = isLevelCleared(save, w.levelId);
+      const stars = getLevelStars(save, w.levelId);
+      const best = getBestRecord(save, w.levelId);
+      const state = cleared ? 'cleared' : unlocked ? 'open' : 'locked';
+      return `
+        <div class="level-card is-${state}" data-level="${def.id}">
+          <div class="level-card-top">
+            <span class="level-no">${w.order}-1</span>
+            <div class="level-title"><strong class="level-name">${def.name}</strong><span class="level-chapter">${w.chapter} · ${def.en}</span></div>
+            <span class="level-status">${cleared ? '已通关' : unlocked ? '可挑战' : '未解锁'}</span>
+          </div>
+          <p class="level-desc">${def.desc}</p>
+          <div class="level-stars">
+            ${[1, 2, 3].map((i) => `<span class="star ${i <= stars ? 'is-on' : ''}">★</span>`).join('')}
+            <span class="level-stars-label">${cleared ? `星级 ${stars}/3` : '尚未通关'}</span>
+          </div>
+          <div class="level-best">${best ? `最高成绩 ${best.score} 分 · ${formatTime(best.time)} · 果实 ${best.fruits}/${best.fruitTotal || FRUIT_TOTAL}` : '最高成绩 ——'}</div>
+          <div class="level-special"><b>特殊挑战</b> ${def.special || ''}</div>
+          <button class="btn ${state === 'locked' ? 'btn-ghost' : 'btn-primary'} btn-level-enter" data-adv-action="enter-level" data-level="${def.id}" type="button">${cleared ? '重玩本关' : state === 'open' ? '进入关卡' : '未解锁'}</button>
+          ${state === 'locked' ? `<div class="level-lock">${w.unlock?.text || ''}</div>` : ''}
+        </div>`;
+    }).join('');
+    return `<div class="level-grid">${cards}</div>`;
+  }
+
+  _advEvoHtml() {
+    const save = this.save;
+    const evo = getEvolution(save.evo || 1);
+    const next = getNextEvolution(save);
+    const mods = getPlayerMods(save);
+    const wallet = Math.max(0, Number(save.wallet) || 0);
+    const reqMet = !next || !next.requires || isLevelCleared(save, next.requires.levelId);
+    let actionHtml = '';
+    if (next) {
+      const canEvolve = reqMet && wallet >= next.cost;
+      actionHtml = `
+        <button class="btn btn-primary btn-evolve" data-adv-action="evolve" type="button" ${canEvolve ? '' : 'disabled'}>进化为 ${next.name} · ${next.cost} 金币</button>
+        <div class="evo-req ${reqMet ? 'ok' : ''}">${next.requires ? `${reqMet ? '✓ ' : '✗ '}${next.requires.text}` : ''} · 当前金币 ${wallet}</div>`;
+    } else {
+      actionHtml = '<div class="evo-max">已达到最高进化 · 霜焰龙</div>';
+    }
+    const skillsHtml = SKILLS.map((sk) => {
+      const on = (Number(save.evo) || 1) >= sk.unlockEvo;
+      return `
+        <div class="skill-card ${on ? 'is-on' : 'is-off'}">
+          <span class="skill-ico">${on ? '✦' : '○'}</span>
+          <div class="skill-card-body">
+            <div class="skill-card-head"><strong>${sk.name}</strong><kbd>${sk.key}</kbd><span class="skill-tag">${on ? '已解锁' : `进化 Lv.${sk.unlockEvo}`}</span></div>
+            <p>${sk.desc}</p>
+          </div>
+        </div>`;
+    }).join('');
+    const upgradesHtml = UPGRADES.map((u) => {
+      const lv = getUpgradeLevel(save, u.id);
+      const cost = getUpgradeCost(save, u.id);
+      const maxed = cost === null;
+      const cur = u.effect(lv);
+      const nextTxt = maxed ? '' : ` → ${u.effect(lv + 1)}`;
+      const disabled = maxed || wallet < cost;
+      return `
+        <div class="upgrade-row">
+          <div class="upgrade-info">
+            <div class="upgrade-head"><strong>${u.name}</strong><span class="upgrade-lv">Lv.${lv}/${u.max}</span></div>
+            <div class="upgrade-effect">${cur}${nextTxt}</div>
+          </div>
+          <button class="btn btn-secondary btn-upgrade" data-adv-action="upgrade" data-upgrade="${u.id}" type="button" ${disabled ? 'disabled' : ''}>${maxed ? '已满级' : `${cost} 金币`}</button>
+        </div>`;
+    }).join('');
+    return `
+      <div class="evo-layout">
+        <div class="evo-left">
+          <div class="evo-stage"><div class="evo-glow" aria-hidden="true"></div><canvas id="evo-preview" width="220" height="210" aria-label="恐龙进化预览"></canvas></div>
+          <div class="evo-name"><strong>${evo.name}</strong><span>${evo.en} · Lv.${evo.level}</span></div>
+          <p class="evo-desc">${evo.desc}</p>
+          <div class="evo-perk">${evo.perk}</div>
+          <div class="evo-action">${actionHtml}</div>
+          <div class="evo-stats"><span>生命 ${mods.maxHp}</span><span>冲刺 ${mods.dashCooldown.toFixed(2)}s</span><span>吐息 ${mods.fireDamage}</span><span>滑翔 ${mods.glide ? '已解锁' : '未解锁'}</span><span>护盾 ${mods.shield ? '已解锁' : '未解锁'}</span></div>
+        </div>
+        <div class="evo-right">
+          <h3 class="evo-h">技能</h3>
+          <div class="skill-list">${skillsHtml}</div>
+          <h3 class="evo-h">金币升级</h3>
+          <div class="upgrade-list">${upgradesHtml}</div>
+        </div>
+      </div>`;
+  }
+
+  _advCodexHtml() {
+    const save = this.save;
+    const badgesOn = BADGES.filter((b) => hasBadge(save, b.id)).length;
+    const codexOn = ENEMY_CODEX.filter((e) => hasCodexEntry(save, e.id)).length;
+    const evo = getEvolution(save.evo || 1);
+    const stats = `
+      <div class="codex-stats">
+        <div class="codex-stat"><span>金币钱包</span><strong>${save.wallet || 0}</strong></div>
+        <div class="codex-stat"><span>通关次数</span><strong>${save.stats?.wins || 0}</strong></div>
+        <div class="codex-stat"><span>进化阶段</span><strong>Lv.${evo.level} ${evo.name}</strong></div>
+        <div class="codex-stat"><span>徽章 / 图鉴</span><strong>${badgesOn}/${BADGES.length} · ${codexOn}/${ENEMY_CODEX.length}</strong></div>
+      </div>`;
+    const badges = BADGES.map((b) => {
+      const on = hasBadge(save, b.id);
+      return `
+        <div class="badge-card ${on ? 'is-on' : 'is-off'}">
+          <span class="badge-ico">${on ? '★' : '☆'}</span>
+          <div><strong>${b.name}</strong><p>${b.desc}</p></div>
+        </div>`;
+    }).join('');
+    const codex = ENEMY_CODEX.map((e) => {
+      const on = hasCodexEntry(save, e.id);
+      return `
+        <div class="codex-card ${on ? 'is-on' : 'is-off'}">
+          <strong>${on ? e.name : '？？？'}</strong>
+          <p>${on ? e.desc : '尚未在冒险中遭遇'}</p>
+        </div>`;
+    }).join('');
+    return `
+      ${stats}
+      <div class="codex-cols">
+        <div><h3 class="evo-h">冒险徽章</h3><div class="badge-grid">${badges}</div></div>
+        <div><h3 class="evo-h">敌人图鉴</h3><div class="codex-grid">${codex}</div></div>
+      </div>`;
+  }
+
+  _startEvoPreview() {
+    this._stopEvoPreview();
+    const canvas = document.getElementById('evo-preview');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const evo = Math.max(1, Math.min(MAX_EVO, Math.round(Number(this.save.evo) || 1)));
+    ctx.imageSmoothingEnabled = false;
+    const t0 = performance.now();
+    const draw = () => {
+      if (this.els.overlayAdventure.classList.contains('hidden') || this._advTab !== 'evo' || !document.getElementById('evo-preview')) {
+        this._evoRaf = null;
+        return;
+      }
+      const t = (performance.now() - t0) / 1000;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'rgba(6, 22, 34, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(110, 198, 58, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawDino(ctx, 110, 196, { p: 4, facing: 1, state: 'idle', time: t, evo });
+      this._evoRaf = requestAnimationFrame(draw);
+    };
+    draw();
+  }
+
+  _stopEvoPreview() {
+    if (this._evoRaf) {
+      cancelAnimationFrame(this._evoRaf);
+      this._evoRaf = null;
+    }
+  }
+
+  _handleAdventureAction(action, el) {
+    const save = this.save;
+    if (action === 'enter-world') {
+      const world = getWorldDef(el.dataset.world);
+      if (!world) return;
+      if (world.status !== 'ready' || !world.levelId) {
+        this.toast(`${world.name}仍在开发中，下一阶段开放，敬请期待`, 'info', 2300);
+        return;
+      }
+      if (!isLevelUnlocked(save, world.levelId)) {
+        this.toast(`尚未解锁：${world.unlock?.text || '先通关上一章'}`, 'warn', 2400);
+        return;
+      }
+      this._closeModal('adventure');
+      this.game.newGame(world.levelId);
+      return;
+    }
+    if (action === 'enter-level') {
+      const id = el.dataset.level;
+      const world = getWorldByLevel(id) || getWorldDef(id);
+      if (!world || world.status !== 'ready' || !world.levelId) {
+        this.toast(`${world?.name || '该世界'}仍在开发中，敬请期待`, 'info', 2300);
+        return;
+      }
+      if (!isLevelUnlocked(save, id)) {
+        this.toast(`尚未解锁：${world.unlock?.text || '先通关上一章'}`, 'warn', 2400);
+        return;
+      }
+      this._closeModal('adventure');
+      this.game.newGame(id);
+      return;
+    }
+    if (action === 'evolve') {
+      const res = evolveDino(save);
+      if (!res.ok) {
+        this.toast(res.reason, 'warn', 2300);
+        return;
+      }
+      this.saveSystem.save(save);
+      this.game.refreshMods?.();
+      this.audio.checkpoint?.();
+      const skill = SKILLS.find((s) => s.id === res.evo.unlockSkill);
+      this.toast(`进化成功！豆豆进化为「${res.evo.name}」${skill ? `，解锁「${skill.name}」` : ''}`, 'success', 3200);
+      this._renderAdventure();
+      this.syncHome();
+      return;
+    }
+    if (action === 'upgrade') {
+      const id = el.dataset.upgrade;
+      const res = buyUpgrade(save, id);
+      if (!res.ok) {
+        this.toast(res.reason, 'warn', 2300);
+        return;
+      }
+      this.saveSystem.save(save);
+      this.game.refreshMods?.();
+      this.audio.coin?.();
+      const def = getUpgradeDef(id);
+      this.toast(`${def.name} 升至 Lv.${res.level}！`, 'success', 2200);
+      this._renderAdventure();
+      this.syncHome();
+    }
   }
 
   openHelp() {
@@ -712,10 +1212,14 @@ export class GameUI {
 
   _closeModal(name) {
     const map = {
+      adventure: this.els.overlayAdventure,
       help: this.els.overlayHelp,
       settings: this.els.overlaySettings,
       confirm: this.els.overlayConfirm,
     };
+    if (name === 'adventure') {
+      this._stopEvoPreview();
+    }
     if (name === 'settings') {
       // 关闭设置时，确认框也一并关闭
       this.els.overlayConfirm.classList.add('hidden');

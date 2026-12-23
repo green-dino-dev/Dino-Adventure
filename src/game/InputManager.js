@@ -14,6 +14,7 @@ const KEY_MAP = {
   ShiftRight: 'dash',
   KeyJ: 'attack',
   KeyK: 'fire',
+  KeyL: 'shield',
   Escape: 'pause',
 };
 

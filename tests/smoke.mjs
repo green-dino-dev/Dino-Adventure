@@ -1201,6 +1201,20 @@ try {
   // ================================================================ 8c. 2.0 冰雪洞穴与手感反馈
   await step('8c. 2.0 冰雪洞穴关卡与手感反馈', async () => {
     const ictx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    // 2.1 起关卡按顺序解锁：先写入“已通关微光森林”的合法存档，再验证冰雪洞穴（保留 2.0 冰洞基线）
+    await ictx.addInitScript(() => {
+      if (!localStorage.getItem('dino-adventure-save-v1')) {
+        localStorage.setItem('dino-adventure-save-v1', JSON.stringify({
+          version: 1,
+          settings: { sfx: 0.7, music: 0.35, muted: false },
+          stats: { totalCoins: 30, wins: 1, runsStarted: 1 },
+          completed: true,
+          best: { score: 1234, time: 90, coins: 20, fruits: 3, fruitTotal: 8, completedAt: 1797989000000 },
+          levels: { forest: { cleared: true, best: null, stars: 2 }, ice: { cleared: false, best: null, stars: 0 } },
+          run: null,
+        }));
+      }
+    });
     const ip = await ictx.newPage();
     watch(ip);
     await gotoRetry(ip, BASE, { waitUntil: 'networkidle' });
@@ -1243,21 +1257,46 @@ try {
     });
     check('桌面端 HUD 区域名牌不与统计栏重叠', hudFit.clear, JSON.stringify(hudFit));
 
-    // —— 手感：起跳拉伸 → 落地挤压
+    // —— 手感：起跳拉伸 → 落地挤压（页面内逐帧采样峰值，避免跨进程读取错过瞬时形变）
     await blur(ip);
+    const stretchPromise = ip.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const t0 = performance.now();
+          let max = 0;
+          const tick = () => {
+            const v = window.__DINO__?.debug.snapshot().player?.stretch || 0;
+            if (v > max) max = v;
+            if (performance.now() - t0 > 600) resolve(max);
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        })
+    );
+    await ip.waitForTimeout(40);
     await ip.keyboard.press('Space');
-    let stretchPeak = 0;
-    try {
-      await waitFn(ip, () => { const s = window.__DINO__.debug.snapshot(); return s.player.stretch > 0.1; }, null, 800);
-      stretchPeak = (await snap(ip)).player.stretch;
-    } catch {}
-    check('起跳瞬间角色有纵向拉伸反馈', stretchPeak > 0.1, `stretch=${stretchPeak}`);
-    let squashPeak = 0;
-    try {
-      await waitFn(ip, () => { const s = window.__DINO__.debug.snapshot(); return s.player.squash > 0.15; }, null, 2500);
-      squashPeak = (await snap(ip)).player.squash;
-    } catch {}
-    check('落地瞬间角色有横向挤压反馈', squashPeak > 0.15, `squash=${squashPeak}`);
+    const stretchPeak = await stretchPromise;
+    check('起跳瞬间角色有纵向拉伸反馈', stretchPeak > 0.1, `stretch=${Number(stretchPeak).toFixed(2)}`);
+    // 落地挤压：同样在页面内逐帧采样峰值
+    await ip.waitForTimeout(200);
+    const squashPromise = ip.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const t0 = performance.now();
+          let max = 0;
+          const tick = () => {
+            const v = window.__DINO__?.debug.snapshot().player?.squash || 0;
+            if (v > max) max = v;
+            if (performance.now() - t0 > 1500) resolve(max);
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        })
+    );
+    await ip.waitForTimeout(40);
+    await ip.keyboard.press('Space');
+    const squashPeak = await squashPromise;
+    check('落地瞬间角色有横向挤压反馈', squashPeak > 0.15, `squash=${Number(squashPeak).toFixed(2)}`);
     await ip.waitForTimeout(250);
 
     // —— 近战命中顿帧：靠近 slime_1 尾击
@@ -1321,8 +1360,10 @@ try {
     check('冰柱经历预警→坠落→碎裂，并砸中玩家造成伤害', sawWarn && sawFall && sawGone && hpAfterIcicle < 5, JSON.stringify({ sawWarn, sawFall, sawGone, hp: hpAfterIcicle }));
 
     // 冰柱落在正下方平台上（玩家站在平台下方的地面，不应被穿透伤害）
-    await setHp(ip, 5);
+    // 先清除附近驻守的冰霜哨兵，并先传送后锁血，避免上一环节冰晶弹在锁血与传送之间命中干扰断言
+    await ip.evaluate(() => window.__DINO__.debug.hurtEnemy('frost_2', 99));
     await tp(ip, 3660);
+    await setHp(ip, 5);
     let platIcicleGone = false;
     try {
       await waitFn(ip, () => window.__DINO__.debug.snapshot().icicles.some((i) => i.id === 'icicle_5' && i.state === 'gone'), null, 3200);
@@ -1401,10 +1442,72 @@ try {
     const c1 = await snap(ip);
     const hudCrystal = { t: await text(ip, '#hud-crystal-count'), cls: await ip.evaluate(() => document.getElementById('hud-crystal').className) };
     check(
-      '拾取冰晶钥匙后晶柱结界与霜之门开启、HUD 冰晶变为 1/1',
-      tookCrystal && c1.barrierOpen === true && c1.gateOpen === true && hudCrystal.t === '1/1' && hudCrystal.cls.includes('is-complete'),
+      '拾取冰晶钥匙后 HUD 冰晶变为 1/1，但冰霜巨兽未击败前结界与霜之门仍关闭',
+      tookCrystal && c1.barrierOpen === false && c1.gateOpen === false && hudCrystal.t === '1/1' && hudCrystal.cls.includes('is-complete'),
       JSON.stringify({ tookCrystal, barrier: c1.barrierOpen, gate: c1.gateOpen, hud: hudCrystal })
     );
+
+    // —— 踏入圣殿竞技场：唤醒冰霜巨兽（Boss 血条、名称、独立三阶段攻击循环）
+    await setHp(ip, 5);
+    await tp(ip, 4470);
+    let bossAwake = false;
+    let bossInfo = null;
+    try {
+      await waitFn(ip, () => { const s = window.__DINO__.debug.snapshot(); return s.bossAwake === true && s.bossVariant === 'frost'; }, null, 3000);
+      bossAwake = true;
+    } catch {}
+    await ip.waitForTimeout(300);
+    bossInfo = await ip.evaluate(() => ({
+      barVisible: !document.getElementById('boss-bar').classList.contains('hidden'),
+      name: document.getElementById('boss-name').textContent,
+      hpText: document.getElementById('boss-hp-text').textContent,
+    }));
+    check(
+      '取得钥匙后踏入圣殿唤醒冰霜巨兽，Boss 血条显示名称与 24 点生命',
+      bossAwake && bossInfo.barVisible && bossInfo.name.includes('冰霜巨兽') && bossInfo.hpText.startsWith('24'),
+      JSON.stringify({ bossAwake, ...bossInfo })
+    );
+    const seenAttacks = new Set();
+    let sawTelegraph = false;
+    let sawBossShard = false;
+    let sawBossStun = false;
+    const observeStart = Date.now();
+    while (Date.now() - observeStart < 10000) {
+      await setHp(ip, 5);
+      const bs = await snap(ip);
+      const b = bs.enemiesAlive.find((e) => e.id === 'boss');
+      if (b) {
+        if (b.telegraph > 0) {
+          sawTelegraph = true;
+          seenAttacks.add(b.attack);
+        }
+        if (b.attack === 'stun' || b.stunned) sawBossStun = true;
+      }
+      if (bs.enemyProjectiles > 0) sawBossShard = true;
+      if (seenAttacks.size >= 3 && sawBossShard && sawBossStun) break;
+      await ip.waitForTimeout(100);
+    }
+    check(
+      '冰霜巨兽循环使用跳砸 / 冲锋 / 弹幕三种攻击，有清晰前摇、冰晶弹与硬直反击窗口',
+      seenAttacks.has('slam') && seenAttacks.has('charge') && seenAttacks.has('volley') && sawTelegraph && sawBossShard && sawBossStun,
+      JSON.stringify({ attacks: [...seenAttacks], sawTelegraph, sawBossShard, sawBossStun })
+    );
+    await shot(ip, '25-ice-boss.png');
+    // 击败 Boss → 结界与霜之门解除
+    await setHp(ip, 5);
+    await ip.evaluate(() => window.__DINO__.debug.hurtBoss(999));
+    let bossDown = false;
+    try {
+      await waitFn(ip, () => { const s = window.__DINO__.debug.snapshot(); return s.bossDefeated === true && s.barrierOpen === true && s.gateOpen === true; }, null, 2500);
+      bossDown = true;
+    } catch {}
+    const afterBoss = await snap(ip);
+    check(
+      '击败冰霜巨兽后晶柱结界与霜之门开启，Boss 计入已击败',
+      bossDown && afterBoss.bossDefeated && afterBoss.barrierOpen && afterBoss.gateOpen && afterBoss.defeatedIds.includes('boss') && !afterBoss.enemiesAlive.some((e) => e.id === 'boss'),
+      JSON.stringify({ bossDown, barrier: afterBoss.barrierOpen, gate: afterBoss.gateOpen })
+    );
+    await ip.waitForTimeout(350);
 
     // —— 穿过霜之门通关
     await tp(ip, 5060);
@@ -1414,10 +1517,10 @@ try {
     const r1 = v1.lastResult || {};
     check(
       '穿过霜之门通关并写入冰洞独立最佳纪录',
-      v1.state === 'victory' && r1.won === true && r1.levelId === 'ice' && r1.score > 0 && v1.saveLevels?.ice?.cleared === true && v1.saveLevels?.ice?.best?.score === r1.score && v1.saveStats.wins === 1 && v1.saveCompleted === true,
+      v1.state === 'victory' && r1.won === true && r1.levelId === 'ice' && r1.score > 0 && v1.saveLevels?.ice?.cleared === true && v1.saveLevels?.ice?.best?.score === r1.score && v1.saveStats.wins === 2 && v1.saveCompleted === true && r1.stars >= 1 && r1.rewardTotal > 0,
       JSON.stringify({ state: v1.state, won: r1.won, levelId: r1.levelId, score: r1.score, levels: v1.saveLevels, wins: v1.saveStats.wins })
     );
-    check('冰洞通关不覆盖森林最佳纪录', v1.saveBest === null || v1.saveBest === undefined, JSON.stringify(v1.saveBest));
+    check('冰洞通关不覆盖森林最佳纪录', v1.saveBest && v1.saveBest.score === 1234, JSON.stringify(v1.saveBest));
     await waitFn(ip, () => document.getElementById('result-title').textContent.includes('洞穴通关'), null, 4000);
     const rui = {
       title: await text(ip, '#result-title'),
@@ -1429,7 +1532,7 @@ try {
     };
     check(
       '冰洞结算界面文案为洞穴专属（标题/说明/按钮）',
-      rui.title.includes('洞穴通关') && rui.kicker.includes('STAGE CLEAR') && rui.desc.includes('冰晶钥匙') && rui.retry.trim() === '重新挑战' && rui.home.trim() === '返回首页' && rui.scorePrefix.includes('本关得分'),
+      rui.title.includes('洞穴通关') && rui.kicker.includes('STAGE CLEAR') && rui.desc.includes('冰晶钥匙') && rui.desc.includes('冰霜巨兽') && rui.retry.trim() === '重新挑战' && rui.home.trim() === '返回首页' && rui.scorePrefix.includes('本关得分'),
       JSON.stringify({ title: rui.title, kicker: rui.kicker, desc: rui.desc, retry: rui.retry, home: rui.home })
     );
     await shot(ip, '22-ice-result.png');
@@ -1475,19 +1578,8 @@ try {
       JSON.stringify({ panelBottom: bothFit.panelBottom, recordBottom: bothFit.recordBottom, stageBottom: bothFit.stageBottom })
     );
     await shot(ip, '23b-menu-both-records.png');
-    // 恢复为仅冰洞通关的存档，后文从首页进入森林
-    await ip.evaluate(() => {
-      const s = JSON.parse(localStorage.getItem('dino-adventure-save-v1'));
-      s.best = null;
-      s.completed = false;
-      s.stats.wins = 1;
-      localStorage.setItem('dino-adventure-save-v1', JSON.stringify(s));
-    });
-    await reloadRetry(ip, { waitUntil: 'networkidle' });
-    await waitFn(ip, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
-    await ip.waitForTimeout(400);
 
-    // —— 森林关卡仍可从菜单独立进入
+    // —— 森林关卡仍可从菜单独立进入（已通关关卡可重玩）
     await ip.click('#btn-level-forest');
     await waitFn(ip, () => window.__DINO__.state === 'playing', null, 3000);
     await ip.waitForTimeout(350);
@@ -1502,6 +1594,19 @@ try {
       hasTouch: true,
       deviceScaleFactor: 1,
       userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36',
+    });
+    await mctx2.addInitScript(() => {
+      if (!localStorage.getItem('dino-adventure-save-v1')) {
+        localStorage.setItem('dino-adventure-save-v1', JSON.stringify({
+          version: 1,
+          settings: { sfx: 0.7, music: 0.35, muted: false },
+          stats: { totalCoins: 30, wins: 1, runsStarted: 1 },
+          completed: true,
+          best: { score: 1234, time: 90, coins: 20, fruits: 3, fruitTotal: 8, completedAt: 1797989000000 },
+          levels: { forest: { cleared: true, best: null, stars: 2 }, ice: { cleared: false, best: null, stars: 0 } },
+          run: null,
+        }));
+      }
     });
     const mp2 = await mctx2.newPage();
     watch(mp2);
@@ -1534,6 +1639,677 @@ try {
     );
     await shot(mp2, '24-ice-mobile.png');
     await mctx2.close();
+  });
+
+  // ================================================================ 8d. 2.1 连续冒险与成长
+  await step('8d. 2.1 连续冒险、成长系统与恐龙进化', async () => {
+    // ---------- 全新存档：首页成长信息、锁定关卡、世界地图、关卡选择、进化、收藏
+    const actx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const ap = await actx.newPage();
+    watch(ap);
+    await gotoRetry(ap, BASE, { waitUntil: 'networkidle' });
+    await waitFn(ap, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await ap.waitForTimeout(500);
+
+    const homeGrow = await ap.evaluate(() => ({
+      wallet: document.getElementById('menu-wallet').textContent.trim(),
+      evoName: document.getElementById('menu-evo-name').textContent.trim(),
+      evoLv: document.getElementById('menu-evo-lv').textContent.trim(),
+      iceLocked: document.getElementById('btn-level-ice').classList.contains('is-locked'),
+      lockTagHidden: document.getElementById('ice-lock-tag').hidden,
+      iceSub: document.getElementById('ice-level-sub').textContent.trim(),
+    }));
+    check('2.1 首页显示成长信息（钱包 0 / Lv.1 幼龙豆豆）', homeGrow.wallet === '0' && homeGrow.evoName.includes('幼龙豆豆') && homeGrow.evoLv === 'Lv.1', JSON.stringify(homeGrow));
+    check('2.1 未通关森林时冰雪洞穴显示未解锁标记', homeGrow.iceLocked && !homeGrow.lockTagHidden && homeGrow.iceSub === 'LOCKED', JSON.stringify(homeGrow));
+
+    // 点击未解锁的冰洞 → 提示 + 打开世界地图
+    await ap.click('#btn-level-ice');
+    await ap.waitForTimeout(250);
+    const lockClick = await ap.evaluate(() => ({
+      state: window.__DINO__.state,
+      toast: document.getElementById('toast').textContent,
+      advOpen: !document.getElementById('overlay-adventure').classList.contains('hidden'),
+      title: document.getElementById('adv-title').textContent.trim(),
+    }));
+    check('2.1 点击未解锁的冰雪洞穴不会进入，提示条件并打开世界地图', lockClick.state === 'menu' && lockClick.toast.includes('尚未解锁') && lockClick.advOpen && lockClick.title === '世界地图', JSON.stringify(lockClick));
+
+    const mapInfo = await ap.evaluate(() => {
+      const s = document.getElementById('stage').getBoundingClientRect();
+      const p = document.querySelector('.panel-adv').getBoundingClientRect();
+      const nodes = Array.from(document.querySelectorAll('.world-node')).map((n) => {
+        const r = n.getBoundingClientRect();
+        return {
+          world: n.dataset.world,
+          cls: n.className,
+          text: n.innerText.replace(/\s+/g, ' ').trim(),
+          inPanel: r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1,
+        };
+      });
+      return { panelIn: p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1, nodes };
+    });
+    const mn = Object.fromEntries(mapInfo.nodes.map((n) => [n.world, n]));
+    check('2.1 世界地图展示四个世界节点且面板落在舞台内', mapInfo.panelIn && mapInfo.nodes.length === 4 && mapInfo.nodes.every((n) => n.inPanel), JSON.stringify({ panelIn: mapInfo.panelIn, n: mapInfo.nodes.length }));
+    check(
+      '2.1 世界地图状态正确：森林当前目标、冰洞未解锁、火山与天空开发中',
+      mn.forest?.cls.includes('is-open') && mn.forest?.text.includes('当前目标') &&
+      mn.ice?.cls.includes('is-locked') && mn.ice?.text.includes('未解锁') && mn.ice?.text.includes('通关微光森林后解锁') &&
+      mn.volcano?.cls.includes('is-wip') && mn.volcano?.text.includes('开发中') &&
+      mn.sky?.cls.includes('is-wip') && mn.sky?.text.includes('开发中'),
+      JSON.stringify({ forest: mn.forest?.cls, ice: mn.ice?.cls, volcano: mn.volcano?.cls, sky: mn.sky?.cls })
+    );
+    await shot(ap, '26-adv-map-fresh.png');
+
+    // 开发中 / 未解锁节点点击只给提示，不进入游戏
+    await ap.click('.world-node[data-world="volcano"]');
+    await ap.waitForTimeout(150);
+    const wipToast = await text(ap, '#toast');
+    await ap.click('.world-node[data-world="ice"]');
+    await ap.waitForTimeout(150);
+    const iceNodeToast = await text(ap, '#toast');
+    const stillMenu = await ap.evaluate(() => window.__DINO__.state === 'menu' && !document.getElementById('overlay-adventure').classList.contains('hidden'));
+    check('2.1 点击开发中/未解锁世界节点只给出提示且不离开世界地图', stillMenu && wipToast.includes('开发中') && iceNodeToast.includes('尚未解锁'), `${wipToast} / ${iceNodeToast}`);
+
+    // 关卡选择
+    await ap.click('.adv-tab[data-tab="levels"]');
+    await ap.waitForTimeout(220);
+    const lvSel = await ap.evaluate(() => ({
+      title: document.getElementById('adv-title').textContent.trim(),
+      cards: Array.from(document.querySelectorAll('.level-card')).map((c) => ({ level: c.dataset.level || c.dataset.world, cls: c.className, text: c.innerText.replace(/\s+/g, ' ').trim() })),
+    }));
+    const lc = Object.fromEntries(lvSel.cards.map((c) => [c.level, c]));
+    check('2.1 关卡选择列出四个世界关卡与编号', lvSel.title === '关卡选择' && lvSel.cards.length === 4 && lc.forest?.text.includes('微光森林') && lc.forest?.text.includes('1-1') && lc.ice?.text.includes('2-1'), JSON.stringify(lvSel.cards.map((c) => c.level)));
+    check('2.1 关卡卡片展示名称、最高成绩、星级占位与特殊挑战', lc.forest?.text.includes('可挑战') && lc.forest?.text.includes('特殊挑战') && lc.forest?.text.includes('02:00') && lc.forest?.text.includes('最高成绩 ——'), lc.forest?.text || '');
+    check(
+      '2.1 未解锁关卡显示锁定状态与解锁条件，开发中关卡标注开发中',
+      lc.ice?.cls.includes('is-locked') && lc.ice?.text.includes('未解锁') && lc.ice?.text.includes('通关微光森林后解锁') && lc.volcano?.cls.includes('is-wip') && lc.volcano?.text.includes('开发中') && lc.sky?.cls.includes('is-wip'),
+      JSON.stringify({ ice: lc.ice?.text, volcano: lc.volcano?.cls })
+    );
+    await shot(ap, '27-adv-levels-fresh.png');
+
+    // 进化页（Lv.1 初始状态）
+    await ap.click('.adv-tab[data-tab="evo"]');
+    await ap.waitForTimeout(350);
+    const evo0 = await ap.evaluate(() => {
+      const c = document.getElementById('evo-preview');
+      let painted = 0;
+      if (c) {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        for (let i = 3; i < d.length; i += 4 * 13) if (d[i] > 0) painted += 1;
+      }
+      return {
+        title: document.getElementById('adv-title').textContent.trim(),
+        painted,
+        data: c ? c.toDataURL() : '',
+        evoName: document.querySelector('.evo-name')?.innerText.replace(/\s+/g, ' ').trim() || '',
+        evolveDisabled: document.querySelector('.btn-evolve')?.disabled ?? null,
+        evolveText: document.querySelector('.btn-evolve')?.textContent.trim() || '',
+        req: document.querySelector('.evo-req')?.textContent.trim() || '',
+        skillsOn: document.querySelectorAll('.skill-card.is-on').length,
+        skillsOff: document.querySelectorAll('.skill-card.is-off').length,
+        skillText: Array.from(document.querySelectorAll('.skill-card')).map((el) => el.innerText.replace(/\s+/g, ' ').trim()),
+        upgrades: Array.from(document.querySelectorAll('.upgrade-row')).map((el) => ({ text: el.innerText.replace(/\s+/g, ' ').trim(), disabled: el.querySelector('.btn-upgrade')?.disabled })),
+        stats: document.querySelector('.evo-stats')?.innerText.replace(/\s+/g, ' ').trim() || '',
+      };
+    });
+    await ap.waitForTimeout(260);
+    const evo0b = await ap.evaluate(() => document.getElementById('evo-preview')?.toDataURL() || '');
+    check('2.1 进化页展示实时恐龙预览、Lv.1 信息与能力统计', evo0.title === '进化' && evo0.painted > 30 && evo0.data !== evo0b && evo0.evoName.includes('幼龙豆豆') && evo0.stats.includes('生命 5') && evo0.stats.includes('护盾 未解锁'), JSON.stringify({ painted: evo0.painted, stats: evo0.stats }));
+    check(
+      '2.1 进化条件未满足时按钮禁用并列出条件，技能区分已解锁/待解锁',
+      evo0.evolveDisabled === true && evo0.evolveText.includes('翼影龙') && evo0.evolveText.includes('120') && evo0.req.includes('通关第一章') && evo0.skillsOn === 3 && evo0.skillsOff === 2 && evo0.skillText.some((t) => t.includes('滑翔')) && evo0.skillText.some((t) => t.includes('能量护盾')),
+      JSON.stringify({ disabled: evo0.evolveDisabled, req: evo0.req, on: evo0.skillsOn, off: evo0.skillsOff })
+    );
+    check('2.1 金币不足时三项升级均不可购买', evo0.upgrades.length === 3 && evo0.upgrades.every((u) => u.disabled === true), JSON.stringify(evo0.upgrades.map((u) => u.disabled)));
+    await shot(ap, '28-adv-evo-lv1.png');
+
+    // 收藏页（初始）
+    await ap.click('.adv-tab[data-tab="codex"]');
+    await ap.waitForTimeout(250);
+    const codex0 = await ap.evaluate(() => ({
+      badges: document.querySelectorAll('.badge-card').length,
+      badgesOn: document.querySelectorAll('.badge-card.is-on').length,
+      enemies: document.querySelectorAll('.codex-card').length,
+      enemiesOn: document.querySelectorAll('.codex-card.is-on').length,
+      stats: document.querySelector('.codex-stats')?.innerText.replace(/\s+/g, ' ').trim() || '',
+    }));
+    check('2.1 收藏页展示 6 枚徽章与 5 条敌人图鉴（初始均为未解锁）', codex0.badges === 6 && codex0.badgesOn === 0 && codex0.enemies === 5 && codex0.enemiesOn === 0 && codex0.stats.includes('0/6') && codex0.stats.includes('0/5'), JSON.stringify(codex0));
+    await shot(ap, '29-adv-codex-fresh.png');
+
+    // Esc 关闭手册
+    await ap.keyboard.press('Escape');
+    await ap.waitForSelector('#overlay-adventure', { state: 'hidden' });
+    check('2.1 Esc 可关闭冒险手册', true);
+
+    // 操作说明包含 2.1 新技能
+    await ap.click('#btn-help');
+    await ap.waitForSelector('#overlay-help', { state: 'visible' });
+    await ap.waitForTimeout(250);
+    const help21 = await ap.evaluate(() => {
+      const s = document.getElementById('stage').getBoundingClientRect();
+      const p = document.querySelector('.panel-help').getBoundingClientRect();
+      return {
+        items: document.querySelectorAll('#overlay-help .help-item').length,
+        txt: document.getElementById('overlay-help').innerText.replace(/\s+/g, ' '),
+        panel: p.top >= s.top - 1 && p.bottom <= s.bottom + 1 && p.left >= s.left - 1 && p.right <= s.right + 1,
+      };
+    });
+    check('2.1 操作说明包含滑翔与能量护盾（L 键）且面板不溢出舞台', help21.items === 8 && help21.txt.includes('滑翔') && help21.txt.includes('能量护盾') && /(^|\s)L(\s|$)/.test(help21.txt) && help21.panel, JSON.stringify({ items: help21.items, panel: help21.panel }));
+    await shot(ap, '30-help-2.1.png');
+    await ap.keyboard.press('Escape');
+    await ap.waitForSelector('#overlay-help', { state: 'hidden' });
+
+    // ---------- 连续冒险：开始冒险 → 首通森林 → 星级/金币奖励/徽章 → 继续冒险进入冰雪洞穴
+    await ap.click('#btn-start');
+    await waitFn(ap, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'forest', null, 3000);
+    await ap.waitForTimeout(250);
+    await tp(ap, 6100);
+    try {
+      await waitFn(ap, () => window.__DINO__.debug.snapshot().bossAwake === true, null, 1500);
+    } catch {}
+    await ap.evaluate(() => window.__DINO__.debug.hurtBoss(999));
+    await waitFn(ap, () => {
+      const s = window.__DINO__.debug.snapshot();
+      return s.bossDefeated === true && s.barrierOpen === true;
+    }, null, 2500);
+    await tp(ap, 6950);
+    await blur(ap);
+    await ap.keyboard.down('ArrowRight');
+    await waitFn(ap, () => ['victory', 'result'].includes(window.__DINO__.state), null, 2500);
+    await ap.keyboard.up('ArrowRight');
+    await waitFn(ap, () => window.__DINO__.state === 'result', null, 4000);
+    await ap.waitForTimeout(350);
+    const fres = await snap(ap);
+    const fr = fres.lastResult || {};
+    const expectStars = fr.fruits >= 8 ? 3 : fr.time <= 120 ? 2 : 1;
+    const frui = await ap.evaluate(() => {
+      const s = document.getElementById('stage').getBoundingClientRect();
+      const p = document.getElementById('result-panel').getBoundingClientRect();
+      const next = document.getElementById('btn-result-next');
+      return {
+        starsOn: document.querySelectorAll('#result-stars .star.is-on').length,
+        detail: document.querySelector('#result-stars .stars-detail')?.innerText.replace(/\s+/g, ' ').trim() || '',
+        unlock: document.getElementById('result-unlock').innerText.replace(/\s+/g, ' ').trim(),
+        score: document.getElementById('result-score').innerText.replace(/\s+/g, ' ').trim(),
+        nextHidden: next.classList.contains('hidden'),
+        nextText: next.textContent.trim(),
+        panelIn: p.top >= s.top - 1 && p.bottom <= s.bottom + 1 && p.left >= s.left - 1 && p.right <= s.right + 1,
+        retry: document.getElementById('btn-result-retry').textContent.trim(),
+        home: document.getElementById('btn-result-home').textContent.trim(),
+      };
+    });
+    check(
+      '2.1 首次通关森林按条件结算星级（通关 + 限时）',
+      fres.state === 'result' && fr.won === true && fr.stars === expectStars && frui.starsOn === expectStars && frui.detail.includes('通关') && frui.detail.includes(`集齐果实 ${fr.fruits}/8`) && frui.detail.includes('限时 02:00 内'),
+      JSON.stringify({ stars: fr.stars, on: frui.starsOn, detail: frui.detail })
+    );
+    check(
+      '2.1 通关奖励金币入账（通关 + 星级 + 首通 + 本局金币）并写入钱包与最佳纪录',
+      fr.clearBonus === 40 && fr.starBonus === fr.stars * 15 && fr.firstClearBonus === 30 && fr.rewardTotal === (fr.coins || 0) + 40 + fr.stars * 15 + 30 && fr.wallet === fr.rewardTotal && fres.wallet === fr.rewardTotal && fres.saveLevels?.forest?.cleared === true && (fres.saveLevels?.forest?.stars || 0) >= expectStars && fres.saveBest?.score === fr.score,
+      JSON.stringify({ coins: fr.coins, total: fr.rewardTotal, wallet: fr.wallet, levels: fres.saveLevels, best: fres.saveBest?.score })
+    );
+    check(
+      '2.1 结算界面显示金币奖励明细、新关卡解锁、徽章与「继续冒险」按钮',
+      frui.score.includes('金币奖励 +') && frui.score.includes('首通 +30') && frui.unlock.includes('新关卡解锁') && frui.unlock.includes('冰雪洞穴') && frui.unlock.includes('徽章') && !frui.nextHidden && frui.nextText === '继续冒险' && frui.retry === '重新挑战' && frui.home === '返回首页' && frui.panelIn,
+      JSON.stringify({ unlock: frui.unlock, next: frui.nextText, panelIn: frui.panelIn })
+    );
+    check(
+      '2.1 首通解锁徽章与 Boss 图鉴（初次通关/毫发无伤/极速探险家/巨兽克星）',
+      ['first_clear', 'no_hit', 'speed_runner', 'boss_slayer'].every((b) => (fres.badges || []).includes(b)) && (fres.codex || []).includes('boss_moss') && fr.nextLevelId === 'ice' && fr.nextUnlocked === true,
+      JSON.stringify({ badges: fres.badges, codex: fres.codex, next: fr.nextLevelId })
+    );
+    await shot(ap, '31-result-forest-2.1.png');
+
+    await ap.click('#btn-result-next');
+    await waitFn(ap, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'ice', null, 3000);
+    await ap.waitForTimeout(400);
+    const cont = await snap(ap);
+    check(
+      '2.1 点击「继续冒险」直接进入新解锁的第二章冰雪洞穴',
+      cont.state === 'playing' && cont.levelId === 'ice' && cont.hp === 5 && cont.maxHp === 5 && (await ap.evaluate(() => document.getElementById('overlay-result').classList.contains('hidden'))),
+      JSON.stringify({ id: cont.levelId, hp: cont.hp })
+    );
+
+    // 失败也保留本次拾取的金币
+    await tp(ap, 180);
+    await blur(ap);
+    await ap.keyboard.down('ArrowRight');
+    await ap.waitForTimeout(750);
+    await ap.keyboard.up('ArrowRight');
+    const beforeFail = await snap(ap);
+    const walletBeforeFail = beforeFail.wallet;
+    await setHp(ap, 1);
+    await place(ap, 1560, 560, { onGround: false, vx: 0, vy: 200, facing: 1 });
+    await waitFn(ap, () => window.__DINO__.state === 'result', null, 4000);
+    await ap.waitForTimeout(350);
+    const fail = await snap(ap);
+    const failUi = await ap.evaluate(() => ({
+      unlock: document.getElementById('result-unlock').innerText.replace(/\s+/g, ' ').trim(),
+      nextHidden: document.getElementById('btn-result-next').classList.contains('hidden'),
+    }));
+    check(
+      '2.1 冒险失败时本次拾取的金币仍存入钱包，且不触发下一关',
+      beforeFail.coins > 0 && fail.resultType === 'lose' && fail.lastResult?.walletGained === beforeFail.coins && fail.wallet === walletBeforeFail + beforeFail.coins && failUi.unlock.includes('存入钱包') && failUi.nextHidden && fail.saveLevels?.ice?.cleared !== true,
+      JSON.stringify({ coins: beforeFail.coins, walletBeforeFail, wallet: fail.wallet, unlock: failUi.unlock })
+    );
+    await shot(ap, '32-result-fail-wallet.png');
+    await actx.close();
+
+    // ---------- 已有进度存档：地图/关卡进度、进化与升级、技能实际效果、重置
+    const bctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await bctx.addInitScript(() => {
+      if (!localStorage.getItem('dino-adventure-save-v1')) {
+        localStorage.setItem('dino-adventure-save-v1', JSON.stringify({
+          version: 1,
+          settings: { sfx: 0.7, music: 0.35, muted: false },
+          stats: { totalCoins: 120, wins: 2, runsStarted: 2 },
+          completed: true,
+          best: { score: 1234, time: 90, coins: 20, fruits: 3, fruitTotal: 8, completedAt: 1797989000000 },
+          levels: {
+            forest: { cleared: true, best: null, stars: 2 },
+            ice: { cleared: true, best: { score: 900, time: 120, coins: 10, fruits: 2, fruitTotal: 8, completedAt: 1797989100000 }, stars: 2 },
+          },
+          wallet: 600,
+          evo: 1,
+          upgrades: { vitality: 0, dash: 0, breath: 0 },
+          collection: { badges: ['first_clear'], enemies: ['slime', 'boss_moss'] },
+          run: null,
+        }));
+      }
+    });
+    const bp = await bctx.newPage();
+    watch(bp);
+    await gotoRetry(bp, BASE, { waitUntil: 'networkidle' });
+    await waitFn(bp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await bp.waitForTimeout(500);
+    const homeB = await bp.evaluate(() => {
+      const s = document.getElementById('stage').getBoundingClientRect();
+      const inStage = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1;
+      };
+      return {
+        wallet: document.getElementById('menu-wallet').textContent.trim(),
+        evoName: document.getElementById('menu-evo-name').textContent.trim(),
+        evoLv: document.getElementById('menu-evo-lv').textContent.trim(),
+        iceCls: document.getElementById('btn-level-ice').className,
+        lockTagHidden: document.getElementById('ice-lock-tag').hidden,
+        iceSub: document.getElementById('ice-level-sub').textContent.trim(),
+        rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
+        fit: ['.menu-profile', '.menu-nav', '#btn-start', '#btn-continue', '#home-record'].every(inStage),
+        navCount: document.querySelectorAll('.menu-nav .btn-nav').length,
+      };
+    });
+    check('2.1 首页成长条同步钱包/进化，保留 5 个冒险手册导航按钮且不溢出舞台', homeB.wallet === '600' && homeB.evoName.includes('幼龙豆豆') && homeB.evoLv === 'Lv.1' && homeB.navCount === 5 && homeB.fit, JSON.stringify({ wallet: homeB.wallet, nav: homeB.navCount, fit: homeB.fit }));
+    check('2.1 已通关存档的冰洞入口已解锁（无锁标）并记录冰洞最佳成绩', !homeB.iceCls.includes('is-locked') && homeB.lockTagHidden === true && homeB.iceCls.includes('is-cleared') && homeB.iceSub === '已通关' && homeB.rec.includes('冰雪洞穴 最佳 900 分'), JSON.stringify({ iceCls: homeB.iceCls, sub: homeB.iceSub, rec: homeB.rec }));
+    await shot(bp, '33-menu-growth.png');
+
+    await bp.click('#btn-map');
+    await bp.waitForSelector('#overlay-adventure', { state: 'visible' });
+    await bp.waitForTimeout(300);
+    const mapB = await bp.evaluate(() => Array.from(document.querySelectorAll('.world-node')).map((n) => ({ world: n.dataset.world, cls: n.className, text: n.innerText.replace(/\s+/g, ' ').trim(), stars: n.querySelectorAll('.mini-stars').length })));
+    const mb = Object.fromEntries(mapB.map((n) => [n.world, n]));
+    check(
+      '2.1 世界地图：森林/冰洞显示已通关与最佳成绩，火山/天空锁定为开发中',
+      mb.forest?.cls.includes('is-cleared') && mb.forest?.text.includes('已通关') && mb.forest?.text.includes('最佳 1234 分') && mb.forest?.stars === 1 &&
+      mb.ice?.cls.includes('is-cleared') && mb.ice?.text.includes('已通关') && mb.ice?.text.includes('最佳 900 分') &&
+      mb.volcano?.cls.includes('is-wip') && mb.sky?.cls.includes('is-wip'),
+      JSON.stringify({ f: mb.forest?.text, i: mb.ice?.text })
+    );
+    await shot(bp, '34-adv-map-progress.png');
+
+    await bp.click('.adv-tab[data-tab="levels"]');
+    await bp.waitForTimeout(250);
+    const lvB = await bp.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('.level-card')).map((c) => [c.dataset.level || c.dataset.world, { cls: c.className, text: c.innerText.replace(/\s+/g, ' ').trim(), onStars: c.querySelectorAll('.level-stars .star.is-on').length, btn: c.querySelector('.btn-level-enter')?.textContent.trim() }])));
+    check(
+      '2.1 关卡选择显示已通关星数、最高成绩与特殊挑战，可重玩',
+      lvB.forest?.cls.includes('is-cleared') && lvB.forest?.onStars === 2 && lvB.forest?.text.includes('最高成绩 1234 分') && lvB.forest?.text.includes('特殊挑战') && lvB.forest?.btn === '重玩本关' &&
+      lvB.ice?.onStars === 2 && lvB.ice?.text.includes('最高成绩 900 分') && lvB.ice?.text.includes('03:00') && lvB.ice?.btn === '重玩本关' &&
+      lvB.volcano?.btn === '开发中' && lvB.sky?.btn === '开发中',
+      JSON.stringify({ f: lvB.forest?.text, i: lvB.ice?.text })
+    );
+    await shot(bp, '35-adv-levels-progress.png');
+
+    // 进化：Lv.1 → Lv.2（解锁滑翔）→ Lv.3（解锁能量护盾）
+    await bp.click('.adv-tab[data-tab="evo"]');
+    await bp.waitForTimeout(350);
+    const evoReady = await bp.evaluate(() => ({ disabled: document.querySelector('.btn-evolve')?.disabled, text: document.querySelector('.btn-evolve')?.textContent.trim() }));
+    check('2.1 满足条件且金币足够时「进化」按钮可用', evoReady.disabled === false && evoReady.text.includes('翼影龙') && evoReady.text.includes('120'), JSON.stringify(evoReady));
+    await bp.click('.btn-evolve');
+    await waitFn(bp, () => window.__DINO__.debug.snapshot().evo === 2, null, 2000);
+    await bp.waitForTimeout(300);
+    const evo2 = await bp.evaluate(() => ({
+      chip: document.getElementById('adv-evo-chip').textContent.trim(),
+      wallet: document.getElementById('adv-wallet').textContent.trim(),
+      cls: document.querySelector('.evo-name')?.innerText.replace(/\s+/g, ' ').trim() || '',
+      on: document.querySelectorAll('.skill-card.is-on').length,
+      stats: document.querySelector('.evo-stats')?.innerText.replace(/\s+/g, ' ').trim() || '',
+      toast: document.getElementById('toast').textContent,
+      menuEvo: document.getElementById('menu-evo-name').textContent.trim(),
+    }));
+    const s2 = await snap(bp);
+    check(
+      '2.1 进化为翼影龙：扣除 120 金币、解锁滑翔、外观与首页信息同步',
+      s2.evo === 2 && s2.wallet === 480 && s2.mods.glide === true && s2.mods.shield === false && evo2.chip.includes('Lv.2 · 翼影龙') && evo2.wallet === '480' && evo2.cls.includes('翼影龙') && evo2.on === 4 && evo2.stats.includes('滑翔 已解锁') && evo2.stats.includes('护盾 未解锁') && evo2.menuEvo.includes('翼影龙') && evo2.toast.includes('进化成功') && evo2.toast.includes('滑翔'),
+      JSON.stringify({ evo: s2.evo, wallet: s2.wallet, chip: evo2.chip, on: evo2.on, toast: evo2.toast })
+    );
+    await shot(bp, '36-adv-evo-lv2.png');
+    await bp.click('.btn-evolve');
+    await waitFn(bp, () => window.__DINO__.debug.snapshot().evo === 3, null, 2000);
+    await bp.waitForTimeout(300);
+    const evo3 = await bp.evaluate(() => ({
+      chip: document.getElementById('adv-evo-chip').textContent.trim(),
+      wallet: document.getElementById('adv-wallet').textContent.trim(),
+      max: document.querySelector('.evo-max')?.textContent.trim() || '',
+      on: document.querySelectorAll('.skill-card.is-on').length,
+      stats: document.querySelector('.evo-stats')?.innerText.replace(/\s+/g, ' ').trim() || '',
+      hasEvolveBtn: Boolean(document.querySelector('.btn-evolve')),
+      toast: document.getElementById('toast').textContent,
+    }));
+    const s3 = await snap(bp);
+    check(
+      '2.1 进化为霜焰龙：扣除 300 金币、解锁能量护盾并达到最高进化',
+      s3.evo === 3 && s3.wallet === 180 && s3.mods.shield === true && evo3.chip.includes('Lv.3 · 霜焰龙') && evo3.wallet === '180' && evo3.max.includes('最高进化') && evo3.on === 5 && evo3.stats.includes('护盾 已解锁') && !evo3.hasEvolveBtn && evo3.toast.includes('能量护盾'),
+      JSON.stringify({ evo: s3.evo, wallet: s3.wallet, chip: evo3.chip, max: evo3.max, on: evo3.on, toast: evo3.toast })
+    );
+    await shot(bp, '37-adv-evo-lv3.png');
+
+    // 金币升级：生命 / 冲刺 / 吐息
+    const buyUp = async (id) => {
+      await bp.click(`.btn-upgrade[data-upgrade="${id}"]`);
+      await bp.waitForTimeout(220);
+    };
+    await buyUp('vitality');
+    await buyUp('dash');
+    await buyUp('breath');
+    const upg = await bp.evaluate(() => ({
+      wallet: document.getElementById('adv-wallet').textContent.trim(),
+      rows: Array.from(document.querySelectorAll('.upgrade-row')).map((el) => ({ lv: el.querySelector('.upgrade-lv')?.textContent.trim(), effect: el.querySelector('.upgrade-effect')?.textContent.trim(), disabled: el.querySelector('.btn-upgrade')?.disabled, btn: el.querySelector('.btn-upgrade')?.textContent.trim() })),
+    }));
+    const s4 = await snap(bp);
+    check(
+      '2.1 依次购买生命/冲刺/吐息升级并正确扣费（600-120-300-60-50-50=20）',
+      s4.wallet === 20 && s4.upgrades.vitality === 1 && s4.upgrades.dash === 1 && s4.upgrades.breath === 1 && upg.wallet === '20' && upg.rows[0].lv === 'Lv.1/2' && upg.rows[0].effect.includes('最大生命 6') && upg.rows[1].effect.includes('0.82') && upg.rows[2].effect.includes('吐息伤害 3'),
+      JSON.stringify({ wallet: s4.wallet, upgrades: s4.upgrades, rows: upg.rows })
+    );
+    check('2.1 金币不足后升级按钮禁用并显示所需金币', upg.rows.every((r) => r.disabled === true) && upg.rows[0].btn.includes('120') && upg.rows[1].btn.includes('100') && upg.rows[2].btn.includes('100'), JSON.stringify(upg.rows.map((r) => r.btn)));
+    const savedB = await readSave(bp);
+    check('2.1 进化与升级结果已持久化到 localStorage', savedB.evo === 3 && savedB.wallet === 20 && savedB.upgrades.vitality === 1 && savedB.upgrades.dash === 1 && savedB.upgrades.breath === 1, JSON.stringify({ evo: savedB.evo, wallet: savedB.wallet, upgrades: savedB.upgrades }));
+    await shot(bp, '38-adv-evo-upgrades.png');
+    await bp.keyboard.press('Escape');
+    await bp.waitForSelector('#overlay-adventure', { state: 'hidden' });
+
+    // 开始冒险 → 当前应挑战冰洞（两章均已通关）
+    await bp.click('#btn-start');
+    await waitFn(bp, () => window.__DINO__.state === 'playing', null, 3000);
+    await bp.waitForTimeout(500);
+    const g3 = await snap(bp);
+    check(
+      '2.1 全部通关后「开始冒险」进入冰雪洞穴，进化与升级能力生效（生命 6 / 冲刺 0.82s / 吐息 3 / 滑翔 / 护盾）',
+      g3.levelId === 'ice' && g3.evo === 3 && g3.maxHp === 6 && g3.hp === 6 && g3.mods.dashCooldown === 0.82 && g3.mods.fireDamage === 3 && g3.mods.glide === true && g3.mods.shield === true && (await bp.locator('#hud-hearts .heart').count()) === 6,
+      JSON.stringify({ id: g3.levelId, evo: g3.evo, hp: g3.hp, maxHp: g3.maxHp, mods: g3.mods })
+    );
+    const shieldHud0 = await bp.evaluate(() => ({ hidden: document.getElementById('skill-shield').classList.contains('hidden'), state: document.querySelector('#skill-shield .skill-state')?.textContent.trim() }));
+    check('2.1 进化 Lv.3 后 HUD 显示护盾技能条（就绪）', shieldHud0.hidden === false && shieldHud0.state === '就绪', JSON.stringify(shieldHud0));
+
+    // 冲刺冷却缩短：真实按 Shift
+    await blur(bp);
+    await bp.keyboard.press('ShiftLeft');
+    let dashCd = 0;
+    try {
+      await waitFn(bp, () => window.__DINO__.debug.snapshot().player.dashCooldown > 0, null, 900);
+      dashCd = (await snap(bp)).player.dashCooldown;
+    } catch {}
+    check('2.1 冲刺精通生效：冲刺后的冷却由 1.00s 缩短为约 0.82s', dashCd > 0.2 && dashCd <= 0.83, `dashCooldown=${dashCd}`);
+    await bp.waitForTimeout(250);
+
+    // 滑翔：空中按住跳跃键
+    await tp(bp, 300);
+    await bp.waitForTimeout(150);
+    await place(bp, 300, 110, { onGround: false, vx: 0, vy: 0, facing: 1 });
+    await bp.keyboard.down('Space');
+    let glideSnap = null;
+    try {
+      await waitFn(bp, () => window.__DINO__.debug.snapshot().gliding === true, null, 2500);
+      await bp.waitForTimeout(120);
+      glideSnap = await snap(bp);
+    } catch {}
+    await bp.keyboard.up('Space');
+    await bp.waitForTimeout(150);
+    const afterGlide = await snap(bp);
+    check('2.1 翼影龙滑翔生效：下落时长按跳跃键进入滑翔并限制下落速度', Boolean(glideSnap) && glideSnap.gliding === true && glideSnap.player.vy <= 110 && glideSnap.player.vy > 0 && afterGlide.gliding === false, JSON.stringify({ before: glideSnap ? { vy: glideSnap.player.vy, gliding: glideSnap.gliding } : null, after: afterGlide.gliding }));
+    try {
+      await waitFn(bp, () => window.__DINO__.debug.snapshot().player.onGround === true, null, 3000);
+    } catch {}
+    await bp.waitForTimeout(120);
+
+    // 能量护盾：按 L 展开 → 吸收一次伤害 → 进入冷却
+    await tp(bp, 200);
+    await blur(bp);
+    await bp.waitForTimeout(150);
+    await bp.keyboard.press('KeyL');
+    await waitFn(bp, () => window.__DINO__.debug.snapshot().shieldTimer > 0, null, 800);
+    const sh1 = await snap(bp);
+    const shHud = await bp.evaluate(() => ({ active: document.getElementById('skill-shield').classList.contains('active'), state: document.querySelector('#skill-shield .skill-state')?.textContent.trim() }));
+    check('2.1 按 L 展开能量护盾（持续 3 秒，冷却 12 秒，HUD 显示展开）', sh1.shieldTimer > 2 && sh1.shieldCooldown > 11 && shHud.active === true && shHud.state === '展开', JSON.stringify({ t: sh1.shieldTimer, cd: sh1.shieldCooldown, hud: shHud }));
+    await shot(bp, '39-shield-active.png');
+    await tp(bp, 1175);
+    let absorbed = false;
+    try {
+      await waitFn(bp, () => {
+        const s = window.__DINO__.debug.snapshot();
+        return s.shieldTimer === 0 && s.player.invulnTimer > 0;
+      }, null, 1200);
+      absorbed = true;
+    } catch {}
+    const sh2 = await snap(bp);
+    check('2.1 护盾吸收一次伤害：不扣血、不计入受伤次数，并获得短暂无敌', absorbed && sh2.hp === 6 && sh2.damageTaken === 0 && sh2.shieldCooldown > 10, JSON.stringify({ absorbed, hp: sh2.hp, damageTaken: sh2.damageTaken, cd: +sh2.shieldCooldown.toFixed(1) }));
+    await blur(bp);
+    await bp.keyboard.press('KeyL');
+    await bp.waitForTimeout(180);
+    const sh3 = await snap(bp);
+    check('2.1 护盾冷却期间无法再次展开，HUD 显示冷却倒计时', sh3.shieldTimer === 0 && sh3.shieldCooldown > 9 && /\d\.\ds/.test(await bp.evaluate(() => document.querySelector('#skill-shield .skill-state')?.textContent.trim() || '')), JSON.stringify({ t: sh3.shieldTimer, cd: +sh3.shieldCooldown.toFixed(1) }));
+    // 无敌结束后站在冰刺上会受到正常伤害（护盾只吸收一次）
+    let hurtAfter = false;
+    try {
+      await waitFn(bp, () => window.__DINO__.debug.snapshot().hp === 5, null, 2200);
+      hurtAfter = true;
+    } catch {}
+    const sh4 = await snap(bp);
+    check('2.1 护盾耗尽且无敌结束后，冰刺会造成正常伤害（生命 6 → 5）', hurtAfter && sh4.hp === 5 && sh4.damageTaken === 1, JSON.stringify({ hurtAfter, hp: sh4.hp, damageTaken: sh4.damageTaken }));
+
+    // 吐息强化：3 点伤害一发击败 3 点生命的冰霜哨兵
+    try {
+      await waitFn(bp, () => window.__DINO__.debug.snapshot().player.state !== 'hurt', null, 2500);
+    } catch {}
+    await setHp(bp, 6);
+    await place(bp, 2040, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await bp.waitForTimeout(200);
+    await blur(bp);
+    await bp.keyboard.press('KeyK');
+    let breathKill = false;
+    try {
+      await waitFn(bp, () => window.__DINO__.debug.snapshot().defeatedIds.includes('frost_1'), null, 2600);
+      breathKill = true;
+    } catch {}
+    const sh5 = await snap(bp);
+    check('2.1 吐息强化生效：强化后的火球（3 点伤害）一击击败 3 点生命的冰霜哨兵并记入图鉴', breathKill && sh5.defeatedIds.includes('frost_1') && (sh5.codex || []).includes('frost') && sh5.mods.fireDamage === 3, JSON.stringify({ breathKill, defeated: sh5.defeatedIds.includes('frost_1'), codex: sh5.codex }));
+
+    // 暂停返回首页 → 重置存档
+    await bp.keyboard.press('Escape');
+    await bp.waitForSelector('#overlay-pause', { state: 'visible' });
+    await bp.click('#btn-pause-home');
+    await waitFn(bp, () => window.__DINO__.state === 'menu', null, 3000);
+    await bp.waitForTimeout(300);
+    await bp.click('#btn-settings');
+    await bp.waitForSelector('#overlay-settings', { state: 'visible' });
+    await bp.click('#btn-reset-save');
+    await bp.waitForSelector('#overlay-confirm', { state: 'visible' });
+    await bp.click('#btn-confirm-reset');
+    await bp.waitForTimeout(450);
+    const reset = await bp.evaluate(() => ({
+      wallet: document.getElementById('menu-wallet').textContent.trim(),
+      evoName: document.getElementById('menu-evo-name').textContent.trim(),
+      evoLv: document.getElementById('menu-evo-lv').textContent.trim(),
+      iceLocked: document.getElementById('btn-level-ice').classList.contains('is-locked'),
+      lockTagHidden: document.getElementById('ice-lock-tag').hidden,
+      rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
+    }));
+    const sr = await snap(bp);
+    check(
+      '2.1 重置存档后成长数据清空：钱包 0 / Lv.1 / 关卡重新锁定 / 徽章图鉴清空',
+      reset.wallet === '0' && reset.evoName.includes('幼龙豆豆') && reset.evoLv === 'Lv.1' && reset.iceLocked && !reset.lockTagHidden && sr.wallet === 0 && sr.evo === 1 && (sr.upgrades.vitality || 0) === 0 && (sr.badges || []).length === 0 && (sr.codex || []).length === 0 && reset.rec.includes('还没有通关纪录'),
+      JSON.stringify({ reset, sr: { wallet: sr.wallet, evo: sr.evo, upgrades: sr.upgrades, badges: sr.badges, codex: sr.codex, levels: sr.saveLevels } })
+    );
+    await bctx.close();
+
+    // ---------- 旧版 v1 存档（仅有 best，没有 levels / wallet / evo 字段）平滑升级
+    const cctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await cctx.addInitScript(() => {
+      if (!localStorage.getItem('dino-adventure-save-v1')) {
+        localStorage.setItem('dino-adventure-save-v1', JSON.stringify({
+          version: 1,
+          settings: { sfx: 0.7, music: 0.35, muted: false },
+          stats: { totalCoins: 45, wins: 1, runsStarted: 1 },
+          completed: true,
+          best: { score: 2000, time: 88, coins: 25, fruits: 4, fruitTotal: 8, completedAt: 1797000000000 },
+          run: null,
+        }));
+      }
+    });
+    const op = await cctx.newPage();
+    watch(op);
+    await gotoRetry(op, BASE, { waitUntil: 'networkidle' });
+    await waitFn(op, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await op.waitForTimeout(500);
+    const oldS = await snap(op);
+    const oldUi = await op.evaluate(() => ({
+      iceLocked: document.getElementById('btn-level-ice').classList.contains('is-locked'),
+      lockTagHidden: document.getElementById('ice-lock-tag').hidden,
+      wallet: document.getElementById('menu-wallet').textContent.trim(),
+      rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
+    }));
+    check(
+      '2.1 旧版 v1 存档平滑升级：保留最佳纪录并补全关卡/钱包/进化字段，冰洞保持可进入',
+      oldS.saveBest?.score === 2000 && oldS.saveLevels?.forest?.cleared === true && (oldS.saveLevels?.forest?.stars || 0) >= 1 && oldS.wallet === 0 && oldS.evo === 1 && oldUi.wallet === '0' && !oldUi.iceLocked && oldUi.lockTagHidden === true && oldUi.rec.includes('2000 分'),
+      JSON.stringify({ best: oldS.saveBest?.score, levels: oldS.saveLevels, wallet: oldS.wallet, evo: oldS.evo, ui: oldUi })
+    );
+    await op.click('#btn-level-ice');
+    await waitFn(op, () => window.__DINO__.state === 'playing', null, 3000);
+    await op.waitForTimeout(300);
+    const oldIn = await snap(op);
+    check('2.1 旧版存档玩家可直接进入冰雪洞穴继续挑战', oldIn.levelId === 'ice' && oldIn.state === 'playing' && oldIn.maxHp === 5, JSON.stringify({ id: oldIn.levelId, hp: oldIn.hp }));
+    await cctx.close();
+
+    // ---------- 手机横屏：冒险手册、进化与护盾触控
+    const dctx = await browser.newContext({
+      viewport: { width: 844, height: 390 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36',
+    });
+    await dctx.addInitScript(() => {
+      if (!localStorage.getItem('dino-adventure-save-v1')) {
+        localStorage.setItem('dino-adventure-save-v1', JSON.stringify({
+          version: 1,
+          settings: { sfx: 0.7, music: 0.35, muted: false },
+          stats: { totalCoins: 80, wins: 2, runsStarted: 2 },
+          completed: true,
+          best: { score: 1500, time: 95, coins: 18, fruits: 5, fruitTotal: 8, completedAt: 1797989000000 },
+          levels: {
+            forest: { cleared: true, best: null, stars: 2 },
+            ice: { cleared: true, best: { score: 900, time: 120, coins: 10, fruits: 2, fruitTotal: 8, completedAt: 1797989100000 }, stars: 2 },
+          },
+          wallet: 450,
+          evo: 2,
+          upgrades: { vitality: 0, dash: 0, breath: 0 },
+          collection: { badges: ['first_clear'], enemies: ['slime'] },
+          run: null,
+        }));
+      }
+    });
+    const dp = await dctx.newPage();
+    watch(dp);
+    await gotoRetry(dp, BASE, { waitUntil: 'networkidle' });
+    await waitFn(dp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await dp.waitForTimeout(500);
+    const mHome = await dp.evaluate(() => {
+      const vw = innerWidth, vh = innerHeight;
+      const s = document.getElementById('stage').getBoundingClientRect();
+      const els = ['.menu-profile', '.menu-nav', '#btn-start', '#btn-level-ice', '#home-record'].map((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return { sel, ok: false };
+        const r = el.getBoundingClientRect();
+        return { sel, ok: r.left >= -1 && r.top >= -1 && r.right <= vw + 1 && r.bottom <= vh + 1 && r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1 };
+      });
+      return { sw: document.documentElement.scrollWidth, iw: vw, els };
+    });
+    check('2.1 手机横屏首页：成长信息与冒险手册导航全部落在视口与舞台内，无横向滚动', mHome.sw <= mHome.iw + 1 && mHome.els.every((e) => e.ok), JSON.stringify(mHome));
+    await shot(dp, '40-menu-mobile-2.1.png');
+    await dp.tap('#btn-map');
+    await dp.waitForSelector('#overlay-adventure', { state: 'visible' });
+    await dp.waitForTimeout(350);
+    const mMap = await dp.evaluate(() => {
+      const vw = innerWidth, vh = innerHeight;
+      const p = document.querySelector('.panel-adv').getBoundingClientRect();
+      return { panelIn: p.left >= -1 && p.top >= -1 && p.right <= vw + 1 && p.bottom <= vh + 1, nodes: document.querySelectorAll('.world-node').length, tabs: document.querySelectorAll('.adv-tab').length };
+    });
+    check('2.1 手机横屏世界地图可用：面板在视口内且四个世界节点全部渲染', mMap.panelIn && mMap.nodes === 4 && mMap.tabs === 4, JSON.stringify(mMap));
+    await shot(dp, '41-adv-map-mobile.png');
+    await dp.tap('.adv-tab[data-tab="evo"]');
+    await dp.waitForTimeout(400);
+    const mEvo = await dp.evaluate(() => {
+      const c = document.getElementById('evo-preview');
+      let painted = 0;
+      if (c) {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        for (let i = 3; i < d.length; i += 4 * 17) if (d[i] > 0) painted += 1;
+      }
+      const p = document.querySelector('.panel-adv').getBoundingClientRect();
+      const btn = document.querySelector('.btn-evolve');
+      return { painted, panelIn: p.left >= -1 && p.top >= -1 && p.right <= innerWidth + 1 && p.bottom <= innerHeight + 1, evolveDisabled: btn?.disabled, evolveText: btn?.textContent.trim() || '', name: document.querySelector('.evo-name')?.innerText.replace(/\s+/g, ' ').trim() || '' };
+    });
+    check('2.1 手机横屏进化页可用：预览已绘制、可点击进化为霜焰龙', mEvo.painted > 30 && mEvo.panelIn && mEvo.evolveDisabled === false && mEvo.evolveText.includes('霜焰龙') && mEvo.evolveText.includes('300') && mEvo.name.includes('翼影龙'), JSON.stringify(mEvo));
+    await shot(dp, '42-adv-evo-mobile.png');
+    await dp.tap('.btn-evolve');
+    await waitFn(dp, () => window.__DINO__.debug.snapshot().evo === 3, null, 2000);
+    await dp.waitForTimeout(250);
+    const mEvo2 = await dp.evaluate(() => ({ chip: document.getElementById('adv-evo-chip').textContent.trim(), max: document.querySelector('.evo-max')?.textContent.trim() || '', wallet: document.getElementById('adv-wallet').textContent.trim() }));
+    check('2.1 手机横屏点击进化成功（Lv.2 → Lv.3 霜焰龙，金币 450 → 150）', mEvo2.chip.includes('Lv.3 · 霜焰龙') && mEvo2.max.includes('最高进化') && mEvo2.wallet === '150', JSON.stringify(mEvo2));
+    await dp.tap('#overlay-adventure .panel-close');
+    await dp.waitForSelector('#overlay-adventure', { state: 'hidden' });
+    await dp.tap('#btn-level-ice');
+    await waitFn(dp, () => window.__DINO__.state === 'playing', null, 3000);
+    await dp.waitForTimeout(450);
+    const mPlay = await snap(dp);
+    const mHud = await dp.evaluate(() => {
+      const el = document.getElementById('skill-shield');
+      const r = el.getBoundingClientRect();
+      const shield = { vis: getComputedStyle(el).display !== 'none' && !el.classList.contains('hidden'), inView: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, w: r.width, h: r.height };
+      const touch = Array.from(document.querySelectorAll('#touch-controls [data-action]')).map((b) => {
+        const br = b.getBoundingClientRect();
+        return { a: b.dataset.action, w: br.width, h: br.height, inView: br.left >= -1 && br.top >= -1 && br.right <= innerWidth + 1 && br.bottom <= innerHeight + 1 };
+      });
+      return { shield, shieldState: document.querySelector('#skill-shield .skill-state')?.textContent.trim(), touch, overflowX: document.documentElement.scrollWidth <= innerWidth + 1 };
+    });
+    check(
+      '2.1 手机横屏进入冰洞：HUD 显示护盾技能键且全部触控按钮仍在视口内',
+      mPlay.levelId === 'ice' && mHud.shield.vis && mHud.shield.inView && mHud.shieldState === '就绪' && mHud.touch.length === 6 && mHud.touch.every((t) => t.inView && t.w >= 48 && t.h >= 48) && mHud.overflowX,
+      JSON.stringify({ shield: mHud.shield, shieldState: mHud.shieldState, touch: mHud.touch.map((t) => `${t.a}:${Math.round(t.w)}x${Math.round(t.h)}`) })
+    );
+    await shot(dp, '43-ice-mobile-shield.png');
+    await dp.tap('#skill-shield');
+    let mShieldOn = false;
+    try {
+      await waitFn(dp, () => window.__DINO__.debug.snapshot().shieldTimer > 0, null, 1200);
+      mShieldOn = true;
+    } catch {}
+    const mSh = await snap(dp);
+    check('2.1 手机横屏点按护盾键可展开能量护盾', mShieldOn && mSh.shieldTimer > 2 && mSh.shieldCooldown > 11, JSON.stringify({ on: mShieldOn, t: mSh.shieldTimer, cd: mSh.shieldCooldown }));
+    await shot(dp, '44-ice-mobile-shield-active.png');
+    await dctx.close();
   });
 
   // ================================================================ 9. 运行期错误汇总

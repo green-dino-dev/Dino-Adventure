@@ -9,6 +9,11 @@ import {
   SAVE_KEY,
 } from './config.js';
 
+const LEVEL_RECORD_IDS = ['forest', 'ice'];
+const MAX_EVO = 3;
+const MAX_UPGRADE_LEVEL = 2;
+const BOSS_HP_CAP = 40;
+
 export function createDefaultSave() {
   return {
     version: 1,
@@ -17,7 +22,16 @@ export function createDefaultSave() {
     completed: false,
     best: null,
     // 2.0：关卡进度与各关最佳纪录（森林仍沿用上面的 best，避免破坏既有存档与测试口径）
-    levels: { ice: { cleared: false, best: null } },
+    // 2.1：每关增加 stars（0~3），并按顺序解锁；森林额外记录 cleared 以便统一判断
+    levels: {
+      forest: { cleared: false, best: null, stars: 0 },
+      ice: { cleared: false, best: null, stars: 0 },
+    },
+    // 2.1 成长系统：金币钱包、进化等级、金币升级、收藏徽章与敌人图鉴
+    wallet: 0,
+    evo: 1,
+    upgrades: { vitality: 0, dash: 0, breath: 0 },
+    collection: { badges: [], enemies: [] },
     run: null,
   };
 }
@@ -85,11 +99,12 @@ function sanitizeRun(raw) {
   // 只有“进行中”的存档才可继续。格式错误一律丢弃，不影响其他存档数据。
   if (!isPlainObject(raw) || raw.active !== true) return null;
 
-  const hp = clampInt(raw.hp, 1, PLAYER.maxHp, PLAYER.maxHp);
+  const maxHp = clampInt(raw.maxHp, PLAYER.maxHp, PLAYER.maxHp + MAX_UPGRADE_LEVEL, PLAYER.maxHp);
+  const hp = clampInt(raw.hp, 1, maxHp, maxHp);
   const bossDefeated = Boolean(raw.bossDefeated);
   const bossHp = bossDefeated
     ? 0
-    : clampInt(raw.bossHp, 1, BOSS_MAX_HP, BOSS_MAX_HP);
+    : clampInt(raw.bossHp, 1, Math.max(BOSS_MAX_HP, BOSS_HP_CAP), Math.max(BOSS_MAX_HP, BOSS_HP_CAP));
   const collected = stringList(raw.collected);
   const defeated = stringList(raw.defeated);
   // 果实数量以实际已收集的果实编号为准，避免极端脏数据造成 HUD 与地图不一致。
@@ -104,7 +119,7 @@ function sanitizeRun(raw) {
     coins: Math.max(0, toInt(raw.coins, 0)),
     fruits: fruitCount,
     hp,
-    maxHp: PLAYER.maxHp,
+    maxHp,
     time: Math.max(0, num(raw.time, 0)),
     collected,
     defeated,
@@ -112,26 +127,54 @@ function sanitizeRun(raw) {
     chestOpened: Boolean(raw.chestOpened),
     bossHp,
     bossDefeated,
+    damageTaken: clampInt(raw.damageTaken, 0, 99, 0),
     updatedAt: Math.max(0, toInt(raw.updatedAt, 0)),
   };
 }
 
-function sanitizeLevels(raw) {
-  const fresh = createDefaultSave().levels;
-  if (!isPlainObject(raw)) return fresh;
-  const ice = isPlainObject(raw.ice) ? raw.ice : null;
+function sanitizeLevelRecord(raw, fallbackCleared = false) {
+  const rec = isPlainObject(raw) ? raw : null;
   return {
-    ice: {
-      cleared: ice ? ice.cleared === true : false,
-      best: ice ? sanitizeBest(ice.best) : null,
-    },
+    cleared: rec ? rec.cleared === true || fallbackCleared : fallbackCleared,
+    best: rec ? sanitizeBest(rec.best) : null,
+    stars: rec ? clampInt(rec.stars, 0, 3, 0) : 0,
+  };
+}
+
+function sanitizeLevels(raw) {
+  const src = isPlainObject(raw) ? raw : {};
+  const out = {};
+  for (const id of LEVEL_RECORD_IDS) out[id] = sanitizeLevelRecord(src[id]);
+  return out;
+}
+
+function sanitizeUpgrades(raw) {
+  const src = isPlainObject(raw) ? raw : {};
+  return {
+    vitality: clampInt(src.vitality, 0, MAX_UPGRADE_LEVEL, 0),
+    dash: clampInt(src.dash, 0, MAX_UPGRADE_LEVEL, 0),
+    breath: clampInt(src.breath, 0, MAX_UPGRADE_LEVEL, 0),
+  };
+}
+
+function sanitizeCollection(raw) {
+  const src = isPlainObject(raw) ? raw : {};
+  return {
+    badges: stringList(src.badges, 24),
+    enemies: stringList(src.enemies, 24),
   };
 }
 
 /** 把任意未知数据整理成合法存档；返回 null 表示整体不可用。 */
 export function sanitizeSave(raw) {
   if (!isPlainObject(raw)) return null;
-  const defaults = createDefaultSave();
+  const best = sanitizeBest(raw.best);
+  const levels = sanitizeLevels(raw.levels);
+  // 旧版存档只有 save.best 表示已通关森林：升级时同步写入 levels.forest，并至少记 1 星
+  if (best) {
+    levels.forest.cleared = true;
+    if (levels.forest.stars < 1) levels.forest.stars = 1;
+  }
   return {
     version: 1,
     settings: sanitizeSettings(raw.settings),
@@ -141,8 +184,12 @@ export function sanitizeSave(raw) {
       runsStarted: Math.max(0, toInt(raw.stats?.runsStarted, 0)),
     },
     completed: Boolean(raw.completed),
-    best: sanitizeBest(raw.best),
-    levels: sanitizeLevels(raw.levels),
+    best,
+    levels,
+    wallet: Math.max(0, toInt(raw.wallet, 0)),
+    evo: clampInt(raw.evo, 1, MAX_EVO, 1),
+    upgrades: sanitizeUpgrades(raw.upgrades),
+    collection: sanitizeCollection(raw.collection),
     run: sanitizeRun(raw.run),
   };
 }

@@ -160,12 +160,14 @@ export class Renderer {
     ctx.beginPath();
     ctx.ellipse(716, 491, 78, 16, 0, 0, TAU);
     ctx.fill();
+    const menuEvo = Math.max(1, Math.min(3, Math.round(Number(this.game.save?.evo) || 1)));
     drawDino(ctx, 716, 490, {
       p: 5,
       facing: 1,
       state: 'idle',
       time,
       homeIdle: true,
+      evo: menuEvo,
     });
 
     // 围绕小恐龙飞舞的蝴蝶
@@ -361,7 +363,7 @@ export class Renderer {
       const ry = rx * 0.3;
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - t);
-      ctx.strokeStyle = 'rgba(255,224,150,0.85)';
+      ctx.strokeStyle = wave.color || 'rgba(255,224,150,0.85)';
       ctx.lineWidth = Math.max(2, 6 * (1 - t));
       ctx.beginPath();
       ctx.ellipse(wave.x, wave.y, rx, ry, 0, 0, TAU);

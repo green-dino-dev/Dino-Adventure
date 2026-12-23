@@ -15,6 +15,12 @@ import {
   GROUND_TOP,
 } from './levels/ForestLevel.js';
 import { DEFAULT_LEVEL_ID, getLevelDef } from './levels/Levels.js';
+import {
+  computeVictoryRewards,
+  getPlayerMods,
+  isLevelUnlocked,
+  getWorldByLevel,
+} from './Progression.js';
 import { Dinosaur } from './entities/Dinosaur.js';
 import { Enemy } from './entities/Enemy.js';
 import { Projectile } from './entities/Projectile.js';
@@ -65,8 +71,11 @@ export class Game {
     this.levelDef = getLevelDef(DEFAULT_LEVEL_ID);
     this.worldWidth = WORLD.width;
 
-    this.maxHp = PLAYER.maxHp;
-    this.hp = PLAYER.maxHp;
+    // 2.1 成长系统：由存档推导出的能力（最大生命 / 冲刺冷却 / 吐息伤害 / 滑翔 / 护盾）
+    this.mods = getPlayerMods(this.save);
+    this.maxHp = this.mods.maxHp;
+    this.hp = this.mods.maxHp;
+    this.damageTaken = 0;
     this.coins = 0;
     this.fruits = 0;
     this.checkpointIndex = 0;
@@ -148,9 +157,27 @@ export class Game {
 
   /** 新开一局（会覆盖进行中的存档，但保留累计金币、最佳纪录与设置）。levelId 缺省为森林。 */
   newGame(levelId = DEFAULT_LEVEL_ID) {
-    if (this.state !== 'menu') return;
+    if (this.state !== 'menu') return false;
+    const def = getLevelDef(levelId);
+    // 2.1：关卡按顺序解锁；未解锁时不进入，并提示条件
+    if (!isLevelUnlocked(this.save, def.id)) {
+      const world = getWorldByLevel(def.id);
+      this.ui?.toast(`关卡尚未解锁：${world?.unlock?.text || '先通关上一章'}`, 'warn', 2400);
+      return false;
+    }
     this.audio.unlock();
-    this._startFreshRun(levelId);
+    this._startFreshRun(def.id);
+    return true;
+  }
+
+  _refreshMods() {
+    this.mods = getPlayerMods(this.save);
+    return this.mods;
+  }
+
+  /** 首页进化 / 升级后同步玩家能力（供 UI 在菜单状态调用）。 */
+  refreshMods() {
+    return this._refreshMods();
   }
 
   continueGame() {
@@ -163,6 +190,7 @@ export class Game {
     if (this.state !== 'menu') return;
     this.levelId = saved.levelId === 'ice' ? 'ice' : DEFAULT_LEVEL_ID;
     this.levelDef = getLevelDef(this.levelId);
+    this._refreshMods();
     const copy = {
       ...saved,
       collected: [...saved.collected],
@@ -175,25 +203,37 @@ export class Game {
     this.audio.startMusic(this.levelDef.music);
   }
 
+  /** 结算界面「继续冒险」：进入刚刚解锁的下一关。 */
+  startLevelFromResult(levelId) {
+    if (this.state !== 'result') return false;
+    const def = getLevelDef(levelId);
+    if (!isLevelUnlocked(this.save, def.id)) return false;
+    this.audio.unlock();
+    this._startFreshRun(def.id);
+    return true;
+  }
+
   _startFreshRun(levelId = DEFAULT_LEVEL_ID) {
     const def = getLevelDef(levelId);
     this.levelId = def.id;
     this.levelDef = def;
+    this._refreshMods();
     const freshRun = {
       active: true,
       levelId: def.id,
       checkpointIndex: 0,
       coins: 0,
       fruits: 0,
-      hp: PLAYER.maxHp,
-      maxHp: PLAYER.maxHp,
+      hp: this.mods.maxHp,
+      maxHp: this.mods.maxHp,
       time: 0,
       collected: [],
       defeated: [],
       crystals: [],
       chestOpened: false,
-      bossHp: def.hasBoss ? BOSS.maxHp : 0,
+      bossHp: def.hasBoss ? (def.bossHp || BOSS.maxHp) : 0,
       bossDefeated: false,
+      damageTaken: 0,
       updatedAt: Date.now(),
     };
     this.run = freshRun;
@@ -216,18 +256,21 @@ export class Game {
     this.worldWidth = def.worldWidth;
     this.camera.bounds = { width: def.worldWidth, height: WORLD.height };
 
+    this._refreshMods();
     this.collectedIds = new Set(run.collected);
     this.defeatedIds = new Set(run.defeated);
-    this.maxHp = PLAYER.maxHp;
+    this.maxHp = this.mods.maxHp;
     this.hp = clamp(Math.round(run.hp), 1, this.maxHp);
+    this.damageTaken = Math.max(0, Math.round(run.damageTaken || 0));
     this.coins = Math.max(0, run.coins || 0);
     this.fruits = clamp(run.fruits || 0, 0, FRUIT_TOTAL);
     this.checkpointIndex = clamp(run.checkpointIndex || 0, 0, this.level.checkpoints.length - 1);
     this.bossDefeated = def.hasBoss ? Boolean(run.bossDefeated) : false;
+    const bossMaxHp = def.bossHp || BOSS.maxHp;
     this.bossHpCache = def.hasBoss
       ? this.bossDefeated
         ? 0
-        : clamp(run.bossHp || BOSS.maxHp, 1, BOSS.maxHp)
+        : clamp(run.bossHp || bossMaxHp, 1, bossMaxHp)
       : 0;
     this.runTime = Math.max(0, run.time || 0);
     this.worldTime = 0;
@@ -375,10 +418,14 @@ export class Game {
       return;
     }
 
-    // 3) 唤醒 Boss
+    // 3) 唤醒 Boss（森林：越过石门；冰洞：取得冰晶钥匙后踏入圣殿竞技场）
     const boss = level.enemies.find((e) => e.id === 'boss');
-    if (boss && boss.alive && boss.state === 'sleep' && d.x + d.width > BOSS.triggerX) {
-      if (boss.wake()) this._onBossWake(boss);
+    if (boss && boss.alive && boss.state === 'sleep') {
+      const iceBoss = boss.variant === 'frost';
+      const shouldWake = iceBoss
+        ? d.x + d.width > 4400 && Boolean(level.crystals) && level.crystals.length === 0
+        : d.x + d.width > BOSS.triggerX;
+      if (shouldWake && boss.wake()) this._onBossWake(boss);
     }
 
     // 4) 尾巴横扫命中
@@ -550,7 +597,7 @@ export class Game {
         if (!enemy.alive) continue;
         if (aabb(rect, enemy.getHitRect())) {
           this._explodeFire(p, true);
-          this._hitEnemy(enemy, PLAYER.fireDamage, p.dir, 'fire');
+          this._hitEnemy(enemy, p.damage ?? this.mods?.fireDamage ?? PLAYER.fireDamage, p.dir, 'fire');
           break;
         }
       }
@@ -604,6 +651,7 @@ export class Game {
 
   _hitEnemy(enemy, damage, dir, source) {
     if (!enemy.alive) return;
+    if (enemy.type === 'boss' && enemy.state === 'sleep') return;
     const died = enemy.takeDamage(damage, dir);
     const cx = enemy.centerX;
     const cy = enemy.centerY;
@@ -627,6 +675,14 @@ export class Game {
 
   _onEnemyDefeated(enemy, dir) {
     this.defeatedIds.add(enemy.id);
+    // 收藏图鉴：记录首次击败的敌人 / Boss
+    const codexId = enemy.type === 'boss' ? (enemy.variant === 'frost' ? 'boss_frost' : 'boss_moss') : enemy.type;
+    if (codexId) {
+      this.save.collection = this.save.collection || { badges: [], enemies: [] };
+      const seen = new Set(this.save.collection.enemies || []);
+      seen.add(codexId);
+      this.save.collection.enemies = Array.from(seen);
+    }
     this.audio.enemyDie();
     this.camera.addShake(enemy.isBoss ? 16 : 5, enemy.isBoss ? 0.55 : 0.22);
 
@@ -688,9 +744,16 @@ export class Game {
   }
 
   _onBossWake(boss) {
-    this.audio.bossWake();
+    const iceBoss = boss.variant === 'frost';
+    this.audio.bossWake?.();
     this.camera.addShake(10, 0.5);
-    this.ui?.toast('遗迹守卫苏醒了！躲开落点，用尾击与火球反击！', 'warn', 3000);
+    this.ui?.toast(
+      iceBoss
+        ? '冰霜巨兽苏醒了！看准前摇：跳砸 / 冲锋 / 弹幕，趁硬直用尾击与火球反击！'
+        : '遗迹守卫苏醒了！躲开落点，用尾击与火球反击！',
+      'warn',
+      3200
+    );
     this.addFloatingText(boss.centerX, boss.y - 24, '!', '#ffef9a', 30);
     this.spawnDust(boss.x + 24, GROUND_TOP, 8, 1);
     this.spawnDust(boss.x + boss.w - 24, GROUND_TOP, 8, -1);
@@ -699,14 +762,16 @@ export class Game {
   }
 
   _onBossDefeated(boss) {
+    const iceBoss = boss.variant === 'frost';
     this.bossDefeated = true;
     this.bossHpCache = 0;
     this.level.barrier.open = true;
+    if (this.level.gate) this.level.gate.open = true;
     this.defeatedIds.add('boss');
 
     this.audio.barrierBreak();
     this.camera.addShake(14, 0.55);
-    this.addFloatingText(this.level.barrier.x, 250, '封印解除', '#f0dcff', 24);
+    this.addFloatingText(this.level.barrier.x, 250, iceBoss ? '结界解除' : '封印解除', '#f0dcff', 24);
 
     // 屏障消散粒子
     for (let i = 0; i < 30; i += 1) {
@@ -719,7 +784,7 @@ export class Game {
         life: 0.6 + Math.random() * 0.8,
         maxLife: 1.4,
         size: 3 + Math.random() * 4,
-        color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#d8b4ff' : '#9af7ff',
+        color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? (iceBoss ? '#9be6ff' : '#d8b4ff') : '#9af7ff',
         shape: 'square',
         glow: true,
         fade: 0.5,
@@ -727,7 +792,10 @@ export class Game {
       });
     }
 
-    if (this.hp < this.maxHp) {
+    if (iceBoss) {
+      if (this.hp < this.maxHp) this.hp += 1;
+      this.ui?.toast('冰霜巨兽倒下了！晶柱结界解除，向右穿过霜之门！', 'success', 3200);
+    } else if (this.hp < this.maxHp) {
       this.hp += 1;
       this.ui?.toast('遗迹守卫被击败！生命 +1，藤蔓屏障消失了！向右前往森林之门！', 'success', 3400);
     } else {
@@ -751,7 +819,8 @@ export class Game {
       y: GROUND_TOP,
       age: 0,
       life: 0.55,
-      maxRadius: 120,
+      maxRadius: boss.variant === 'frost' ? 104 : 120,
+      color: boss.variant === 'frost' ? '#a9ecff' : null,
     });
     this.spawnDust(boss.centerX - 34, GROUND_TOP, 8, -1);
     this.spawnDust(boss.centerX + 34, GROUND_TOP, 8, 1);
@@ -765,7 +834,77 @@ export class Game {
     }
   }
 
+  // ================================================================== 冰霜巨兽事件回调
+
+  onIceBossTelegraph(boss, attack) {
+    const label = attack === 'slam' ? '跳砸！' : attack === 'charge' ? '冲锋！' : '冰晶弹幕！';
+    this.addFloatingText(boss.centerX, boss.y - 16, label, '#ffe27a', 18);
+    this.audio.iceShard?.();
+  }
+
+  onIceBossCharge(boss) {
+    this.camera.addShake(5, 0.16);
+    this.audio.bossSlam?.();
+    this.spawnDust(boss.centerX - boss.facing * 28, GROUND_TOP, 7, -boss.facing);
+  }
+
+  onIceBossVolley(boss) {
+    this.audio.iceShard?.();
+    this.spawnBurst(boss.centerX + boss.facing * 36, boss.y + 24, 9, ['#d9fbff', '#8fe3f7', '#ffffff'], 130, {
+      gravity: -20,
+      lifeMin: 0.2,
+      lifeMax: 0.42,
+      sizeMin: 3,
+      sizeMax: 5,
+      glow: true,
+    });
+  }
+
+  onIceBossLand(boss) {
+    this.camera.addShake(8, 0.22);
+    this.spawnBurst(boss.centerX, GROUND_TOP - 4, 16, ['#eaf9ff', '#bfe8f7', '#ffffff', '#7fd8f2'], 190, {
+      gravity: 420,
+      lifeMin: 0.25,
+      lifeMax: 0.55,
+      sizeMin: 3,
+      sizeMax: 6,
+      shape: 'square',
+      floor: GROUND_TOP,
+    });
+  }
+
   // ================================================================== 主角事件回调
+
+  onShieldStart(dino) {
+    this.audio.checkpoint?.();
+    this.camera.addShake(3, 0.12);
+    this.addFloatingText(dino.centerX, dino.y - 12, '能量护盾', '#9beaff', 15);
+    this.spawnBurst(dino.centerX, dino.y + 18, 16, ['#9beaff', '#d9fbff', '#ffffff'], 140, {
+      gravity: -30,
+      lifeMin: 0.25,
+      lifeMax: 0.5,
+      sizeMin: 3,
+      sizeMax: 5,
+      glow: true,
+    });
+  }
+
+  onGlide(dino) {
+    this._addParticle({
+      x: dino.centerX - dino.facing * 14 + (Math.random() - 0.5) * 18,
+      y: dino.y + 12 + Math.random() * 12,
+      vx: -dino.facing * (20 + Math.random() * 30),
+      vy: 10 + Math.random() * 26,
+      gravity: 20,
+      life: 0.3 + Math.random() * 0.18,
+      maxLife: 0.48,
+      size: 3 + Math.random() * 2,
+      color: Math.random() < 0.5 ? '#d9fbff' : '#ffffff',
+      shape: 'square',
+      glow: true,
+      fade: 0.2,
+    });
+  }
 
   onPlayerJump(dino, isDouble) {
     const footX = dino.centerX;
@@ -882,7 +1021,9 @@ export class Game {
     const x = dino.centerX + dir * 30;
     const y = dino.y + dino.height - 34;
     this.projectileSerial += 1;
-    this.projectiles.push(new Projectile(x, y, dir, this.projectileSerial * 1.91));
+    const shot = new Projectile(x, y, dir, this.projectileSerial * 1.91);
+    shot.damage = this.mods?.fireDamage ?? PLAYER.fireDamage;
+    this.projectiles.push(shot);
     this.audio.fire();
     this.camera.addShake(2.2, 0.09);
     // 嘴边的火星
@@ -928,6 +1069,27 @@ export class Game {
     const d = this.dino;
     if (!d || d.isInvulnerable()) return false;
 
+    // 能量护盾（进化 Lv.3）：优先吸收一次伤害，不扣血、不进入受伤硬直
+    if (d.shieldTimer > 0) {
+      d.shieldTimer = 0;
+      d.invulnTimer = Math.max(d.invulnTimer, 0.75);
+      d.shieldFlash = 0.3;
+      this.addFloatingText(d.centerX, d.y - 10, '护盾抵挡！', '#9beaff', 16);
+      this.spawnBurst(d.centerX, d.y + 18, 18, ['#9beaff', '#d9fbff', '#ffffff'], 175, {
+        gravity: 60,
+        lifeMin: 0.25,
+        lifeMax: 0.55,
+        sizeMin: 3,
+        sizeMax: 6,
+        glow: true,
+      });
+      this.audio.iceShard?.();
+      this.camera.addShake(5, 0.16);
+      this._updateHud();
+      return false;
+    }
+
+    this.damageTaken += amount;
     this.hp = Math.max(0, this.hp - amount);
     this.addFloatingText(d.centerX, d.y - 8, `-${amount}`, '#ff8f8f', 18);
     this.spawnBurst(d.centerX, d.y + 16, 8, ['#ff8f8f', '#ffd0c2', '#ffffff'], 150, {
@@ -964,6 +1126,7 @@ export class Game {
     const cp = this.level.checkpoints[this.checkpointIndex];
     const spawn = { x: cp.x - d.width / 2, y: GROUND_TOP - d.height };
     this.hp = Math.max(0, this.hp - 1);
+    this.damageTaken += 1;
     this.audio.hurt();
     this.camera.addShake(11, 0.35);
     this.ui?.flashDamage();
@@ -1010,6 +1173,10 @@ export class Game {
     d.attackTimer = 0;
     if (d.hurtTimer <= 0) d.hurtTimer = 0.95;
 
+    // 失败也保留本次拾取的金币（不强迫刷关，也不让努力白费）
+    const walletBefore = Math.max(0, Number(this.save.wallet) || 0);
+    this.save.wallet = Math.min(999999, walletBefore + Math.max(0, this.coins || 0));
+
     this.lastResult = {
       won: false,
       levelId: this.levelId,
@@ -1020,7 +1187,11 @@ export class Game {
       time: this.runTime,
       score: 0,
       source,
+      walletGained: Math.max(0, this.coins || 0),
       zoneName: this.level.regions[this.zoneIndex]?.name || '',
+      stars: 0,
+      nextLevelId: null,
+      nextUnlocked: false,
     };
 
     // 失败后本次冒险结束：清除“进行中”存档，但保留累计金币、最佳纪录与设置
@@ -1061,26 +1232,46 @@ export class Game {
     const regions = this.level.regions;
     const record = { score, time, coins, fruits, fruitTotal: FRUIT_TOTAL, completedAt: Date.now() };
 
+    // 2.1：星级、金币奖励、徽章与解锁（基于通关前的存档状态计算）
+    const rewards = computeVictoryRewards(this.save, {
+      levelId,
+      coins,
+      fruits,
+      fruitTotal: FRUIT_TOTAL,
+      time,
+      damageTaken: this.damageTaken,
+      bossDefeated: this.bossDefeated,
+    });
+
     // 森林关沿用 save.best（兼容既有存档与测试口径）；其他关卡写入 save.levels[id]
-    let prevBest = null;
-    if (levelId === 'forest') {
-      prevBest = this.save.best;
-    } else {
-      this.save.levels = this.save.levels || {};
-      prevBest = this.save.levels[levelId]?.best || null;
-    }
+    const prevBest = levelId === 'forest' ? this.save.best : this.save.levels?.[levelId]?.best || null;
     const isNewBest = !prevBest || score > prevBest.score || (score === prevBest.score && time < prevBest.time);
-    if (isNewBest) {
-      if (levelId === 'forest') {
-        this.save.best = record;
-      } else {
-        this.save.levels[levelId] = { ...(this.save.levels[levelId] || {}), best: record };
-      }
+    this.save.levels = this.save.levels || {};
+    const prevLevelRec = this.save.levels[levelId] || {};
+    this.save.levels[levelId] = {
+      ...prevLevelRec,
+      cleared: true,
+      stars: Math.max(Number(prevLevelRec.stars) || 0, rewards.stars),
+      best: isNewBest ? record : prevLevelRec.best || prevBest || record,
+    };
+    if (levelId === 'forest' && isNewBest) this.save.best = record;
+
+    // 金币经济：本次拾取金币 + 通关奖励 + 星级奖励 + 首通奖励
+    const walletBefore = Math.max(0, Number(this.save.wallet) || 0);
+    this.save.wallet = Math.min(999999, walletBefore + rewards.totalReward);
+    // 徽章收藏
+    this.save.collection = this.save.collection || { badges: [], enemies: [] };
+    const badges = new Set(this.save.collection.badges || []);
+    for (const id of rewards.badges) badges.add(id);
+    this.save.collection.badges = Array.from(badges);
+    // 击败 Boss 记入图鉴（兜底：防止测试/特殊路径跳过 _onEnemyDefeated）
+    if (this.bossDefeated) {
+      const bossId = levelId === 'ice' ? 'boss_frost' : 'boss_moss';
+      const seen = new Set(this.save.collection.enemies || []);
+      seen.add(bossId);
+      this.save.collection.enemies = Array.from(seen);
     }
-    if (levelId !== 'forest') {
-      this.save.levels = this.save.levels || {};
-      this.save.levels[levelId] = { ...(this.save.levels[levelId] || {}), cleared: true };
-    }
+
     const bestScore = levelId === 'forest' ? this.save.best.score : this.save.levels[levelId].best.score;
     this.save.completed = true;
     this.save.stats.wins = (this.save.stats.wins || 0) + 1;
@@ -1101,6 +1292,19 @@ export class Game {
       zoneName: regions[regions.length - 1]?.name || '',
       crystalTotal: this.level.crystalTotal || 0,
       crystalsUsed: this.level.crystalTotal ? this.level.crystalTotal - (this.level.crystals?.length || 0) : 0,
+      stars: rewards.stars,
+      starDetail: rewards.detail,
+      parTime: rewards.parTime,
+      clearBonus: rewards.clearBonus,
+      starBonus: rewards.starBonus,
+      firstClearBonus: rewards.firstClearBonus,
+      rewardTotal: rewards.totalReward,
+      wallet: this.save.wallet,
+      badgesEarned: rewards.badges,
+      nextLevelId: rewards.nextLevelId,
+      nextUnlocked: rewards.nextUnlocked,
+      damageTaken: this.damageTaken,
+      bossDefeated: this.bossDefeated,
     };
 
     this.run = null;
@@ -1150,6 +1354,8 @@ export class Game {
     const dRect = { x: d.x + 2, y: d.y + 3, w: d.width - 4, h: d.height - 4 };
     for (const enemy of this.level.enemies) {
       if (!enemy.alive) continue;
+      // 沉睡中的 Boss 不参与接触伤害（冰霜巨兽在取得冰晶钥匙并踏入竞技场后才会苏醒）
+      if (enemy.type === 'boss' && enemy.state === 'sleep') continue;
       if (aabb(dRect, enemy.getHitRect())) {
         this.damagePlayer(1, enemy.centerX, enemy.type);
         if (this.state !== 'playing') return;
@@ -1160,10 +1366,11 @@ export class Game {
   // ================================================================== 冰雪洞穴专属机关
 
   /** 冰霜哨兵蓄力结束：发射一枚瞄准玩家的冰晶弹。 */
-  spawnEnemyShard(enemy) {
+  spawnEnemyShard(enemy, angleOffset = 0) {
     const d = this.dino;
-    const ox = enemy.centerX + enemy.facing * 14;
-    const oy = enemy.y + 16;
+    const boss = enemy.isBoss;
+    const ox = enemy.centerX + enemy.facing * (boss ? 38 : 14);
+    const oy = enemy.y + (boss ? 26 : 16);
     let tx = enemy.facing;
     let ty = 0;
     if (d) {
@@ -1173,7 +1380,15 @@ export class Game {
       tx = dx / len;
       ty = dy / len;
     }
-    const speed = 245;
+    if (angleOffset) {
+      const c = Math.cos(angleOffset);
+      const sn = Math.sin(angleOffset);
+      const rx = tx * c - ty * sn;
+      const ry = tx * sn + ty * c;
+      tx = rx;
+      ty = ry;
+    }
+    const speed = boss ? 235 : 245;
     this.enemyProjectiles.push({ x: ox, y: oy, vx: tx * speed, vy: ty * speed, life: 2.4, dead: false });
     if (this.enemyProjectiles.length > 24) this.enemyProjectiles.shift();
     this.audio.iceShard();
@@ -1314,7 +1529,11 @@ export class Game {
     this.level.crystals = list.filter((c) => !c.taken);
 
     const barrier = this.level.barrier;
-    if (barrier && !barrier.open) {
+    const bossPending = Boolean(this.levelDef.hasBoss && !this.bossDefeated);
+    if (bossPending) {
+      // 冰洞：冰晶钥匙先唤醒冰霜巨兽；击败它之后结界才会解除
+      this.ui?.toast('冰晶钥匙到手！但冰霜巨兽挡住了圣殿……进入竞技场迎战！', 'warn', 3200);
+    } else if (barrier && !barrier.open) {
       barrier.open = true;
       if (this.level.gate) this.level.gate.open = true;
       this.audio.barrierBreak();
@@ -1668,6 +1887,7 @@ export class Game {
       ? Array.from(this.collectedIds).filter((id) => id.startsWith('crystal_'))
       : [];
     run.chestOpened = Boolean(this.level.chest.opened);
+    run.damageTaken = this.damageTaken;
     run.bossDefeated = Boolean(this.bossDefeated);
     if (this.bossDefeated) {
       run.bossHp = 0;
@@ -1701,6 +1921,7 @@ export class Game {
   /** 设置界面点击“重置存档”后由 UI 调用。 */
   handleSaveReset() {
     this.save = this.saveSystem.data;
+    this._refreshMods();
     this.audio.applySettings(this.save.settings);
     this.run = null;
     this.level = null;
@@ -1733,15 +1954,25 @@ export class Game {
           ? { have: this.level.crystalTotal - (this.level.crystals?.length || 0), total: this.level.crystalTotal }
           : null,
       dash: d
-        ? { cd: d.dashCooldown, max: PLAYER.dashCooldown, active: d.dashTimer > 0 }
-        : { cd: 0, max: PLAYER.dashCooldown, active: false },
+        ? { cd: d.dashCooldown, max: this.mods?.dashCooldown ?? PLAYER.dashCooldown, active: d.dashTimer > 0 }
+        : { cd: 0, max: this.mods?.dashCooldown ?? PLAYER.dashCooldown, active: false },
       attack: d
         ? { cd: d.attackCooldown, max: PLAYER.attackCooldown, active: d.attackTimer > 0 }
         : { cd: 0, max: PLAYER.attackCooldown, active: false },
       fire: d
         ? { cd: d.fireCooldown, max: PLAYER.fireCooldown, active: d.breathTimer > 0 }
         : { cd: 0, max: PLAYER.fireCooldown, active: false },
-      boss: showBossBar ? { hp: boss.hp, maxHp: boss.maxHp, name: '遗迹守卫 · 苔藓巨像' } : null,
+      shield: d
+        ? {
+            cd: d.shieldCooldown,
+            max: this.mods?.shieldCooldown ?? 12,
+            active: d.shieldTimer > 0,
+            unlocked: Boolean(this.mods?.shield),
+          }
+        : { cd: 0, max: 12, active: false, unlocked: false },
+      glide: Boolean(this.mods?.glide),
+      gliding: Boolean(d && d.gliding),
+      boss: showBossBar ? { hp: boss.hp, maxHp: boss.maxHp, name: this.levelDef?.bossName || '遗迹守卫 · 苔藓巨像' } : null,
     };
   }
 
@@ -1768,6 +1999,22 @@ export class Game {
       setHp: (hp) => {
         this.hp = clamp(Math.round(hp), 0, this.maxHp);
         this._updateHud();
+      },
+      hurtEnemy: (id, amount = 99) => {
+        if (!this.level) return false;
+        const enemy = this.level.enemies.find((e) => e.id === id && e.alive && e.type !== 'boss');
+        if (!enemy) return false;
+        this._hitEnemy(enemy, Math.max(1, Math.round(amount)), 1, 'debug');
+        this._updateHud();
+        return true;
+      },
+      hurtBoss: (amount = 999) => {
+        if (!this.level) return false;
+        const boss = this.level.enemies.find((e) => e.id === 'boss' && e.alive);
+        if (!boss) return false;
+        this._hitEnemy(boss, Math.max(1, Math.round(amount)), 1, 'debug');
+        this._updateHud();
+        return true;
       },
       setPlayerPosition: (x, y, options = {}) => {
         if (!this.dino) return false;
@@ -1809,7 +2056,24 @@ export class Game {
           chestOpened: level?.chest.opened ?? false,
           collectedIds: Array.from(this.collectedIds),
           defeatedIds: Array.from(this.defeatedIds),
-          enemiesAlive: level ? level.enemies.filter((e) => e.alive).map((e) => ({ id: e.id, type: e.type, hp: e.hp, x: Math.round(e.x), y: Math.round(e.y), charge: e.charge || 0 })) : [],
+          enemiesAlive: level
+            ? level.enemies
+                .filter((e) => e.alive)
+                .map((e) => ({
+                  id: e.id,
+                  type: e.type,
+                  variant: e.variant || null,
+                  hp: e.hp,
+                  x: Math.round(e.x),
+                  y: Math.round(e.y),
+                  charge: e.charge || 0,
+                  state: e.state || 'active',
+                  attack: e.attack || 'idle',
+                  telegraph: e.telegraph || 0,
+                  stunned: Boolean(e.stunTimer > 0),
+                  phase2: Boolean(e.phase2),
+                }))
+            : [],
           coinsOnMap: level ? level.coins.length : 0,
           fruitsOnMap: level ? level.fruits.filter((f) => !f.taken).length : 0,
           projectiles: this.projectiles.length,
@@ -1825,6 +2089,20 @@ export class Game {
           crystalsOnMap: level?.crystals ? level.crystals.length : 0,
           crystalTotal: level?.crystalTotal || 0,
           saveLevels: this.save.levels ? JSON.parse(JSON.stringify(this.save.levels)) : null,
+          wallet: Number(this.save.wallet) || 0,
+          evo: this.mods?.evo || 1,
+          mods: { ...(this.mods || {}) },
+          upgrades: { ...(this.save.upgrades || {}) },
+          badges: Array.isArray(this.save.collection?.badges) ? [...this.save.collection.badges] : [],
+          codex: Array.isArray(this.save.collection?.enemies) ? [...this.save.collection.enemies] : [],
+          damageTaken: this.damageTaken,
+          bossVariant: boss ? boss.variant || null : null,
+          bossAttack: boss ? boss.attack || 'idle' : 'none',
+          bossTelegraph: boss ? boss.telegraph || 0 : 0,
+          bossStunned: Boolean(boss && boss.stunTimer > 0),
+          shieldTimer: d ? d.shieldTimer || 0 : 0,
+          shieldCooldown: d ? d.shieldCooldown || 0 : 0,
+          gliding: Boolean(d && d.gliding),
           saveRunActive: Boolean(this.save.run && this.save.run.active),
           saveCompleted: this.save.completed,
           saveBest: this.save.best,

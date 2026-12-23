@@ -29,6 +29,31 @@ const NORMAL_PALETTE = {
   tongue: '#ff8e8e',
 };
 
+// 进化配色：Lv.2「翼影龙」羽青 / Lv.3「霜焰龙」霜青 + 晶冠
+const EVO_PALETTES = {
+  1: null,
+  2: {
+    ...NORMAL_PALETTE,
+    body: '#4fd39a',
+    bodyDark: '#2fae7c',
+    bodyLight: '#9af2c9',
+    belly: '#e2f7c0',
+    bellyShadow: '#bfe3a0',
+    spike: '#7fe3ff',
+    spikeDark: '#4fb8dd',
+  },
+  3: {
+    ...NORMAL_PALETTE,
+    body: '#3fb7c9',
+    bodyDark: '#2a8fa6',
+    bodyLight: '#9be6f5',
+    belly: '#dff6f2',
+    bellyShadow: '#b5dfe0',
+    spike: '#ffd166',
+    spikeDark: '#e0a53f',
+  },
+};
+
 const GHOST_PALETTE = {
   body: '#8fe7ff',
   bodyDark: '#62c9e8',
@@ -82,6 +107,14 @@ export class Dinosaur {
     this.squash = 0;
     this.stretch = 0;
 
+    // 2.1：滑翔 / 能量护盾
+    this.evo = 1;
+    this.gliding = false;
+    this.glideFxTimer = 0;
+    this.shieldTimer = 0;
+    this.shieldCooldown = 0;
+    this.shieldFlash = 0;
+
     this.runPhase = 0;
     this.blinkTimer = 1.6 + Math.random() * 2.2;
     this.blinkDuration = 0;
@@ -114,9 +147,14 @@ export class Dinosaur {
    */
   update(dt, input, game) {
     const control = Boolean(input) && !this.victoryPose && game.state === 'playing';
+    const mods = game.mods || {};
+    this.evo = Math.max(1, Math.min(3, Math.round(Number(mods.evo) || 1)));
 
     // ---------- 计时器
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+    this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
+    this.shieldFlash = Math.max(0, this.shieldFlash - dt);
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     this.attackTimer = Math.max(0, this.attackTimer - dt);
@@ -189,10 +227,18 @@ export class Dinosaur {
         }
       }
 
+      // 能量护盾（进化 Lv.3 解锁）：吸收一次伤害
+      if (input.consumePressed('shield') && canAct && this.shieldCooldown <= 0 && mods.shield) {
+        this.shieldTimer = mods.shieldDuration || 3;
+        this.shieldCooldown = mods.shieldCooldown || 12;
+        this.shieldFlash = 0.25;
+        game.onShieldStart?.(this);
+      }
+
       // 冲刺
       if (input.consumePressed('dash') && canAct && this.dashTimer <= 0 && this.dashCooldown <= 0) {
         this.dashTimer = PLAYER.dashTime;
-        this.dashCooldown = PLAYER.dashCooldown;
+        this.dashCooldown = mods.dashCooldown ?? PLAYER.dashCooldown;
         this.dashDir = this.facing;
         this.vy = 0;
         this.vx = this.dashDir * PLAYER.dashSpeed;
@@ -236,7 +282,29 @@ export class Dinosaur {
       }
     } else if (!this.victoryPose) {
       this.vy = Math.min(this.vy + PLAYER.gravity * dt, PLAYER.maxFallSpeed);
+      // 滑翔（进化 Lv.2 解锁）：下落时长按跳跃键大幅减缓下落速度
+      this.gliding = false;
+      if (
+        mods.glide &&
+        control &&
+        !this.onGround &&
+        this.vy > 0 &&
+        this.hurtTimer <= 0 &&
+        input.isDown('jump')
+      ) {
+        this.vy = Math.min(this.vy, 105);
+        this.vx = approach(this.vx, this.facing * PLAYER.runSpeed * 0.92, 420 * dt);
+        this.gliding = true;
+        this.glideFxTimer -= dt;
+        if (this.glideFxTimer <= 0) {
+          this.glideFxTimer = 0.075;
+          game.onGlide?.(this);
+        }
+      } else {
+        this.glideFxTimer = 0;
+      }
     } else {
+      this.gliding = false;
       this.vx = approach(this.vx, 0, 1500 * dt);
       this.vy = Math.min(this.vy + PLAYER.gravity * dt, PLAYER.maxFallSpeed);
     }
@@ -441,6 +509,10 @@ export class Dinosaur {
       breath: this.breathTimer > 0,
       landSquash,
       jumpStretch,
+      evo: this.evo,
+      palette: EVO_PALETTES[this.evo] || null,
+      glide: this.gliding,
+      shieldTime: this.shieldTimer,
       ...options,
     });
   }
@@ -464,9 +536,13 @@ export function drawDino(ctx, footX, footY, options = {}) {
     ghost = false,
     landSquash = 0,
     jumpStretch = 0,
+    evo = 1,
+    palette = null,
+    glide = false,
+    shieldTime = 0,
   } = options;
 
-  const C = ghost ? GHOST_PALETTE : NORMAL_PALETTE;
+  const C = ghost ? GHOST_PALETTE : palette || EVO_PALETTES[evo] || NORMAL_PALETTE;
   const R = (x, y, w, h, color) => {
     ctx.fillStyle = color || C.body;
     ctx.fillRect(x, y, w, h);
@@ -566,6 +642,68 @@ export function drawDino(ctx, footX, footY, options = {}) {
   // ---------- 上半身（尾巴、背刺、身体、头、手臂）
   ctx.save();
   ctx.translate(leanX, upperY);
+
+  // 能量护盾（Lv.3）：半透明六边形光罩，随时间轻微呼吸
+  if (!ghost && shieldTime > 0) {
+    const pulse = 0.55 + 0.25 * Math.sin(time * 9);
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = '#9beaff';
+    ctx.lineWidth = 1.6;
+    ctx.fillStyle = 'rgba(110, 215, 255, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(0, -17, 30, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.globalAlpha = pulse * 0.75;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(0, -17, 22, -2.4 + time * 0.8, -1.1 + time * 0.8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 进化 Lv.2 翼膜：收拢在背后，滑翔时展开
+  if (!ghost && evo >= 2) {
+    const spread = glide ? 1 : 0.42;
+    const flap = glide ? Math.sin(time * 16) * 0.8 : 0;
+    ctx.save();
+    ctx.fillStyle = C.spike;
+    ctx.globalAlpha = 0.92;
+    // 上翼
+    ctx.beginPath();
+    ctx.moveTo(-4, -22);
+    ctx.lineTo(-11 - 11 * spread, -30 - 5 * spread + flap);
+    ctx.lineTo(-19 - 8 * spread, -24 - 2 * spread - flap * 0.5);
+    ctx.lineTo(-11 - 3 * spread, -20);
+    ctx.closePath();
+    ctx.fill();
+    // 翼膜高光
+    ctx.fillStyle = C.bodyLight;
+    ctx.globalAlpha = 0.75;
+    ctx.beginPath();
+    ctx.moveTo(-6, -22.5);
+    ctx.lineTo(-11 - 8 * spread, -28 - 4 * spread + flap);
+    ctx.lineTo(-15 - 5 * spread, -23.5 - 1.5 * spread);
+    ctx.closePath();
+    ctx.fill();
+    // 翼骨
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = C.spikeDark;
+    ctx.fillRect(-12 - 8 * spread, -28 - 4 * spread + flap, 7 + 5 * spread, 1.6);
+    ctx.restore();
+  }
+
+  // 进化 Lv.3 晶冠：头顶三枚冰晶
+  if (!ghost && evo >= 3) {
+    R(-3, -38, 2, 6, C.spike);
+    R(0, -41, 2, 9, C.spike);
+    R(2, -38, 2, 6, C.spike);
+    R(-3, -39, 1, 2, '#fff6d8');
+    R(0, -42, 1, 2, '#ffffff');
+    R(2, -39, 1, 2, '#fff6d8');
+  }
 
   // 尾巴（攻击状态时改为从身前横扫）
   if (state !== 'attack') {

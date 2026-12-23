@@ -66,7 +66,7 @@ const PLATFORMS = [
 const ICE_BLOCKS = [
   { id: 'ice_block_1', x: 860, y: 418, w: 56, h: 50 },
   { id: 'ice_block_2', x: 2900, y: 418, w: 56, h: 50 },
-  { id: 'ice_block_3', x: 4420, y: 418, w: 56, h: 50 },
+  { id: 'ice_block_3', x: 4300, y: 418, w: 56, h: 50 },
 ];
 
 // 地面冰刺
@@ -74,7 +74,7 @@ const SPIKES = [
   { x: 1160, y: 448, w: 60, h: 20 },
   { x: 2700, y: 448, w: 60, h: 20 },
   { x: 3760, y: 448, w: 64, h: 20 },
-  { x: 4640, y: 448, w: 60, h: 20 },
+  { x: 4180, y: 448, w: 60, h: 20 },
 ];
 
 // 滚动雪球（与森林荆棘球同逻辑，速度更快）
@@ -96,7 +96,7 @@ const ICICLE_DEFS = [
   { id: 'icicle_4', x: 2980, y: 84 },
   { id: 'icicle_5', x: 3660, y: 84 },
   { id: 'icicle_6', x: 3920, y: 84 },
-  { id: 'icicle_7', x: 4450, y: 84 },
+  { id: 'icicle_7', x: 4330, y: 84 },
 ];
 
 const CRYSTAL_DEFS = [{ id: 'crystal_1', x: 4065, y: 204, where: '圣殿高台' }];
@@ -170,7 +170,13 @@ function buildEnemies() {
     { id: 'frost_1', type: 'frost', x: 2250, y: GROUND_TOP - 42, hp: 3, drop: 3, range: 360, cooldown: 2.5 },
     { id: 'slime_2', type: 'slime', x: 3260, y: GROUND_TOP - 30, minX: 3200, maxX: 3360, speed: 44, hp: 2, drop: 2 },
     { id: 'bat_2', type: 'bat', cx: 3860, cy: 190, ampX: 80, ampY: 24, speed: 1.9, hp: 1, drop: 1 },
-    { id: 'frost_2', type: 'frost', x: 4560, y: GROUND_TOP - 42, hp: 3, drop: 3, range: 380, cooldown: 2.2 },
+    { id: 'frost_2', type: 'frost', x: 3690, y: GROUND_TOP - 42, hp: 3, drop: 3, range: 360, cooldown: 2.4 },
+    // 第二章 Boss：冰霜巨兽（需先取得冰晶钥匙，踏入圣殿竞技场后苏醒）
+    {
+      id: 'boss', type: 'boss', variant: 'frost',
+      x: 4580, y: GROUND_TOP - 84, w: 92, h: 84, hp: 24,
+      minX: 4390, maxX: 4750, drop: 12,
+    },
   ];
 }
 

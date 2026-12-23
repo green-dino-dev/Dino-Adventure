@@ -60,23 +60,52 @@ export class Enemy {
       this.maxHp = def.hp;
       this.drop = def.drop ?? 1;
     } else if (this.type === 'boss') {
-      this.x = def.x;
-      this.y = def.y;
-      this.w = BOSS.width;
-      this.h = BOSS.height;
-      this.minX = BOSS.patrolMinX;
-      this.maxX = BOSS.patrolMaxX;
-      this.hp = options.bossHp ?? BOSS.maxHp;
-      this.maxHp = BOSS.maxHp;
-      this.drop = def.drop ?? 10;
-      this.state = 'sleep'; // sleep → active
-      this.timer = 0.9;
-      this.vx = 0;
-      this.vy = 0;
-      this.onGround = true;
-      this.wasJumping = false;
-      this.facing = -1;
-      this.slams = 0;
+      this.variant = def.variant === 'frost' ? 'frost' : 'moss';
+      this.attack = 'idle';
+      this.telegraph = 0;
+      this.attackTimer = 0;
+      this.stunTimer = 0;
+      this.attackIndex = 0;
+      this.phase2 = false;
+      if (this.variant === 'frost') {
+        // 第二章 Boss「冰霜巨兽」：独立竞技场、三段攻击循环（跳砸 → 冲锋 → 冰晶弹幕）
+        this.x = def.x;
+        this.y = def.y;
+        this.w = def.w ?? 92;
+        this.h = def.h ?? 84;
+        this.minX = def.minX ?? 4390;
+        this.maxX = def.maxX ?? 4750;
+        this.hp = options.bossHp ?? def.hp ?? 24;
+        this.maxHp = def.hp ?? 24;
+        this.drop = def.drop ?? 12;
+        this.state = 'sleep';
+        this.timer = 0.45;
+        this.vx = 0;
+        this.vy = 0;
+        this.onGround = true;
+        this.wasJumping = false;
+        this.facing = -1;
+        this.shardTimer = 0;
+        this.volleyLeft = 0;
+      } else {
+        this.x = def.x;
+        this.y = def.y;
+        this.w = BOSS.width;
+        this.h = BOSS.height;
+        this.minX = BOSS.patrolMinX;
+        this.maxX = BOSS.patrolMaxX;
+        this.hp = options.bossHp ?? BOSS.maxHp;
+        this.maxHp = BOSS.maxHp;
+        this.drop = def.drop ?? 10;
+        this.state = 'sleep'; // sleep → active
+        this.timer = 0.9;
+        this.vx = 0;
+        this.vy = 0;
+        this.onGround = true;
+        this.wasJumping = false;
+        this.facing = -1;
+        this.slams = 0;
+      }
     } else if (this.type === 'frost') {
       // 冰霜哨兵：固定站位，发现玩家后蓄力并发射冰晶弹
       this.w = 34;
@@ -206,6 +235,10 @@ export class Enemy {
 
     if (this.type === 'boss') {
       if (this.state !== 'active') return;
+      if (this.variant === 'frost') {
+        this._updateFrostBoss(dt, game);
+        return;
+      }
 
       if (!this.onGround) {
         this.vy += BOSS.gravity * dt;
@@ -242,12 +275,378 @@ export class Enemy {
     }
   }
 
+  _updateFrostBoss(dt, game) {
+    const player = game.dino;
+    this.phase2 = this.hp <= this.maxHp / 2;
+
+    // 空中阶段（跳砸）
+    if (!this.onGround) {
+      this.vy += BOSS.gravity * dt;
+      this.x = clamp(this.x + this.vx * dt, this.minX, this.maxX);
+      this.y += this.vy * dt;
+      if (this.y + this.h >= GROUND_TOP) {
+        this.y = GROUND_TOP - this.h;
+        this.vy = 0;
+        this.vx = 0;
+        this.onGround = true;
+        if (this.wasJumping) {
+          this.wasJumping = false;
+          this.attack = 'slam';
+          this.attackTimer = this.phase2 ? 0.58 : 0.78; // 落地硬直 = 玩家的反击窗口
+          this.timer = this.phase2 ? 0.7 : 1.0;
+          game.onBossLand(this);
+          game.onIceBossLand?.(this);
+        }
+      }
+      return;
+    }
+
+    // 冲锋阶段：前摇结束后沿地面横冲，撞墙或冲完进入硬直
+    if (this.attack === 'charge' && this.telegraph <= 0) {
+      this.attackTimer -= dt;
+      this.x = clamp(this.x + this.vx * dt, this.minX, this.maxX);
+      const atWall = (this.vx > 0 && this.x >= this.maxX) || (this.vx < 0 && this.x <= this.minX);
+      if (atWall || this.attackTimer <= 0) {
+        this.vx = 0;
+        this.attack = 'stun';
+        this.stunTimer = this.phase2 ? 0.62 : 0.88;
+        this.timer = this.phase2 ? 0.72 : 1.0;
+        if (atWall) game.camera.addShake(7, 0.22);
+      }
+      return;
+    }
+
+    // 弹幕阶段：前摇后扇形连发冰晶弹
+    if (this.attack === 'volley') {
+      if (this.telegraph > 0) {
+        this.telegraph = Math.max(0, this.telegraph - dt);
+        if (this.telegraph === 0) {
+          this.shardTimer = 0;
+          this.volleyLeft = this.phase2 ? 5 : 3;
+        }
+        return;
+      }
+      if (this.volleyLeft > 0) {
+        this.shardTimer -= dt;
+        if (this.shardTimer <= 0) {
+          const total = this.phase2 ? 5 : 3;
+          const idx = total - this.volleyLeft;
+          const offset = (idx - (total - 1) / 2) * 0.23;
+          game.spawnEnemyShard(this, offset);
+          this.volleyLeft -= 1;
+          this.shardTimer = 0.14;
+        }
+        return;
+      }
+      this.attack = 'stun';
+      this.stunTimer = this.phase2 ? 0.42 : 0.62;
+      this.timer = this.phase2 ? 0.7 : 0.95;
+      return;
+    }
+
+    // 跳砸落地后的硬直
+    if (this.attack === 'slam' && this.attackTimer > 0) {
+      this.attackTimer = Math.max(0, this.attackTimer - dt);
+      if (this.attackTimer === 0) this.attack = 'idle';
+      return;
+    }
+
+    // 攻击前摇
+    if (this.telegraph > 0) {
+      this.telegraph = Math.max(0, this.telegraph - dt);
+      if (player) this.facing = player.x + player.width / 2 >= this.centerX ? 1 : -1;
+      if (this.telegraph > 0) return;
+      if (this.attack === 'slam') {
+        this.vy = -560;
+        this.onGround = false;
+        this.wasJumping = true;
+        this.attack = 'jump';
+        this.vx = clamp((player ? player.x + player.width / 2 - this.centerX : 0) * 1.4, -220, 220);
+        game.onBossJump(this);
+      } else if (this.attack === 'charge') {
+        this.vx = this.facing * (this.phase2 ? 365 : 315);
+        this.attackTimer = 0.92;
+        game.onIceBossCharge?.(this);
+      } else if (this.attack === 'volley') {
+        this.shardTimer = 0;
+        this.volleyLeft = this.phase2 ? 5 : 3;
+        game.onIceBossVolley?.(this);
+      }
+      return;
+    }
+
+    // 硬直
+    if (this.stunTimer > 0) {
+      this.stunTimer = Math.max(0, this.stunTimer - dt);
+      if (this.stunTimer === 0) this.attack = 'idle';
+      return;
+    }
+
+    // 出招循环
+    this.timer -= dt;
+    if (this.timer <= 0 && player) {
+      const dx = player.x + player.width / 2 - this.centerX;
+      this.facing = dx >= 0 ? 1 : -1;
+      const cycle = ['slam', 'charge', 'volley'];
+      const pick = cycle[this.attackIndex % cycle.length];
+      this.attackIndex += 1;
+      this.attack = pick;
+      if (pick === 'slam') this.telegraph = 0.36;
+      else if (pick === 'charge') this.telegraph = 0.55;
+      else this.telegraph = 0.5;
+      game.onIceBossTelegraph?.(this, pick);
+    }
+  }
+
   draw(ctx, time) {
     if (!this.alive) return;
     if (this.type === 'slime') this._drawSlime(ctx);
     else if (this.type === 'bat') this._drawBat(ctx);
     else if (this.type === 'frost') this._drawFrost(ctx, time);
-    else if (this.type === 'boss') this._drawBoss(ctx, time);
+    else if (this.type === 'boss') {
+      if (this.variant === 'frost') this._drawFrostBoss(ctx, time);
+      else this._drawBoss(ctx, time);
+    }
+  }
+
+  /** 第二章 Boss「冰霜巨兽」：雪原巨兽轮廓 + 背脊冰晶 + 熔金犄角，前摇/硬直/二阶段均有清晰可读的视觉变化。 */
+  _drawFrostBoss(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const footY = this.y + this.h;
+    const flash = this.hurtFlash > 0;
+    const p2 = this.phase2;
+    const tele = this.telegraph > 0;
+    const charging = tele && this.attack === 'charge';
+    const winding = tele && this.attack === 'slam';
+    const volleying = tele && this.attack === 'volley';
+    const stunned = this.attack === 'stun' || (this.attack === 'slam' && this.attackTimer > 0);
+    const chargingNow = this.attack === 'charge' && this.telegraph <= 0;
+
+    const C = flash
+      ? { body: '#ffffff', dark: '#ffffff', light: '#ffffff', belly: '#ffffff', crystal: '#ffffff', crystalLight: '#ffffff', horn: '#ffffff', eye: '#ffffff', core: '#ffffff', mouth: '#ffffff' }
+      : {
+          body: p2 ? '#3a6fae' : '#427fb8',
+          dark: p2 ? '#264b7d' : '#2b5c8a',
+          light: p2 ? '#6fa9d8' : '#7fc4e8',
+          belly: '#d9f4ff',
+          crystal: '#8fe3fa',
+          crystalLight: '#e8fbff',
+          horn: '#ffd166',
+          eye: p2 ? '#ff8a5c' : '#b6f6ff',
+          core: p2 ? '#ff9a5c' : '#9beaff',
+          mouth: '#14283d',
+        };
+
+    // 地面阴影
+    ctx.fillStyle = 'rgba(6, 22, 40, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(cx, GROUND_TOP + 2, 48, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 二阶段寒气光环
+    if (p2) {
+      const aura = 0.16 + 0.08 * Math.sin(time * 6);
+      const g = ctx.createRadialGradient(cx, footY - 40, 8, cx, footY - 40, 74);
+      g.addColorStop(0, `rgba(255,150,110,${aura + 0.08})`);
+      g.addColorStop(0.6, `rgba(120,220,255,${aura})`);
+      g.addColorStop(1, 'rgba(120,220,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - 78, footY - 120, 156, 126);
+    }
+
+    // 前摇 / 冲锋提示：脚下冰环
+    if (charging || chargingNow) {
+      const k = chargingNow ? 1 : 1 - this.telegraph / 0.55;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.35 * k;
+      ctx.strokeStyle = '#bff4ff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, GROUND_TOP + 1, 50 + k * 10, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      if (chargingNow) {
+        // 冲锋速度线
+        ctx.fillStyle = 'rgba(190, 240, 255, 0.55)';
+        for (let i = 0; i < 4; i += 1) {
+          const ly = footY - 20 - i * 15;
+          const lx = cx - this.facing * (46 + i * 9);
+          ctx.fillRect(Math.round(lx - 24), Math.round(ly), 26 + i * 6, 3);
+        }
+      }
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(footY));
+    ctx.scale(this.facing, 1);
+
+    const bob = Math.sin(time * 2.2) * 1.6;
+    const crouch = winding ? 0.88 + 0.04 * Math.sin(time * 26) : 1;
+    const lean = chargingNow ? 4 : charging ? 1.5 : 0;
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color || C.body;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+    const tri = (pts, color) => {
+      ctx.fillStyle = color || C.crystal;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    ctx.translate(lean, 0);
+    ctx.scale(1, crouch);
+    ctx.translate(0, bob * 0.4);
+
+    // 尾巴（后摆的冰甲尾）
+    tri([[-34, -30], [-58, -26], [-50, -16], [-32, -14]], C.dark);
+    tri([[-50, -26], [-66, -34], [-56, -22]], C.crystal);
+    tri([[-57, -29], [-66, -34], [-61, -25]], C.crystalLight);
+
+    // 后腿
+    R(-30, -22, 16, 20, C.dark);
+    R(-32, -6, 22, 6, C.dark);
+    R(-32, -6, 8, 3, C.light);
+
+    // 背部冰晶（大小错落）
+    tri([[-30, -56], [-40, -82], [-22, -58]], C.crystal);
+    tri([[-40, -82], [-36, -66], [-33, -60]], C.crystalLight);
+    tri([[-16, -62], [-22, -92], [-4, -64]], C.crystal);
+    tri([[-22, -92], [-18, -74], [-15, -66]], C.crystalLight);
+    tri([[0, -64], [2, -86], [12, -62]], C.crystal);
+    tri([[2, -86], [4, -72], [6, -64]], C.crystalLight);
+    tri([[-34, -58], [-48, -70], [-30, -62]], C.dark);
+
+    // 躯干（厚实冰甲）
+    R(-32, -62, 58, 44, C.body);
+    R(-36, -54, 66, 26, C.body);
+    R(-30, -18, 56, 4, C.dark);
+    R(-34, -40, 5, 18, C.dark);
+    R(22, -60, 6, 30, C.light);
+    R(-28, -60, 26, 4, C.light);
+    // 肚皮冰甲
+    R(-12, -34, 34, 16, C.belly);
+    R(-8, -34, 26, 3, C.crystalLight);
+    R(-12, -27, 34, 2, 'rgba(120, 180, 215, 0.55)');
+    R(-8, -22, 28, 2, 'rgba(120, 180, 215, 0.55)');
+
+    // 胸口冰核（蓄力弹幕时高亮）
+    const corePulse = volleying ? 1 : 0.55 + 0.2 * Math.sin(time * 4);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, 0.35 + corePulse * 0.55);
+    ctx.fillStyle = C.core;
+    ctx.beginPath();
+    ctx.arc(4, -42, volleying ? 15 : 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    tri([[4, -52], [12, -42], [4, -32], [-4, -42]], flash ? '#ffffff' : C.core);
+    tri([[4, -48], [9, -42], [4, -36], [-1, -42]], flash ? '#ffffff' : '#eafcff');
+
+    // 前肢（巨大冰拳）：跳砸前摇时高举
+    const armUp = winding ? 16 : 0;
+    ctx.save();
+    ctx.translate(20, -40 - armUp);
+    R(-4, 0, 18, 22, C.body);
+    R(0, 14, 22, 20, C.light);
+    R(4, 24, 18, 12, C.belly);
+    R(2, 22, 22, 4, C.crystalLight);
+    R(6, 36, 5, 5, C.crystal);
+    R(13, 36, 5, 5, C.crystal);
+    R(20, 36, 5, 5, C.crystal);
+    ctx.restore();
+
+    // 头部
+    ctx.save();
+    ctx.translate(8, -66);
+    R(-8, -12, 34, 26, C.body);
+    R(-6, -16, 26, 5, C.light);
+    R(20, -8, 16, 16, C.body);
+    R(22, -4, 14, 6, C.light);
+    R(-2, 10, 34, 4, C.dark);
+    // 下颚
+    const jaw = volleying ? 5 : 1;
+    R(10, 10 + jaw, 22, 6, C.dark);
+    R(14, 11 + jaw, 4, 4, '#ffffff');
+    R(21, 11 + jaw, 4, 4, '#ffffff');
+    R(28, 11 + jaw, 3, 4, '#ffffff');
+    // 上颚獠牙
+    R(16, 6, 4, 5, '#ffffff');
+    R(24, 6, 4, 5, '#ffffff');
+    // 鼻孔
+    R(33, 0, 3, 3, C.mouth);
+    // 熔金犄角
+    tri([[0, -12], [-6, -32], [10, -14]], C.horn);
+    tri([[-6, -32], [0, -24], [4, -16]], '#fff1c2');
+    tri([[14, -14], [20, -30], [22, -10]], C.dark);
+    // 眼睛（蓄力 / 二阶段发光）
+    const eyeGlow = tele || p2;
+    if (stunned) {
+      // 硬直：蚊香眼
+      R(10, -3, 4, 2, C.eye);
+      R(14, -1, 2, 4, C.eye);
+      R(18, -3, 4, 2, C.eye);
+      R(10, 3, 4, 2, C.eye);
+      R(14, 1, 2, 4, C.eye);
+      R(18, 3, 4, 2, C.eye);
+    } else {
+      if (eyeGlow) {
+        ctx.save();
+        ctx.globalAlpha = 0.35 + 0.25 * Math.sin(time * 14);
+        ctx.fillStyle = C.eye;
+        ctx.fillRect(6, -9, 20, 14);
+        ctx.restore();
+      }
+      R(10, -7, 9, 7, C.eye);
+      R(15, -5, 4, 5, C.mouth);
+      R(11, -6, 2, 2, '#ffffff');
+      // 怒眉
+      R(8, -11, 13, 3, C.dark);
+    }
+    ctx.restore();
+
+    // 前腿 / 脚
+    R(-12, -22, 20, 22, C.body);
+    R(-14, -6, 28, 6, C.dark);
+    R(8, -20, 18, 20, C.light);
+    R(8, -6, 24, 6, C.dark);
+    R(24, -6, 8, 3, C.belly);
+    R(-14, -6, 8, 3, C.belly);
+
+    // 弹幕前摇：嘴边凝聚的冰晶
+    if (volleying) {
+      const k = 1 - this.telegraph / 0.5;
+      const r = 4 + k * 8;
+      ctx.save();
+      ctx.globalAlpha = 0.5 + 0.4 * k;
+      ctx.fillStyle = C.crystalLight;
+      ctx.beginPath();
+      ctx.arc(46, -52, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(46, -52, r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 硬直时头顶小冰星
+    if (stunned) {
+      for (let i = 0; i < 3; i += 1) {
+        const a = time * 4 + (i * Math.PI * 2) / 3;
+        ctx.fillStyle = '#fff3b0';
+        ctx.fillRect(Math.round(-2 + Math.cos(a) * 20), Math.round(-96 + Math.sin(a) * 5), 4, 4);
+      }
+    }
+
+    // 受击白闪覆盖（整体提亮）
+    if (flash) {
+      ctx.globalAlpha = 0.32;
+      R(-36, -90, 84, 90, '#ffffff');
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
   }
 
   _drawFrost(ctx, time) {
