@@ -21,7 +21,7 @@
 GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
 
 - 托管：**GitHub Pages**，由 GitHub Actions 在每次推送 `main` 后自动执行 `npm ci`、`npm run build` 并发布 `dist/`。
-- 当前状态：线上为 2.0 第一阶段（2026-12-22 修复手机横屏，线上回归 182 / 182）。**2.0 Balanced MVP（体验手感升级 + 新关卡「冰雪洞穴」）已在本地分支 `feat/2.0-balanced-mvp` 完成并通过 210 / 210 项本地回归，等待批准后才会部署到线上。**
+- 当前状态：**2.0 Balanced MVP（体验手感升级 + 新关卡「冰雪洞穴」）已部署上线**（2026-12-23，main 提交 `e12160c`），本地与公网线上回归均 **210 / 210 通过**。
 - 如果本机因热点网络访问 `github.io` / `github.com` 不稳定，可先 `npm run preview` 在 `http://127.0.0.1:4173/` 游玩（与线上版本一致），或换一个网络后再打开公开网址。
 
 ---
@@ -52,8 +52,8 @@ GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
 | `npm run build` | ✅ 通过，产物在 `dist/`，资源为相对路径 `./assets/...`、`./favicon.svg` |
 | 本地开发服务器 | ✅ `npm run dev` → `http://127.0.0.1:5173/` |
 | 本地预览服务器 | ✅ `npm run preview` → `http://127.0.0.1:4173/`（测试生产构建） |
-| 本地浏览器自动化测试 | ✅ **210 / 210 项断言通过**（2.0 Balanced MVP：森林基线 182 + 新增 28；`feat/2.0-balanced-mvp` 分支） |
-| 公网线上回归测试 | ✅ **182 / 182 项断言通过**（GitHub Pages 公开网址，对应 2.0 第一阶段；2.0 Balanced MVP 尚未部署） |
+| 本地浏览器自动化测试 | ✅ **210 / 210 项断言通过**（2.0 Balanced MVP：森林基线 182 + 新增 28） |
+| 公网线上回归测试 | ✅ **210 / 210 项断言通过**（GitHub Pages 公开网址，对应 2.0 Balanced MVP，提交 `e12160c`） |
 | GitHub 仓库 | ✅ 已推送并公开：<https://github.com/green-dino-dev/Dino-Adventure>（`main` 分支） |
 | 公网网址 | ✅ <https://green-dino-dev.github.io/Dino-Adventure/> |
 | 部署方式 | ✅ **GitHub Pages**（Source = GitHub Actions，`.github/workflows/deploy-pages.yml`） |
@@ -371,7 +371,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 
 - 没有在真实 iOS / Android 手机上实测（仅 Chromium 移动设备模拟 + CDP 触控事件）；未实测 Safari / Firefox 的差异（建议以 Chromium 内核 Edge / Chrome 游玩）。
 - 没有真人完整「不传送」打一遍全关的录像式回归；但已通过真实按键跨坑、真实按键击败 Boss 与各技能/机关测试覆盖关键路径，并通过几何计算核对全部 8 颗果实与宝箱可达性。
-- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归已执行：在 GitHub Pages 公开地址上跑完 182 / 182；本机热点访问 `github.io` 偶发连接重置，由测试脚本对主文档导航自动重试（最多 4 次），所有 JS/CSS/favicon 子资源均一次加载成功。
+- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归已执行：在 GitHub Pages 公开地址上跑完 210 / 210；本机热点访问 `github.io` 偶发连接重置，由测试脚本对主文档导航自动重试（最多 4 次），所有 JS/CSS/favicon 子资源均一次加载成功。
 
 ---
 
