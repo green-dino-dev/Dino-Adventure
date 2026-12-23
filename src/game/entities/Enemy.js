@@ -60,7 +60,7 @@ export class Enemy {
       this.maxHp = def.hp;
       this.drop = def.drop ?? 1;
     } else if (this.type === 'boss') {
-      this.variant = def.variant === 'frost' ? 'frost' : 'moss';
+      this.variant = def.variant === 'frost' ? 'frost' : def.variant === 'lava' ? 'lava' : 'moss';
       this.attack = 'idle';
       this.telegraph = 0;
       this.attackTimer = 0;
@@ -87,6 +87,28 @@ export class Enemy {
         this.facing = -1;
         this.shardTimer = 0;
         this.volleyLeft = 0;
+      } else if (this.variant === 'lava') {
+        // 第三章 Boss「熔岩巨龙」：五招式循环（跳砸 → 烈焰吐息 → 冲锋 → 熔岩弹幕 → 地脉喷发）
+        this.x = def.x;
+        this.y = def.y;
+        this.w = def.w ?? 108;
+        this.h = def.h ?? 92;
+        this.minX = def.minX ?? 4240;
+        this.maxX = def.maxX ?? 4800;
+        this.maxHp = def.hp ?? 34;
+        this.hp = clamp(options.bossHp ?? def.hp ?? 34, 1, this.maxHp);
+        this.drop = def.drop ?? 16;
+        this.state = 'sleep';
+        this.timer = 0.6;
+        this.vx = 0;
+        this.vy = 0;
+        this.onGround = true;
+        this.wasJumping = false;
+        this.facing = -1;
+        this.shardTimer = 0;
+        this.volleyLeft = 0;
+        this.breathLeft = 0;
+        this.breathTick = 0;
       } else {
         this.x = def.x;
         this.y = def.y;
@@ -121,6 +143,45 @@ export class Enemy {
       this.charge = 0;
       this.chargeTime = 0.42;
       this.facing = -1;
+    } else if (this.type === 'ember') {
+      // 余烬火灵：悬浮游走的远程火灵，蓄力后向玩家吐出熔岩弹
+      this.w = 30;
+      this.h = 32;
+      this.cx = def.cx;
+      this.cy = def.cy;
+      this.range = def.range ?? 340;
+      this.cooldown = def.cooldown ?? 2.2;
+      this.timer = 0.8 + (this.phase % 1) * 0.7;
+      this.charge = 0;
+      this.chargeTime = 0.5;
+      this.hp = def.hp ?? 2;
+      this.maxHp = this.hp;
+      this.drop = def.drop ?? 3;
+      this.x = def.cx - this.w / 2;
+      this.y = def.cy - this.h / 2;
+      this.facing = -1;
+      this.hurtTimer = 0;
+      this.knockDir = 0;
+    } else if (this.type === 'magma') {
+      // 熔岩甲虫：地面巡逻，发现玩家后短暂蓄力并高速冲锋撞击
+      this.x = def.x;
+      this.y = def.y;
+      this.w = 38;
+      this.h = 30;
+      this.minX = def.minX;
+      this.maxX = def.maxX;
+      this.speed = def.speed ?? 78;
+      this.vx = Math.random() < 0.5 ? -this.speed : this.speed;
+      this.hp = def.hp ?? 3;
+      this.maxHp = this.hp;
+      this.drop = def.drop ?? 3;
+      this.hurtTimer = 0;
+      this.knockDir = 0;
+      this.mode = 'patrol'; // patrol → windup → charge → recover
+      this.modeTimer = 0;
+      this.chargeDir = 1;
+      this.chargeSpeed = this.speed * 2.5;
+      this.chargeCooldown = 0.6 + (this.phase % 1) * 0.5;
     }
   }
 
@@ -141,13 +202,15 @@ export class Enemy {
     if (this.type === 'slime') return { x: this.x + 4, y: this.y + 3, w: this.w - 8, h: this.h - 3 };
     if (this.type === 'bat') return { x: this.x + 5, y: this.y + 3, w: this.w - 10, h: this.h - 6 };
     if (this.type === 'frost') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 6 };
+    if (this.type === 'ember') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 8 };
+    if (this.type === 'magma') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 4 };
     return { x: this.x + 10, y: this.y + 6, w: this.w - 20, h: this.h - 8 };
   }
 
   wake() {
     if (this.type !== 'boss' || this.state !== 'sleep') return false;
     this.state = 'active';
-    this.timer = 0.75;
+    this.timer = this.variant === 'lava' ? 0.55 : 0.75;
     this.onGround = true;
     this.wasJumping = false;
     return true;
@@ -163,6 +226,21 @@ export class Enemy {
       this.hurtTimer = 0.22;
       this.knockDir = fromDir;
       if (this.state !== 'sleep') this.facing = fromDir >= 0 ? -1 : 1; // 面向攻击来源
+    } else if (this.type === 'magma' || this.type === 'ember') {
+      this.hurtTimer = 0.2;
+      this.knockDir = fromDir;
+      if (this.type === 'magma') {
+        if (this.mode === 'windup' || this.mode === 'charge') {
+          this.mode = 'recover';
+          this.modeTimer = 0.32;
+          this.vx = 0;
+        }
+        this.facing = fromDir >= 0 ? -1 : 1;
+      } else if (this.charge > 0) {
+        // 打断蓄力，重置冷却
+        this.charge = 0;
+        this.timer = Math.max(this.timer, 0.7);
+      }
     }
     if (this.hp <= 0) {
       this.alive = false;
@@ -206,6 +284,99 @@ export class Enemy {
       return;
     }
 
+    if (this.type === 'ember') {
+      // 悬浮游走
+      if (this.hurtTimer > 0) {
+        this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+        this.cx = clamp(this.cx + this.knockDir * 95 * dt, 40, WORLD.width - 40);
+      }
+      const px = this.cx + Math.sin(this.animTime * 0.85 + this.phase) * (this.range * 0.3);
+      const py = this.cy + Math.sin(this.animTime * 1.7 + this.phase * 2) * 9;
+      this.x = px - this.w / 2;
+      this.y = py - this.h / 2;
+
+      const player = game.dino;
+      if (!player || game.state !== 'playing') return;
+      const dx = player.x + player.width / 2 - this.centerX;
+      const dy = player.y + player.height / 2 - this.centerY;
+      const inRange = Math.abs(dx) <= this.range && Math.abs(dy) < 230;
+      if (inRange) this.facing = dx >= 0 ? 1 : -1;
+      if (this.charge > 0) {
+        this.charge = Math.max(0, this.charge - dt);
+        if (this.charge === 0) {
+          if (inRange) game.spawnEnemyShard(this);
+          else this.timer = 0.6;
+        }
+      } else if (inRange) {
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          this.charge = this.chargeTime;
+          this.timer = this.cooldown;
+          game.onEmberCharge?.(this);
+        }
+      } else {
+        this.timer = Math.min(this.timer, 0.8);
+      }
+      return;
+    }
+
+    if (this.type === 'magma') {
+      if (this.hurtTimer > 0) {
+        this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+        this.x = clamp(this.x + this.knockDir * 100 * dt, this.minX, this.maxX);
+        return;
+      }
+      const player = game.dino;
+      this.chargeCooldown = Math.max(0, this.chargeCooldown - dt);
+      if (this.mode === 'patrol') {
+        this.x += this.vx * dt;
+        if (this.x <= this.minX) {
+          this.x = this.minX;
+          this.vx = Math.abs(this.vx);
+        } else if (this.x >= this.maxX) {
+          this.x = this.maxX;
+          this.vx = -Math.abs(this.vx);
+        }
+        this.facing = this.vx >= 0 ? 1 : -1;
+        if (player && game.state === 'playing' && this.chargeCooldown <= 0) {
+          const dx = player.x + player.width / 2 - this.centerX;
+          const sameLevel = Math.abs(player.y + player.height - (this.y + this.h)) < 46;
+          if (Math.abs(dx) < 240 && sameLevel) {
+            this.facing = dx >= 0 ? 1 : -1;
+            this.mode = 'windup';
+            this.modeTimer = 0.36;
+            game.onMagmaWindup?.(this);
+          }
+        }
+      } else if (this.mode === 'windup') {
+        this.modeTimer -= dt;
+        if (this.modeTimer <= 0) {
+          this.mode = 'charge';
+          this.modeTimer = 0.85;
+          this.chargeDir = this.facing;
+          this.vx = 0;
+          game.onMagmaCharge?.(this);
+        }
+      } else if (this.mode === 'charge') {
+        this.modeTimer -= dt;
+        this.x = clamp(this.x + this.chargeDir * this.chargeSpeed * dt, this.minX, this.maxX);
+        const atEdge = (this.chargeDir > 0 && this.x >= this.maxX) || (this.chargeDir < 0 && this.x <= this.minX);
+        if (this.modeTimer <= 0 || atEdge) {
+          this.mode = 'recover';
+          this.modeTimer = 0.55;
+          game.onMagmaChargeEnd?.(this);
+        }
+      } else if (this.mode === 'recover') {
+        this.modeTimer -= dt;
+        if (this.modeTimer <= 0) {
+          this.mode = 'patrol';
+          this.vx = this.facing * this.speed;
+          this.chargeCooldown = 1.1;
+        }
+      }
+      return;
+    }
+
     if (this.type === 'frost') {
       const player = game.dino;
       if (!player || game.state !== 'playing') return;
@@ -237,6 +408,10 @@ export class Enemy {
       if (this.state !== 'active') return;
       if (this.variant === 'frost') {
         this._updateFrostBoss(dt, game);
+        return;
+      }
+      if (this.variant === 'lava') {
+        this._updateLavaBoss(dt, game);
         return;
       }
 
@@ -398,13 +573,175 @@ export class Enemy {
     }
   }
 
+  _updateLavaBoss(dt, game) {
+    const player = game.dino;
+    const p2 = this.hp <= this.maxHp / 2;
+    this.phase2 = p2;
+
+    // 空中阶段（跳砸）
+    if (!this.onGround) {
+      this.vy += BOSS.gravity * dt;
+      this.x = clamp(this.x + this.vx * dt, this.minX, this.maxX);
+      this.y += this.vy * dt;
+      if (this.y + this.h >= GROUND_TOP) {
+        this.y = GROUND_TOP - this.h;
+        this.vy = 0;
+        this.vx = 0;
+        this.onGround = true;
+        if (this.wasJumping) {
+          this.wasJumping = false;
+          this.attack = 'slam';
+          this.attackTimer = p2 ? 0.46 : 0.68; // 落地硬直 = 反击窗口
+          this.timer = p2 ? 0.62 : 0.9;
+          game.onBossLand(this);
+          game.onLavaBossLand?.(this);
+        }
+      }
+      return;
+    }
+
+    // 烈焰吐息：持续向前喷吐火柱，期间由 Game 判定锥形范围伤害
+    if (this.attack === 'breath' && this.telegraph <= 0) {
+      if (this.breathLeft > 0) {
+        this.breathLeft -= dt;
+        if (player) this.facing = player.x + player.width / 2 >= this.centerX ? 1 : -1;
+        game.onLavaBossBreath?.(this, dt);
+        if (this.breathLeft <= 0) {
+          this.breathLeft = 0;
+          this.attack = 'stun';
+          this.stunTimer = p2 ? 0.42 : 0.62;
+          this.timer = p2 ? 0.62 : 0.9;
+        }
+        return;
+      }
+      this.attack = 'stun';
+      this.stunTimer = p2 ? 0.42 : 0.62;
+      this.timer = p2 ? 0.62 : 0.9;
+      return;
+    }
+
+    // 冲锋阶段：沿地面高速横冲，撞墙或冲完进入硬直
+    if (this.attack === 'charge' && this.telegraph <= 0) {
+      this.attackTimer -= dt;
+      this.x = clamp(this.x + this.vx * dt, this.minX, this.maxX);
+      const atWall = (this.vx > 0 && this.x >= this.maxX) || (this.vx < 0 && this.x <= this.minX);
+      if (atWall || this.attackTimer <= 0) {
+        this.vx = 0;
+        this.attack = 'stun';
+        this.stunTimer = p2 ? 0.58 : 0.85;
+        this.timer = p2 ? 0.68 : 0.96;
+        if (atWall) {
+          game.camera.addShake(8, 0.24);
+          game.onLavaBossWallCrash?.(this);
+        }
+      }
+      return;
+    }
+
+    // 熔岩弹幕：前摇后扇形连发熔岩弹
+    if (this.attack === 'volley') {
+      if (this.telegraph > 0) {
+        this.telegraph = Math.max(0, this.telegraph - dt);
+        if (this.telegraph === 0) {
+          this.shardTimer = 0;
+          this.volleyLeft = p2 ? 7 : 5;
+        }
+        return;
+      }
+      if (this.volleyLeft > 0) {
+        this.shardTimer -= dt;
+        if (this.shardTimer <= 0) {
+          const total = p2 ? 7 : 5;
+          const idx = total - this.volleyLeft;
+          const offset = (idx - (total - 1) / 2) * 0.19;
+          game.spawnEnemyShard(this, offset);
+          this.volleyLeft -= 1;
+          this.shardTimer = 0.12;
+        }
+        return;
+      }
+      this.attack = 'stun';
+      this.stunTimer = p2 ? 0.38 : 0.58;
+      this.timer = p2 ? 0.62 : 0.86;
+      return;
+    }
+
+    // 跳砸落地后的硬直
+    if (this.attack === 'slam' && this.attackTimer > 0) {
+      this.attackTimer = Math.max(0, this.attackTimer - dt);
+      if (this.attackTimer === 0) this.attack = 'idle';
+      return;
+    }
+
+    // 攻击前摇
+    if (this.telegraph > 0) {
+      this.telegraph = Math.max(0, this.telegraph - dt);
+      if (player && this.attack !== 'eruption') {
+        this.facing = player.x + player.width / 2 >= this.centerX ? 1 : -1;
+      }
+      if (this.telegraph > 0) return;
+      if (this.attack === 'slam') {
+        this.vy = -575;
+        this.onGround = false;
+        this.wasJumping = true;
+        this.attack = 'jump';
+        const targetDx = player ? player.x + player.width / 2 - this.centerX : 0;
+        this.vx = clamp(targetDx * 1.5, -230, 230);
+        game.onBossJump(this);
+      } else if (this.attack === 'breath') {
+        this.breathLeft = p2 ? 1.0 : 0.82;
+        game.onLavaBossBreathStart?.(this);
+      } else if (this.attack === 'charge') {
+        this.vx = this.facing * (p2 ? 410 : 350);
+        this.attackTimer = 0.95;
+        game.onLavaBossCharge?.(this);
+      } else if (this.attack === 'volley') {
+        this.shardTimer = 0;
+        this.volleyLeft = p2 ? 7 : 5;
+        game.onLavaBossVolley?.(this);
+      } else if (this.attack === 'eruption') {
+        game.onLavaBossEruption?.(this);
+      }
+      return;
+    }
+
+    // 硬直
+    if (this.stunTimer > 0) {
+      this.stunTimer = Math.max(0, this.stunTimer - dt);
+      if (this.stunTimer === 0) this.attack = 'idle';
+      return;
+    }
+
+    // 出招循环：一阶段五招；二阶段提速并额外插入一次地脉喷发
+    this.timer -= dt;
+    if (this.timer <= 0 && player) {
+      const dx = player.x + player.width / 2 - this.centerX;
+      this.facing = dx >= 0 ? 1 : -1;
+      const cycle = p2
+        ? ['slam', 'eruption', 'breath', 'volley', 'charge', 'eruption']
+        : ['slam', 'breath', 'charge', 'volley', 'eruption'];
+      const pick = cycle[this.attackIndex % cycle.length];
+      this.attackIndex += 1;
+      this.attack = pick;
+      if (pick === 'slam') this.telegraph = p2 ? 0.3 : 0.4;
+      else if (pick === 'breath') this.telegraph = p2 ? 0.45 : 0.56;
+      else if (pick === 'charge') this.telegraph = p2 ? 0.46 : 0.56;
+      else if (pick === 'volley') this.telegraph = p2 ? 0.4 : 0.52;
+      else this.telegraph = p2 ? 0.5 : 0.64;
+      game.onLavaBossTelegraph?.(this, pick);
+    }
+  }
+
   draw(ctx, time) {
     if (!this.alive) return;
     if (this.type === 'slime') this._drawSlime(ctx);
     else if (this.type === 'bat') this._drawBat(ctx);
     else if (this.type === 'frost') this._drawFrost(ctx, time);
+    else if (this.type === 'ember') this._drawEmber(ctx, time);
+    else if (this.type === 'magma') this._drawMagma(ctx, time);
     else if (this.type === 'boss') {
       if (this.variant === 'frost') this._drawFrostBoss(ctx, time);
+      else if (this.variant === 'lava') this._drawLavaBoss(ctx, time);
       else this._drawBoss(ctx, time);
     }
   }
@@ -647,6 +984,513 @@ export class Enemy {
       ctx.globalAlpha = 1;
     }
     ctx.restore();
+  }
+
+  /** 第三章 Boss「熔岩巨龙」：黑曜石鳞甲 + 熔岩裂纹 + 金瞳。五招均有清晰前摇，二阶段裂纹更亮并带熔岩光环。 */
+  _drawLavaBoss(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const footY = this.y + this.h;
+    const flash = this.hurtFlash > 0;
+    const awake = this.state === 'active';
+    const p2 = this.phase2;
+    const tele = this.telegraph > 0;
+    const windSlam = tele && this.attack === 'slam';
+    const windBreath = tele && this.attack === 'breath';
+    const windCharge = tele && this.attack === 'charge';
+    const windVolley = tele && this.attack === 'volley';
+    const windErupt = tele && this.attack === 'eruption';
+    const breathing = this.attack === 'breath' && this.telegraph <= 0 && this.breathLeft > 0;
+    const chargingNow = this.attack === 'charge' && this.telegraph <= 0;
+    const stunned = this.attack === 'stun' || (this.attack === 'slam' && this.attackTimer > 0);
+    const enraged = p2 || tele || chargingNow;
+
+    const C = flash
+      ? {
+          body: '#ffffff', dark: '#ffffff', light: '#ffffff', belly: '#ffffff', bellyLight: '#ffffff', bellyDark: '#ffffff',
+          magma: '#ffffff', magmaLight: '#ffffff', horn: '#ffffff', hornLight: '#ffffff', hornDark: '#ffffff',
+          wing: '#ffffff', wingMem: '#ffffff', wingBone: '#ffffff', eye: '#ffffff', claw: '#ffffff', mouth: '#ffffff',
+        }
+      : {
+          body: p2 ? '#4a1f26' : '#3a1a20',
+          dark: '#241015',
+          light: '#7a3238',
+          belly: '#c97a3e',
+          bellyLight: '#f2b26a',
+          bellyDark: '#96522a',
+          magma: p2 ? '#ffb347' : '#ff7b3a',
+          magmaLight: p2 ? '#fff3c4' : '#ffd166',
+          horn: '#ffcf6a',
+          hornLight: '#fff1c2',
+          hornDark: '#b8863a',
+          wing: '#59232a',
+          wingMem: p2 ? '#ff8a4c' : '#c9421c',
+          wingBone: '#2a1218',
+          eye: p2 ? '#fff3c4' : '#ffe066',
+          claw: '#f2e2c0',
+          mouth: '#1a0a0e',
+        };
+
+    // 地面阴影
+    ctx.fillStyle = 'rgba(12, 4, 6, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(cx, GROUND_TOP + 2, 52, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 二阶段熔岩光环
+    if (p2 && awake) {
+      const aura = 0.16 + 0.08 * Math.sin(time * 6);
+      const g = ctx.createRadialGradient(cx, footY - 56, 10, cx, footY - 56, 96);
+      g.addColorStop(0, `rgba(255,150,70,${aura + 0.1})`);
+      g.addColorStop(0.6, `rgba(255,96,40,${aura})`);
+      g.addColorStop(1, 'rgba(255,80,30,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - 100, footY - 160, 200, 166);
+    }
+
+    // 前摇 / 冲锋地面提示
+    if (windCharge || chargingNow) {
+      const k = chargingNow ? 1 : 1 - this.telegraph / 0.56;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.35 * k;
+      ctx.strokeStyle = '#ffb347';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, GROUND_TOP + 1, 52 + k * 10, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (windErupt) {
+      const k = 1 - this.telegraph / 0.64;
+      ctx.save();
+      ctx.globalAlpha = 0.3 + 0.5 * k;
+      ctx.strokeStyle = '#ff6a2f';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(cx, GROUND_TOP + 1, 60 + k * 26, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (chargingNow) {
+      ctx.fillStyle = 'rgba(255, 170, 90, 0.55)';
+      for (let i = 0; i < 4; i += 1) {
+        const ly = footY - 18 - i * 16;
+        const lx = cx - this.facing * (54 + i * 10);
+        ctx.fillRect(Math.round(lx - 26), Math.round(ly), 28 + i * 6, 3);
+      }
+    }
+    // 烈焰吐息前摇：地面高亮出正面喷射带
+    if (windBreath) {
+      const k = Math.min(1, 1 - this.telegraph / 0.56);
+      const x0 = this.facing > 0 ? cx + 16 : cx - 16 - 206;
+      ctx.save();
+      ctx.globalAlpha = 0.22 + 0.3 * k;
+      ctx.fillStyle = '#ff8a3a';
+      ctx.fillRect(x0, GROUND_TOP - 4, 206, 4);
+      ctx.globalAlpha = 0.14 + 0.2 * k;
+      ctx.fillRect(x0 + (this.facing > 0 ? 0 : 40), GROUND_TOP - 12, 166, 8);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(footY));
+    ctx.scale(this.facing >= 0 ? 3 : -3, 3);
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color || C.body;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+    const tri = (pts, color) => {
+      ctx.fillStyle = color || C.magma;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    const crouch = windSlam ? 0.9 : windErupt ? 0.92 : windBreath ? 0.96 : 1;
+    ctx.scale(1, crouch);
+    const bob = Math.sin(time * 2.2) * 0.5;
+    const wingLift = !this.onGround
+      ? -5 + Math.sin(time * 15) * 1.6
+      : windSlam ? -4 : windErupt ? -3 : chargingNow ? 2 : windBreath ? -2 : 0;
+    ctx.translate(0, bob);
+
+    // 后翼
+    tri([[-6, -21 + wingLift * 0.4], [-27, -38 + wingLift], [-23, -26 + wingLift], [-12, -19]], C.wing);
+    tri([[-27, -38 + wingLift], [-20, -30 + wingLift], [-23, -26 + wingLift]], C.wingMem);
+    R(-21, -33 + wingLift, 2, 9, C.wingBone);
+    R(-15, -29 + wingLift * 0.7, 2, 9, C.wingBone);
+
+    // 尾巴（带熔岩尾焰）
+    const tailSwing = Math.sin(time * 2.6) * 0.8;
+    R(-20, -14 + tailSwing, 6, 5, C.dark);
+    R(-25, -11 + tailSwing * 1.4, 8, 4, C.dark);
+    R(-30, -8 + tailSwing * 2, 7, 3, C.dark);
+    R(-33, -10 + tailSwing * 2, 4, 4, C.magma);
+    R(-35, -12 + tailSwing * 2, 3, 4, C.magmaLight);
+    R(-24, -12 + tailSwing * 1.4, 3, 2, C.light);
+
+    // 背脊熔岩棘
+    R(-10, -26, 3, 6, C.dark);
+    R(-10, -28, 2, 3, C.magmaLight);
+    R(-5, -27, 3, 6, C.dark);
+    R(-5, -29, 2, 3, C.magma);
+    R(0, -25, 3, 5, C.dark);
+    R(0, -27, 2, 2, C.magmaLight);
+
+    // 后腿
+    R(-9, -10, 8, 10, C.body);
+    R(-9, -10, 3, 9, C.light);
+    R(-11, -3, 10, 3, C.dark);
+    R(-12, -2, 3, 2, C.claw);
+
+    // 躯干
+    R(-11, -20, 21, 12, C.body);
+    R(-13, -17, 26, 8, C.body);
+    R(-11, -22, 12, 3, C.light);
+    R(-13, -17, 3, 6, C.light);
+    R(8, -20, 3, 9, C.light);
+    R(-13, -9, 26, 2, C.dark);
+    // 熔岩肚甲
+    R(-3, -13, 13, 7, C.belly);
+    R(-1, -14, 9, 2, C.bellyLight);
+    R(-3, -9, 13, 1, C.bellyDark);
+    R(-2, -11, 11, 1, C.bellyDark);
+    // 熔岩裂纹（前摇 / 二阶段变亮）
+    const crackA = enraged ? C.magmaLight : C.magma;
+    R(-8, -19, 2, 5, crackA);
+    R(-6, -16, 4, 2, crackA);
+    R(5, -20, 2, 4, crackA);
+    R(4, -17, 4, 2, crackA);
+    R(-10, -13, 3, 2, C.magma);
+
+    // 前翼
+    tri([[-2, -20], [-15, -35 + wingLift], [-11, -25 + wingLift], [-3, -18]], C.wing);
+    tri([[-15, -35 + wingLift], [-10, -28 + wingLift], [-11, -25 + wingLift]], C.wingMem);
+    R(-10, -29 + wingLift, 2, 7, C.wingBone);
+
+    // 前腿（跳砸前摇时抬起）
+    const legRaise = windSlam ? -4 : 0;
+    R(4, -10 + legRaise, 7, 10, C.body);
+    R(5, -9 + legRaise, 2, 7, C.light);
+    R(3, -3 + legRaise, 10, 3, C.dark);
+    R(11, -2 + legRaise, 3, 2, C.claw);
+
+    // 脖颈与头部
+    R(6, -27, 8, 10, C.body);
+    R(7, -28, 6, 2, C.light);
+    R(8, -33, 11, 8, C.body);
+    R(17, -31, 7, 5, C.body);
+    R(9, -34, 7, 2, C.light);
+    R(18, -32, 5, 2, C.light);
+    R(22, -30, 2, 1, C.mouth);
+    R(18, -26, 2, 2, C.claw);
+    R(21, -26, 2, 2, C.claw);
+    // 下颚与口中熔光
+    const jawDrop = breathing ? 2 : windBreath || windErupt ? 1 : 0;
+    if (jawDrop > 0) {
+      R(13, -27, 11, 2 + jawDrop, C.magmaLight);
+      R(15, -27, 6, 1 + jawDrop, '#fff9e0');
+    }
+    R(12, -26 + jawDrop, 12, 2, C.dark);
+    if (jawDrop > 0) R(16, -26 + jawDrop, 2, 2, C.claw);
+    // 熔金犄角
+    tri([[9, -34], [2, -42], [5, -34]], C.horn);
+    tri([[2, -42], [6, -37], [7, -34]], C.hornLight);
+    tri([[13, -35], [8, -43], [11, -35]], C.hornDark);
+    // 眼睛
+    if (!awake) {
+      R(14, -30, 5, 1, '#6a3226');
+    } else if (stunned) {
+      R(13, -32, 2, 2, C.eye);
+      R(15, -30, 2, 2, C.eye);
+      R(17, -32, 2, 2, C.eye);
+      R(15, -34, 2, 2, C.eye);
+    } else {
+      if (tele || p2) {
+        ctx.save();
+        ctx.globalAlpha = 0.35 + 0.25 * Math.sin(time * 14);
+        ctx.fillStyle = C.eye;
+        ctx.fillRect(12, -34, 11, 7);
+        ctx.restore();
+      }
+      R(14, -32, 6, 3, C.eye);
+      R(17, -32, 2, 3, C.mouth);
+      R(14, -33, 6, 1, C.dark);
+    }
+
+    // 口中凝聚的熔光（吐息 / 弹幕前摇）
+    if (windBreath || windVolley || breathing) {
+      const k = windVolley ? 1 - this.telegraph / 0.52 : windBreath ? 1 - this.telegraph / 0.56 : 1;
+      const r = 2 + Math.max(0, Math.min(1, k)) * 5;
+      ctx.save();
+      ctx.globalAlpha = 0.55 + 0.3 * Math.sin(time * 18);
+      ctx.fillStyle = C.magmaLight;
+      ctx.beginPath();
+      ctx.arc(24, -27, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff9e0';
+      ctx.beginPath();
+      ctx.arc(24, -27, r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 烈焰吐息：从口中喷出的火柱
+    if (breathing) {
+      for (let i = 0; i < 10; i += 1) {
+        const k = i / 10;
+        const lx = 24 + k * 40;
+        const hh = 4 + k * 7 + Math.sin(time * 26 + i * 1.4) * 1.3;
+        const ly = -27 - hh / 2 + Math.sin(time * 21 + i * 1.1) * 1.4;
+        R(lx, ly, 8, hh, i % 3 === 0 ? '#ff6a2f' : i % 3 === 1 ? '#ffb347' : '#ffd166');
+      }
+      R(27, -30 + Math.sin(time * 30) * 0.5, 14, 5, '#fff3c4');
+      R(34, -25, 16, 3, '#ffb347');
+    }
+
+    // 受击白闪
+    if (flash) {
+      ctx.globalAlpha = 0.3;
+      R(-36, -45, 64, 46, '#ffffff');
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+
+    // 硬直眩晕星
+    if (stunned && awake) {
+      for (let i = 0; i < 3; i += 1) {
+        const a = time * 4 + (i * Math.PI * 2) / 3;
+        ctx.fillStyle = '#fff3b0';
+        ctx.fillRect(Math.round(cx - 10 + Math.cos(a) * 24), Math.round(footY - 140 + Math.sin(a) * 5), 4, 4);
+      }
+    }
+
+    // 沉睡时的 Zzz
+    if (!awake) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 226, 180, 0.75)';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 15px "Courier New", monospace';
+      const drift = Math.sin(time * 1.5) * 3;
+      ctx.fillText('z', cx + 52, this.y + 14 + drift * 0.4);
+      ctx.font = 'bold 20px "Courier New", monospace';
+      ctx.fillText('Z', cx + 66, this.y - 2 + drift * 0.6);
+      ctx.restore();
+    }
+  }
+
+  /** 余烬火灵：悬浮的橙红火焰团，蓄力时核心发亮、外焰收拢。 */
+  _drawEmber(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const cy = this.y + this.h / 2;
+    const flash = this.hurtFlash > 0;
+    const charging = this.charge > 0;
+    const chargeK = charging ? 1 - this.charge / this.chargeTime : 0;
+    const C = flash
+      ? { body: '#ffffff', dark: '#ffffff', light: '#ffffff', core: '#ffffff', eye: '#ffffff', pupil: '#ffffff' }
+      : { body: '#ff7b3a', dark: '#c9421c', light: '#ffb347', core: '#fff3c4', eye: '#fff6dc', pupil: '#5a1c1c' };
+
+    // 地面投影
+    ctx.fillStyle = 'rgba(12, 6, 8, 0.18)';
+    ctx.beginPath();
+    ctx.ellipse(cx, GROUND_TOP + 2, 14, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 蓄力警示光环
+    if (charging) {
+      ctx.save();
+      ctx.globalAlpha = 0.25 + 0.4 * chargeK;
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12 + chargeK * 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const bob = Math.sin(this.animTime * 2.6 + this.phase) * 2.2;
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(cy + bob));
+    ctx.scale(this.facing >= 0 ? 1 : -1, 1);
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+
+    const flick = Math.sin(time * 11 + this.phase) * 2;
+    const shrink = charging ? 0.92 : 1;
+    ctx.scale(shrink, shrink);
+
+    // 外焰：上窄下宽的火舌
+    R(-4 + flick * 0.4, -19, 7, 6, C.body);
+    R(-9 - flick * 0.3, -14, 17, 5, C.body);
+    R(-13, -10, 26, 10, C.body);
+    R(-11, 0, 22, 7, C.body);
+    R(-6, 7, 12, 4, C.body);
+    R(-2 + flick * 0.5, 10, 5, 3, C.dark);
+    // 暗部与亮部
+    R(-13, -3, 6, 7, C.dark);
+    R(8, -8, 5, 11, C.dark);
+    R(-8, -13, 7, 3, C.light);
+    R(-11, -9, 4, 4, C.light);
+    // 内焰核心
+    R(-7, -8, 14, 10, C.light);
+    R(-5, -9, 10, 3, C.core);
+    R(-4, -4, 8, 5, charging ? '#ffffff' : C.core);
+    R(-2, -11 + flick * 0.4, 4, 3, C.light);
+    // 眼睛
+    R(-6, -5, 4, 5, C.eye);
+    R(3, -5, 4, 5, C.eye);
+    R(-5, -3, 2, 3, C.pupil);
+    R(4, -3, 2, 3, C.pupil);
+    // 怒眉
+    R(-7, -7, 5, 2, C.dark);
+    R(3, -7, 5, 2, C.dark);
+    R(-2, 2, 5, 2, C.dark);
+    // 嘴边将吐出的熔光
+    if (charging) {
+      R(10, 0, 5, 5, '#fff3c4');
+      R(13, 1, 3, 3, '#ffd166');
+    }
+    ctx.restore();
+
+    // 余烬微粒
+    if (Math.sin(time * 3 + this.phase) > 0.7) {
+      ctx.fillStyle = 'rgba(255, 200, 110, 0.85)';
+      ctx.fillRect(Math.round(cx - 12 - (time * 20) % 8), Math.round(this.y - 4 + Math.sin(time * 4) * 4), 2, 2);
+    }
+
+    this._drawMiniHealth(ctx, cx, this.y - 14);
+  }
+
+  /** 熔岩甲虫：黑曜石甲壳 + 发光的熔岩裂纹；蓄力时抖动发亮，冲锋时带速度线。 */
+  _drawMagma(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const footY = this.y + this.h;
+    const flash = this.hurtFlash > 0;
+    const windup = this.mode === 'windup';
+    const charging = this.mode === 'charge';
+    const recover = this.mode === 'recover';
+    const C = flash
+      ? { shell: '#ffffff', dark: '#ffffff', light: '#ffffff', lava: '#ffffff', lavaLight: '#ffffff', eye: '#ffffff', pupil: '#ffffff', leg: '#ffffff' }
+      : {
+          shell: '#3a2326',
+          dark: '#241417',
+          light: '#5e3a3d',
+          lava: windup || charging ? '#ffd166' : '#ff6a2f',
+          lavaLight: windup || charging ? '#fff9e0' : '#ffb347',
+          eye: '#ffe066',
+          pupil: '#3a1414',
+          leg: '#1b1013',
+        };
+
+    // 影子
+    ctx.fillStyle = 'rgba(12, 6, 8, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 1, 20, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 蓄力/冲锋光晕
+    if (windup || charging) {
+      ctx.save();
+      ctx.globalAlpha = 0.22 + 0.12 * Math.sin(time * 22);
+      ctx.fillStyle = '#ff8a3a';
+      ctx.beginPath();
+      ctx.ellipse(cx, footY - 9, charging ? 28 : 23, charging ? 17 : 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(footY));
+    if (windup) ctx.translate(Math.sin(time * 62) * 1.6, 0);
+    ctx.scale(this.facing >= 0 ? 1 : -1, 1);
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+
+    // 六条小短腿（行走 / 蓄力时高频踏步）
+    const stride = charging || recover ? 0 : Math.sin(this.animTime * (windup ? 36 : 14) + this.phase);
+    const l1 = stride * 2;
+    const l2 = -stride * 2;
+    R(-17, -9 + l1 * 0.4, 5, 4, C.leg);
+    R(-18, -6 + l1 * 0.4, 4, 3, C.leg);
+    R(-9, -8 + l2 * 0.4, 5, 4, C.leg);
+    R(-10, -5 + l2 * 0.4, 4, 3, C.leg);
+    R(9, -8 + l1 * 0.4, 5, 4, C.leg);
+    R(10, -5 + l1 * 0.4, 4, 3, C.leg);
+    R(14, -9 + l2 * 0.4, 5, 4, C.leg);
+    R(16, -6 + l2 * 0.4, 4, 3, C.leg);
+    R(-16, -14, 4, 6, C.leg);
+    R(12, -14, 4, 6, C.leg);
+
+    // 甲壳（阶梯拱形）
+    R(-15, -11, 30, 11, C.shell);
+    R(-13, -18, 26, 8, C.shell);
+    R(-9, -22, 18, 5, C.shell);
+    R(-5, -24, 10, 3, C.shell);
+    // 暗部与亮部
+    R(-15, -4, 30, 3, C.dark);
+    R(11, -16, 4, 7, C.dark);
+    R(-14, -16, 3, 6, C.dark);
+    R(-10, -23, 10, 2, C.light);
+    R(-13, -19, 5, 3, C.light);
+    R(-3, -25, 5, 2, C.light);
+    R(0, -22, 7, 2, C.light);
+
+    // 熔岩裂纹（发光）
+    R(-10, -16, 2, 8, C.lava);
+    R(-8, -12, 7, 2, C.lava);
+    R(-2, -20, 2, 6, C.lava);
+    R(4, -15, 2, 7, C.lava);
+    R(3, -10, 6, 2, C.lava);
+    R(-5, -17, 4, 2, C.lavaLight);
+    R(6, -18, 3, 2, C.lavaLight);
+    R(-11, -15, 2, 2, C.lavaLight);
+
+    // 头部（朝前 +x）
+    R(13, -15, 9, 11, C.dark);
+    R(15, -13, 8, 6, C.shell);
+    R(15, -12, 7, 2, C.light);
+    // 大颚
+    R(21, -13, 4, 3, C.lavaLight);
+    R(21, -8, 4, 3, C.lavaLight);
+    R(23, -11, 2, 2, C.dark);
+    // 眼睛与触角
+    R(17, -11, 4, 4, C.eye);
+    R(19, -10, 2, 2, C.pupil);
+    R(15, -19, 2, 5, C.dark);
+    R(18, -18, 2, 5, C.dark);
+    R(20, -16, 2, 2, C.lava);
+
+    // 冲锋速度线
+    if (charging) {
+      ctx.fillStyle = 'rgba(255, 170, 90, 0.6)';
+      ctx.fillRect(-32, -17, 12, 2);
+      ctx.fillRect(-36, -10, 16, 3);
+      ctx.fillRect(-30, -4, 10, 2);
+    }
+    // 受击白闪
+    if (flash) {
+      ctx.globalAlpha = 0.35;
+      R(-16, -24, 39, 25, '#ffffff');
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+
+    // 蓄力提示：头顶「!」
+    if (windup) {
+      ctx.save();
+      ctx.globalAlpha = 0.6 + 0.4 * Math.sin(time * 30);
+      ctx.fillStyle = '#ffe066';
+      ctx.font = 'bold 16px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', cx, this.y - 8);
+      ctx.restore();
+    }
+
+    this._drawMiniHealth(ctx, cx, this.y - 14);
   }
 
   _drawFrost(ctx, time) {

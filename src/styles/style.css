@@ -3325,3 +3325,153 @@ body.is-touch .skill {
     height: 36px;
   }
 }
+
+/* ==========================================================================
+   2.2 · 远古火山：关卡入口、故事简介
+   ========================================================================== */
+
+.btn-level-volcano {
+  background: linear-gradient(180deg, rgba(120, 52, 36, 0.96), rgba(72, 28, 24, 0.96));
+  border-color: #ff9a4c;
+}
+
+.btn-level-volcano:hover:not(:disabled) {
+  background: linear-gradient(180deg, #b4522f, #7a3024);
+}
+
+.btn-level-volcano.is-cleared {
+  border-color: #ffd166;
+  background: linear-gradient(180deg, #c96a2f, #8a3a22);
+}
+
+.btn-level-volcano .tag-new {
+  background: #ff8a4c;
+  color: #2b120a;
+}
+
+.btn-level-volcano .tag-lock {
+  background: rgba(20, 8, 6, 0.6);
+  color: #ffe2cc;
+}
+
+.panel-story {
+  width: 600px;
+  padding: 22px 30px 22px;
+  background:
+    radial-gradient(circle at 88% 4%, rgba(255, 160, 90, 0.26), transparent 38%),
+    linear-gradient(180deg, #fff9e8 0%, #f7e3bd 100%);
+}
+
+.panel-story h2 {
+  font-size: 30px;
+  color: #7a2f1a;
+}
+
+.story-scroll {
+  max-height: 250px;
+  margin: 4px 0 10px;
+  padding: 4px 10px 4px 4px;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.story-scroll p {
+  margin: 0 0 9px;
+  color: #4f3a26;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.72;
+}
+
+.story-scroll p b {
+  color: #a3441f;
+}
+
+.story-chapters {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+
+.story-chapters span {
+  padding: 4px 10px;
+  border: 2px solid #d8b98a;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  color: #6b4a2a;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.story-chapters span b {
+  color: #a3441f;
+  margin-right: 2px;
+}
+
+.panel-story .panel-actions {
+  margin-top: 12px;
+}
+
+.panel-story .panel-actions .btn {
+  height: 44px;
+  font-size: 17px;
+}
+
+/* 2.2：6 个导航按钮保持单行，避免换行撑高首页面板 */
+.menu-nav {
+  gap: 4px;
+}
+
+.menu-nav .btn-nav {
+  font-size: 11.5px;
+  padding: 0 2px;
+  white-space: nowrap;
+}
+
+/* 2.2：三章关卡入口合并为单行三列，避免第二行撑高首页面板 */
+.level-select {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.level-select .menu-row {
+  display: contents;
+}
+
+.level-select .btn-level {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 42px;
+  padding: 0 4px;
+  font-size: 14px;
+  line-height: 1.1;
+}
+
+.level-select .btn-level .btn-main {
+  white-space: nowrap;
+  line-height: 1.1;
+}
+
+.level-select .btn-level .btn-en {
+  line-height: 1;
+  letter-spacing: 0.5px;
+}
+
+.level-select .btn-level .tag-lock {
+  margin-left: 2px;
+  padding: 0 4px;
+  font-size: 9px;
+  vertical-align: 1px;
+}
+
+.level-select .btn-level .tag-new {
+  margin-left: 2px;
+  padding: 0 4px;
+  font-size: 9px;
+  vertical-align: 1px;
+}

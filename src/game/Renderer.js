@@ -26,6 +26,17 @@ import {
   drawIcicles,
   drawSnowball,
 } from './levels/IceCaveLevel.js';
+import {
+  drawLavaOrb,
+  drawMagmaBoulder,
+  drawVolcanoAtmosphere,
+  drawVolcanoBackdrop,
+  drawVolcanoBarrier,
+  drawVolcanoCheckpoint,
+  drawVolcanoForeground,
+  drawVolcanoGate,
+  drawVolcanoTerrain,
+} from './levels/VolcanoLevel.js';
 import { drawDino } from './entities/Dinosaur.js';
 import { drawCoin, drawFruit } from './entities/Collectible.js';
 
@@ -197,12 +208,14 @@ export class Renderer {
     const cam = g.camera;
     const time = g.worldTime;
     const ice = level.theme === 'ice';
+    const volcano = level.theme === 'volcano';
 
     ctx.clearRect(0, 0, VIEW.width, VIEW.height);
     ctx.imageSmoothingEnabled = false;
 
     // 1) 视差背景
     if (ice) drawIceBackdrop(ctx, cam.x, time);
+    else if (volcano) drawVolcanoBackdrop(ctx, cam.x, time);
     else drawBackdrop(ctx, cam.x, time);
 
     const shakeX = Math.round(cam.x - cam.offsetX);
@@ -213,15 +226,19 @@ export class Renderer {
 
     // 2) 地形、机关与场景物件
     if (ice) drawIceTerrain(ctx, level, time);
+    else if (volcano) drawVolcanoTerrain(ctx, level, time);
     else drawTerrain(ctx, level, time);
     if (ice) {
       for (const cp of level.checkpoints) drawIceCheckpoint(ctx, cp, time);
       if (level.icicles) drawIcicles(ctx, level.icicles, time);
+    } else if (volcano) {
+      for (const cp of level.checkpoints) drawVolcanoCheckpoint(ctx, cp, time);
     } else {
       for (const cp of level.checkpoints) drawCheckpoint(ctx, cp, time);
     }
     drawChest(ctx, level.chest, time);
     if (ice) drawIceGate(ctx, level.gate, Boolean(level.gate.open), time);
+    else if (volcano) drawVolcanoGate(ctx, level.gate, Boolean(level.gate.open), time);
     else drawGate(ctx, level.gate, time);
 
     // 3) 收集物
@@ -237,7 +254,11 @@ export class Renderer {
     if (ice && level.crystals) drawCrystals(ctx, level.crystals, time);
 
     // 4) 移动障碍
-    for (const mover of level.movers) (ice ? drawSnowball : drawMover)(ctx, mover, time);
+    for (const mover of level.movers) {
+      if (ice) drawSnowball(ctx, mover, time);
+      else if (volcano) drawMagmaBoulder(ctx, mover, time);
+      else drawMover(ctx, mover, time);
+    }
 
     // 5) 敌人
     for (const enemy of level.enemies) {
@@ -256,6 +277,7 @@ export class Renderer {
         time,
         runPhase: ghost.runPhase,
         ghost: true,
+        evo: ghost.evo || 1,
       });
       ctx.restore();
     }
@@ -263,18 +285,21 @@ export class Renderer {
     // 7) 主角
     if (g.dino) this._drawPlayer(ctx, level, time);
 
-    // 8) 火球与敌方冰晶弹
+    // 8) 火球与敌方弹幕
     for (const projectile of g.projectiles) {
       if (!projectile.dead) projectile.draw(ctx, time);
     }
     if (g.enemyProjectiles) {
       for (const shard of g.enemyProjectiles) {
-        if (!shard.dead) drawEnemyShard(ctx, shard, time);
+        if (shard.dead) continue;
+        if (shard.kind === 'lava') drawLavaOrb(ctx, shard, time);
+        else drawEnemyShard(ctx, shard, time);
       }
     }
 
-    // 9) 藤蔓屏障 / 晶柱结界（在主角之后绘制，形成“挡在身前”的感觉）
+    // 9) 藤蔓屏障 / 晶柱结界 / 熔岩屏障（在主角之后绘制，形成“挡在身前”的感觉）
     if (ice) drawIceBarrier(ctx, level.barrier, time);
+    else if (volcano) drawVolcanoBarrier(ctx, level.barrier, time);
     else drawBarrier(ctx, level.barrier, time);
 
     // 10) 粒子、冲击波、飘字
@@ -282,10 +307,13 @@ export class Renderer {
 
     ctx.restore();
 
-    // 11) 前景草叶 / 冰棱与飘雪
+    // 11) 前景草叶 / 冰棱与飘雪 / 熔岩火星与热浪
     if (ice) {
       drawIceForeground(ctx, cam.x, time);
       drawIceAtmosphere(ctx, time);
+    } else if (volcano) {
+      drawVolcanoForeground(ctx, cam.x, time);
+      drawVolcanoAtmosphere(ctx, time);
     } else {
       drawForeground(ctx, cam.x, time);
     }
@@ -293,8 +321,8 @@ export class Renderer {
     // 击败 Boss / 解开结界后的柔和光晕，提示前方道路已经打开
     if ((level.barrier.open || level.gate.open) && g.state === 'playing') {
       const glow = ctx.createLinearGradient(0, 280, 0, 540);
-      glow.addColorStop(0, ice ? 'rgba(160,235,255,0)' : 'rgba(255,240,170,0)');
-      glow.addColorStop(1, ice ? 'rgba(160,235,255,0.1)' : 'rgba(255,240,170,0.08)');
+      glow.addColorStop(0, ice ? 'rgba(160,235,255,0)' : volcano ? 'rgba(255,190,110,0)' : 'rgba(255,240,170,0)');
+      glow.addColorStop(1, ice ? 'rgba(160,235,255,0.1)' : volcano ? 'rgba(255,190,110,0.1)' : 'rgba(255,240,170,0.08)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 280, VIEW.width, 260);
     }
@@ -355,7 +383,38 @@ export class Renderer {
   _drawEffects(ctx) {
     const g = this.game;
 
-    // 地面冲击波（Boss 落地）
+    // 甩尾弧光：向外扩散的新月形挥砍轨迹
+    for (const s of g.meleeSlashes || []) {
+      const t = Math.min(1, s.age / s.life);
+      const ease = 1 - (1 - t) * (1 - t);
+      const r = 22 + ease * (s.maxRadius || 48);
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.scale(s.dir, 1);
+      ctx.globalAlpha = Math.max(0, 1 - t) * 0.95;
+      // 外层亮弧
+      ctx.strokeStyle = '#f2ffd9';
+      ctx.lineWidth = Math.max(2, 7 * (1 - t));
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(-4, 0, r, -1.15, 1.0);
+      ctx.stroke();
+      // 内层青白弧
+      ctx.strokeStyle = 'rgba(190, 246, 200, 0.85)';
+      ctx.lineWidth = Math.max(1.5, 4 * (1 - t));
+      ctx.beginPath();
+      ctx.arc(-4, 0, r * 0.76, -0.95, 0.85);
+      ctx.stroke();
+      // 前缘小火花
+      for (let i = 0; i < 3; i += 1) {
+        const a = -0.7 + i * 0.65;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(-4 + Math.cos(a) * r * 1.02), Math.round(Math.sin(a) * r * 1.02), 3, 3);
+      }
+      ctx.restore();
+    }
+
+    // 地面冲击波（Boss 落地 / 近战与冲刺命中）
     for (const wave of g.shockwaves) {
       const t = Math.min(1, wave.age / wave.life);
       const ease = 1 - (1 - t) * (1 - t);

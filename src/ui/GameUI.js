@@ -69,6 +69,8 @@ export class GameUI {
       'viewport', 'stage', 'game-canvas', 'fx-vignette', 'screen-menu', 'hud',
       'btn-start', 'btn-continue', 'continue-sub', 'btn-help', 'btn-settings', 'home-record',
       'btn-level-forest', 'btn-level-ice', 'ice-level-sub', 'ice-lock-tag', 'hud-crystal', 'hud-crystal-count',
+      'btn-level-volcano', 'volcano-level-sub', 'volcano-lock-tag', 'btn-story',
+      'overlay-story', 'btn-story-start', 'btn-story-skip',
       'menu-wallet', 'menu-evo-name', 'menu-evo-lv', 'menu-evo-dot',
       'btn-map', 'btn-evo', 'btn-codex', 'skill-shield', 'hud-crystal-hidden',
       'hud-hearts', 'hud-coins', 'hud-fruits', 'hud-time', 'hud-zone-level', 'hud-zone-name', 'hud-center', 'boss-bar', 'boss-name',
@@ -102,6 +104,13 @@ export class GameUI {
       btnLevelIce: this._els['btn-level-ice'],
       iceLevelSub: this._els['ice-level-sub'],
       iceLockTag: this._els['ice-lock-tag'],
+      btnLevelVolcano: this._els['btn-level-volcano'],
+      volcanoLevelSub: this._els['volcano-level-sub'],
+      volcanoLockTag: this._els['volcano-lock-tag'],
+      btnStory: this._els['btn-story'],
+      overlayStory: this._els['overlay-story'],
+      btnStoryStart: this._els['btn-story-start'],
+      btnStorySkip: this._els['btn-story-skip'],
       menuWallet: this._els['menu-wallet'],
       menuEvoName: this._els['menu-evo-name'],
       menuEvoLv: this._els['menu-evo-lv'],
@@ -236,6 +245,7 @@ export class GameUI {
     this.els.overlayResult.classList.add('hidden');
     this.els.overlayAdventure?.classList.add('hidden');
     this._stopEvoPreview();
+    this.els.overlayStory?.classList.add('hidden');
     this.els.overlayHelp.classList.add('hidden');
     this.els.overlaySettings.classList.add('hidden');
     this.els.overlayConfirm.classList.add('hidden');
@@ -299,7 +309,7 @@ export class GameUI {
   syncHome() {
     const save = this.save;
     const run = save.run && save.run.active ? save.run : null;
-    const runPrefix = run && run.levelId === 'ice' ? '冰雪洞穴 · ' : '';
+    const runPrefix = run && run.levelId === 'ice' ? '冰雪洞穴 · ' : run && run.levelId === 'volcano' ? '远古火山 · ' : '';
     const runTotal = run ? (run.levelId === 'ice' ? 4 : 4) : 4;
 
     if (run) {
@@ -338,6 +348,27 @@ export class GameUI {
     if (iceNewTag) iceNewTag.style.display = iceCleared ? 'none' : '';
     const iceLine = ice?.best ? `<div class="record-sub">冰雪洞穴 最佳 ${ice.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'ice'))}</div>` : '';
 
+    // 远古火山：通关冰雪洞穴后解锁
+    const volcano = save.levels?.volcano;
+    const volcanoCleared = Boolean(volcano?.cleared || volcano?.best);
+    const volcanoUnlocked = isLevelUnlocked(save, 'volcano');
+    const volcanoWorld = getWorldByLevel('volcano');
+    if (this.els.volcanoLevelSub) {
+      this.els.volcanoLevelSub.textContent = volcanoCleared ? '已通关' : volcanoUnlocked ? 'EMBER' : 'LOCKED';
+    }
+    if (this.els.btnLevelVolcano) {
+      this.els.btnLevelVolcano.classList.toggle('is-cleared', volcanoCleared);
+      this.els.btnLevelVolcano.classList.toggle('is-locked', !volcanoUnlocked);
+      this.els.btnLevelVolcano.setAttribute(
+        'aria-label',
+        volcanoUnlocked ? `远古火山${volcanoCleared ? '（已通关）' : ''}` : `远古火山（未解锁：${volcanoWorld?.unlock?.text || '先通关冰雪洞穴'}）`
+      );
+    }
+    if (this.els.volcanoLockTag) this.els.volcanoLockTag.hidden = volcanoUnlocked;
+    const volcanoNewTag = this.els.btnLevelVolcano?.querySelector('.tag-new');
+    if (volcanoNewTag) volcanoNewTag.style.display = volcanoCleared ? 'none' : '';
+    const volcanoLine = volcano?.best ? `<div class="record-sub">远古火山 最佳 ${volcano.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'volcano'))}</div>` : '';
+
     const totalCoins = save.stats?.totalCoins || 0;
     const wins = save.stats?.wins || 0;
     const best = save.best;
@@ -347,12 +378,14 @@ export class GameUI {
         <div class="record-sub">用时 ${formatTime(best.time)} · 金币 ${best.coins} · 星星果实 ${best.fruits}/${best.fruitTotal || FRUIT_TOTAL} · ${'★'.repeat(getLevelStars(save, 'forest'))}</div>
         <div class="record-sub">累计金币 ${totalCoins} · 已通关 ${wins} 次</div>
         ${iceLine}
+        ${volcanoLine}
       `;
     } else {
       this.els.homeRecord.innerHTML = `
         <div class="record-line"><span class="record-tag">冒险日志</span><span>累计金币 ${totalCoins}</span></div>
         <div class="record-sub">还没有通关纪录，向右出发去创造第一个吧！</div>
         ${iceLine}
+        ${volcanoLine}
       `;
     }
   }
@@ -390,7 +423,7 @@ export class GameUI {
       cache.timeText = timeText;
       els.hudTime.textContent = timeText;
     }
-    const levelPrefix = info.levelId === 'ice' && info.levelName ? info.levelName : '';
+    const levelPrefix = (info.levelId === 'ice' || info.levelId === 'volcano') && info.levelName ? info.levelName : '';
     const zoneText = `${levelPrefix ? `${levelPrefix} · ` : ''}${info.zoneName}`;
     if (cache.zoneName !== zoneText) {
       cache.zoneName = zoneText;
@@ -557,6 +590,7 @@ export class GameUI {
     const panel = this.els.resultPanel;
     const won = Boolean(result.won);
     const isIce = result.levelId === 'ice';
+    const isVolcano = result.levelId === 'volcano';
     panel.classList.toggle('is-win', won);
     panel.classList.toggle('is-lose', !won);
     panel.classList.toggle('has-next', Boolean(won && result.nextUnlocked && result.nextLevelId));
@@ -567,13 +601,18 @@ export class GameUI {
       const iceDesc = result.chestOpened
         ? '小恐龙豆豆用冰晶钥匙解开了晶柱结界，击败冰霜巨兽，穿过霜之门，还顺手找到了隐藏宝箱！'
         : '小恐龙豆豆用冰晶钥匙解开了晶柱结界，击败冰霜巨兽，穿过霜之门，霜语冰窟重现光芒。';
-      this.els.resultKicker.textContent = isIce ? 'STAGE CLEAR' : 'ADVENTURE COMPLETE';
-      this.els.resultTitle.textContent = isIce ? '洞穴通关！' : '冒险成功！';
-      this.els.resultDesc.textContent = isIce
-        ? iceDesc
-        : result.chestOpened
-          ? '小恐龙豆豆抵达了森林之门，还顺手找到了隐藏宝箱！'
-          : '小恐龙豆豆抵达了传说中的森林之门，微光森林恢复了平静。';
+      const volcanoDesc = result.chestOpened
+        ? '小恐龙豆豆顶着烈焰与落石穿过熔心山口，击败了熔岩巨龙，穿过熔心之门，还顺手找到了隐藏宝箱！'
+        : '小恐龙豆豆顶着烈焰与落石穿过熔心山口，击败了熔岩巨龙，穿过熔心之门，远古火山重归平静。';
+      this.els.resultKicker.textContent = isIce || isVolcano ? 'STAGE CLEAR' : 'ADVENTURE COMPLETE';
+      this.els.resultTitle.textContent = isVolcano ? '火山通关！' : isIce ? '洞穴通关！' : '冒险成功！';
+      this.els.resultDesc.textContent = isVolcano
+        ? volcanoDesc
+        : isIce
+          ? iceDesc
+          : result.chestOpened
+            ? '小恐龙豆豆抵达了森林之门，还顺手找到了隐藏宝箱！'
+            : '小恐龙豆豆抵达了传说中的森林之门，微光森林恢复了平静。';
 
       // 星级与达成条件
       const stars = Math.max(1, Math.min(3, Number(result.stars) || 1));
@@ -597,7 +636,7 @@ export class GameUI {
       const rewardParts = [`通关 +${result.clearBonus ?? 0}`, `星级 +${result.starBonus ?? 0}`];
       if (result.firstClearBonus) rewardParts.push(`首通 +${result.firstClearBonus}`);
       this.els.resultScore.innerHTML = `
-        <span>${isIce ? '本关得分' : '总得分'}</span><strong>${result.score}</strong>
+        <span>${isIce || isVolcano ? '本关得分' : '总得分'}</span><strong>${result.score}</strong>
         ${result.isNewBest
           ? '<span class="new-record">NEW RECORD</span>'
           : `<span>历史最佳 ${result.bestScore}</span>`}
@@ -619,8 +658,10 @@ export class GameUI {
         const nextDef = getLevelDef(result.nextLevelId);
         const world = getWorldByLevel(result.nextLevelId);
         unlockMain = `<div class="unlock-main"><span class="unlock-badge">新关卡解锁</span>${world?.chapter || ''}「${nextDef.name}」已开放！</div>`;
+      } else if (isVolcano) {
+        unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">三章通关</span>微光森林 · 冰雪洞穴 · 远古火山全部通关，可重玩本关刷新星级与最佳成绩</div>';
       } else if (isIce) {
-        unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">旅程继续</span>第三章「远古火山」正在开发中，敬请期待</div>';
+        unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">旅程继续</span>第三章「远古火山」已开放，可从世界地图或关卡选择进入</div>';
       } else {
         unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">已通关</span>可重玩本关刷新星级与最佳成绩</div>';
       }
@@ -698,7 +739,12 @@ export class GameUI {
     els.btnStart.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.click();
-      // 连续冒险：从当前应挑战的关卡开始（未通关森林 → 森林；已通关森林 → 冰雪洞穴）
+      // 首次开始冒险：先看一段世界观故事简介，再进入当前应挑战的关卡
+      if (!this.save.storySeen) {
+        this.openStory(true);
+        return;
+      }
+      // 连续冒险：从当前应挑战的关卡开始（未通关森林 → 森林；已通关森林 → 冰雪洞穴；已通关冰洞 → 远古火山）
       this.game.newGame(currentAdventureLevel(this.save));
     });
     els.btnContinue.addEventListener('click', () => {
@@ -724,6 +770,33 @@ export class GameUI {
       }
       this.audio.click();
       this.game.newGame('ice');
+    });
+    els.btnLevelVolcano?.addEventListener('click', () => {
+      this.audio.unlock();
+      if (!isLevelUnlocked(this.save, 'volcano')) {
+        const world = getWorldByLevel('volcano');
+        this.audio.click();
+        this.toast(`远古火山尚未解锁：${world?.unlock?.text || '先通关冰雪洞穴'}`, 'warn', 2400);
+        this.openAdventure('map');
+        return;
+      }
+      this.audio.click();
+      this.game.newGame('volcano');
+    });
+    // 故事简介（开场 / 重播）
+    els.btnStory?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.click();
+      this.openStory(false);
+    });
+    els.btnStoryStart?.addEventListener('click', () => {
+      this.audio.click();
+      this._finishStory(true);
+    });
+    els.btnStorySkip?.addEventListener('click', () => {
+      this.audio.click();
+      // 跳过 = 仅跳过本次故事简介回到首页（故事视为已读，不再自动弹出）；「开始冒险」才直接进入关卡
+      this._finishStory(false);
     });
     // 冒险手册入口：世界地图 / 进化 / 收藏
     els.btnMap?.addEventListener('click', () => {
@@ -886,6 +959,9 @@ export class GameUI {
       } else if (els.overlayAdventure && !els.overlayAdventure.classList.contains('hidden')) {
         event.preventDefault();
         this._closeModal('adventure');
+      } else if (els.overlayStory && !els.overlayStory.classList.contains('hidden')) {
+        event.preventDefault();
+        this._closeModal('story');
       } else if (!els.overlayHelp.classList.contains('hidden')) {
         event.preventDefault();
         this._closeModal('help');
@@ -1210,13 +1286,39 @@ export class GameUI {
     if (closeBtn) closeBtn.focus({ preventScroll: true });
   }
 
+  /** 打开故事简介弹窗；startAfter 为 true 表示读完后直接开始当前冒险。 */
+  openStory(startAfter = false) {
+    if (!this.els.overlayStory) return;
+    this._storyStartAfter = Boolean(startAfter);
+    this.els.overlayStory.classList.remove('hidden');
+    const focusBtn = startAfter ? this.els.btnStoryStart : this.els.btnStorySkip;
+    if (focusBtn) focusBtn.focus({ preventScroll: true });
+  }
+
+  _finishStory(startAfter = false) {
+    this.save.storySeen = true;
+    this.saveSystem.save(this.save);
+    if (this.els.overlayStory) this.els.overlayStory.classList.add('hidden');
+    this._blurActive();
+    if (startAfter) {
+      this.audio.unlock();
+      this.game.newGame(currentAdventureLevel(this.save));
+    }
+  }
+
   _closeModal(name) {
     const map = {
       adventure: this.els.overlayAdventure,
+      story: this.els.overlayStory,
       help: this.els.overlayHelp,
       settings: this.els.overlaySettings,
       confirm: this.els.overlayConfirm,
     };
+    if (name === 'story') {
+      // 关闭故事：视为已阅读（下次不再自动弹出开场故事，可从「故事」按钮重播）
+      this.save.storySeen = true;
+      this.saveSystem.save(this.save);
+    }
     if (name === 'adventure') {
       this._stopEvoPreview();
     }

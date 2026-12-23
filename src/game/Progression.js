@@ -35,11 +35,11 @@ export const WORLDS = Object.freeze([
     chapter: '第三章',
     name: '远古火山',
     en: 'EMBER VOLCANO',
-    desc: '岩浆、火焰机关与动态平台，熔岩巨龙在火山口等待挑战。',
-    levelId: null,
-    status: 'wip',
+    desc: '穿越熔岩裂谷与烈焰喷口，躲开落石与火灵，在火山口击败熔岩巨龙。',
+    levelId: 'volcano',
+    status: 'ready',
     tint: '#ff8a4c',
-    unlock: { type: 'wip', text: '开发中 · 通关冰雪洞穴后开放' },
+    unlock: { type: 'level', levelId: 'ice', text: '通关冰雪洞穴后解锁' },
   },
   {
     id: 'sky',
@@ -97,6 +97,7 @@ export function isWorldUnlocked(save, worldId) {
     const legacyIce = Boolean(save?.levels?.ice?.cleared) || Boolean(save?.levels?.ice?.best);
     return isLevelCleared(save, 'forest') || legacyIce;
   }
+  if (world.id === 'volcano') return isLevelCleared(save, 'ice');
   return false;
 }
 
@@ -110,16 +111,18 @@ export function isLevelUnlocked(save, levelId) {
 export function currentAdventureLevel(save) {
   if (!isLevelCleared(save, 'forest')) return 'forest';
   if (!isLevelCleared(save, 'ice')) return 'ice';
-  return 'ice';
+  if (!isLevelCleared(save, 'volcano')) return 'volcano';
+  return 'volcano';
 }
 
 export function nextLevelId(levelId) {
   if (levelId === 'forest') return 'ice';
+  if (levelId === 'ice') return 'volcano';
   return null;
 }
 
 export function unlockedLevelIds(save) {
-  return ['forest', 'ice'].filter((id) => isLevelUnlocked(save, id));
+  return ['forest', 'ice', 'volcano'].filter((id) => isLevelUnlocked(save, id));
 }
 
 // ------------------------------------------------------------------ 进化与技能
@@ -154,11 +157,11 @@ export const EVOLUTIONS = Object.freeze([
     id: 'frostflare',
     name: '霜焰龙',
     en: 'FROSTFLARE',
-    desc: '霜晶与火焰在体内共鸣，头顶晶冠展开，可唤出能量护盾。',
+    desc: '霜晶与火焰在体内共鸣，尾焰与吐息化作冰蓝外焰、金色焰心，可唤出能量护盾。',
     cost: 300,
     requires: { levelId: 'ice', text: '通关第二章「冰雪洞穴」' },
     unlockSkill: 'shield',
-    perk: '解锁「能量护盾」：按 L（触屏护盾键）展开护盾吸收一次伤害，冷却 12 秒；体色进化为霜青色并长出晶冠。',
+    perk: '解锁「能量护盾」：按 L（触屏护盾键）展开护盾吸收一次伤害，冷却 12 秒；体色进化为霜青色，翼膜凝冰、金刺覆霜、尾焰燃起冰蓝外焰与金色焰心，吐息化为霜焰弹。',
     palette: { body: '#3fb7c9', spike: '#ffd166' },
   },
 ]);
@@ -337,6 +340,9 @@ export const ENEMY_CODEX = Object.freeze([
   { id: 'frost', name: '冰霜哨兵', desc: '原地蓄力后发射追踪冰晶弹的冰洞守卫。' },
   { id: 'boss_moss', name: '遗迹守卫 · 苔藓巨像', desc: '第一章 Boss：跳砸与落点冲击。' },
   { id: 'boss_frost', name: '冰霜巨兽', desc: '第二章 Boss：跳砸、冲锋与扇形冰晶弹幕。' },
+  { id: 'ember', name: '余烬火灵', desc: '飘浮在火山半空的火灵，靠近后会吐出追踪的余烬火弹。' },
+  { id: 'magma', name: '熔岩甲虫', desc: '披着熔岩背甲的火山爬虫，发现入侵者会一路横冲直撞。' },
+  { id: 'boss_lava', name: '熔岩巨龙', desc: '第三章 Boss：跳砸、冲锋、烈焰吐息、熔岩弹幕与地脉喷发。' },
 ]);
 
 export const BADGES = Object.freeze([
@@ -346,6 +352,7 @@ export const BADGES = Object.freeze([
   { id: 'speed_runner', name: '极速探险家', desc: '在限定时间内通关任意一章。' },
   { id: 'boss_slayer', name: '巨兽克星', desc: '击败任意章节 Boss。' },
   { id: 'world_traveler', name: '双界旅人', desc: '通关微光森林与冰雪洞穴。' },
+  { id: 'volcano_clear', name: '熔心征服者', desc: '击败熔岩巨龙，通关远古火山。' },
 ]);
 
 export function hasBadge(save, id) {
@@ -359,10 +366,10 @@ export function hasCodexEntry(save, id) {
 // ------------------------------------------------------------------ 通关奖励
 
 export const REWARDS = Object.freeze({
-  clearBonus: { forest: 40, ice: 60 },
+  clearBonus: { forest: 40, ice: 60, volcano: 90 },
   starBonus: 15,
   firstClearBonus: 30,
-  parTime: { forest: 120, ice: 180 },
+  parTime: { forest: 120, ice: 180, volcano: 240 },
 });
 
 /**
@@ -370,7 +377,7 @@ export const REWARDS = Object.freeze({
  * 传入的 save 应为“通关结算前”的状态。
  */
 export function computeVictoryRewards(save, result = {}) {
-  const levelId = result.levelId === 'ice' ? 'ice' : 'forest';
+  const levelId = ['ice', 'volcano'].includes(result.levelId) ? result.levelId : 'forest';
   const levelDef = { parTime: REWARDS.parTime[levelId] };
   const fruits = Math.max(0, Math.round(Number(result.fruits) || 0));
   const fruitTotal = Math.max(1, Math.round(Number(result.fruitTotal) || 8));
@@ -401,9 +408,10 @@ export function computeVictoryRewards(save, result = {}) {
   const forestDone = levelId === 'forest' ? true : isLevelCleared(save, 'forest');
   const iceDone = levelId === 'ice' ? true : isLevelCleared(save, 'ice');
   if (forestDone && iceDone) award('world_traveler');
+  if (levelId === 'volcano') award('volcano_clear');
 
   const next = nextLevelId(levelId);
-  const nextUnlocked = Boolean(next) && (levelId === 'forest' ? true : isLevelUnlocked(save, next));
+  const nextUnlocked = Boolean(next) && (levelId === 'forest' || levelId === 'ice' ? true : isLevelUnlocked(save, next));
 
   return {
     levelId,

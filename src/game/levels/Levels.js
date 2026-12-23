@@ -13,6 +13,12 @@ import {
   createIceCaveLevel,
   getIceRegionIndex,
 } from './IceCaveLevel.js';
+import {
+  VOLCANO_REGIONS,
+  VOLCANO_WORLD_WIDTH,
+  createVolcanoLevel,
+  getVolcanoRegionIndex,
+} from './VolcanoLevel.js';
 
 export const DEFAULT_LEVEL_ID = 'forest';
 
@@ -57,6 +63,27 @@ const DEFINITIONS = {
     regions: ICE_REGIONS,
     getRegionIndex: getIceRegionIndex,
     createState: () => createIceCaveLevel(),
+    unlockHint: '',
+  },
+  volcano: {
+    id: 'volcano',
+    order: 3,
+    name: '远古火山',
+    chapter: '第三关 · 熔心山口',
+    en: 'EMBER VOLCANO',
+    desc: '穿越熔岩裂谷与烈焰喷口，躲开落石与火灵，在火山口击败熔岩巨龙。',
+    worldWidth: VOLCANO_WORLD_WIDTH,
+    theme: 'volcano',
+    hasBoss: true,
+    bossName: '熔岩巨龙',
+    bossHp: 34,
+    parTime: 240,
+    special: '在 04:00 内通关并集齐 8 颗星星果实',
+    crystalTotal: 0,
+    music: 'volcano',
+    regions: VOLCANO_REGIONS,
+    getRegionIndex: getVolcanoRegionIndex,
+    createState: () => createVolcanoLevel(),
     unlockHint: '',
   },
 };

@@ -29,7 +29,8 @@ const NORMAL_PALETTE = {
   tongue: '#ff8e8e',
 };
 
-// 进化配色：Lv.2「翼影龙」羽青 / Lv.3「霜焰龙」霜青 + 晶冠
+// 进化配色：Lv.2「翼影龙」羽青 + 风青翼膜；Lv.3「霜焰龙」霜青鳞甲 + 金色背刺，
+// 翼膜化作冰蓝（金翼骨）、尾焰化作「冰蓝外焰 + 金色焰心」的霜焰——冰与火在同一只龙身上融合
 const EVO_PALETTES = {
   1: null,
   2: {
@@ -41,6 +42,9 @@ const EVO_PALETTES = {
     bellyShadow: '#bfe3a0',
     spike: '#7fe3ff',
     spikeDark: '#4fb8dd',
+    wing: '#7fe3ff',
+    wingLight: '#9af2c9',
+    wingBone: '#4fb8dd',
   },
   3: {
     ...NORMAL_PALETTE,
@@ -51,6 +55,15 @@ const EVO_PALETTES = {
     bellyShadow: '#b5dfe0',
     spike: '#ffd166',
     spikeDark: '#e0a53f',
+    wing: '#7fe3ff',
+    wingLight: '#dcf9ff',
+    wingBone: '#ffd166',
+    flameOuter: '#7fe3ff',
+    flameHi: '#dcf9ff',
+    flameCore: '#ffd166',
+    flameHot: '#fff6d2',
+    flameEmber: '#ff9f43',
+    frostTip: '#e2fbff',
   },
 };
 
@@ -664,12 +677,15 @@ export function drawDino(ctx, footX, footY, options = {}) {
     ctx.restore();
   }
 
-  // 进化 Lv.2 翼膜：收拢在背后，滑翔时展开
+  // 进化 Lv.2 翼膜：收拢在背后，滑翔时展开（Lv.3：冰蓝翼膜 + 金色翼骨）
   if (!ghost && evo >= 2) {
     const spread = glide ? 1 : 0.42;
     const flap = glide ? Math.sin(time * 16) * 0.8 : 0;
+    const wingFill = C.wing || C.spike;
+    const wingHi = C.wingLight || C.bodyLight;
+    const wingBone = C.wingBone || C.spikeDark;
     ctx.save();
-    ctx.fillStyle = C.spike;
+    ctx.fillStyle = wingFill;
     ctx.globalAlpha = 0.92;
     // 上翼
     ctx.beginPath();
@@ -680,7 +696,7 @@ export function drawDino(ctx, footX, footY, options = {}) {
     ctx.closePath();
     ctx.fill();
     // 翼膜高光
-    ctx.fillStyle = C.bodyLight;
+    ctx.fillStyle = wingHi;
     ctx.globalAlpha = 0.75;
     ctx.beginPath();
     ctx.moveTo(-6, -22.5);
@@ -688,21 +704,52 @@ export function drawDino(ctx, footX, footY, options = {}) {
     ctx.lineTo(-15 - 5 * spread, -23.5 - 1.5 * spread);
     ctx.closePath();
     ctx.fill();
-    // 翼骨
+    // 翼骨（Lv.3 为金色）
     ctx.globalAlpha = 1;
-    ctx.fillStyle = C.spikeDark;
-    ctx.fillRect(-12 - 8 * spread, -28 - 4 * spread + flap, 7 + 5 * spread, 1.6);
+    ctx.fillStyle = wingBone;
+    ctx.fillRect(-12 - 8 * spread, -28 - 4 * spread + flap, 7 + 5 * spread, evo >= 3 ? 2 : 1.6);
+    if (evo >= 3) {
+      // 翼膜后缘的冰晶亮边 + 翼尖金色小爪
+      ctx.fillStyle = wingHi;
+      ctx.fillRect(-17 - 7 * spread, -25 - 2 * spread - flap * 0.5, 4 + 2 * spread, 1);
+      ctx.fillStyle = C.spike;
+      ctx.fillRect(-12 - 11 * spread, -32 - 5 * spread + flap, 2, 2);
+    }
     ctx.restore();
   }
 
-  // 进化 Lv.3 晶冠：头顶三枚冰晶
-  if (!ghost && evo >= 3) {
-    R(-3, -38, 2, 6, C.spike);
-    R(0, -41, 2, 9, C.spike);
-    R(2, -38, 2, 6, C.spike);
-    R(-3, -39, 1, 2, '#fff6d8');
-    R(0, -42, 1, 2, '#ffffff');
-    R(2, -39, 1, 2, '#fff6d8');
+  // 进化 Lv.3 霜焰尾：尾尖燃起「冰蓝外焰 + 金色焰心」的双色火焰（攻击横扫时不留尾焰）
+  if (!ghost && evo >= 3 && state !== 'attack') {
+    let tipY;
+    if (state === 'run') tipY = Math.sin(time * 10 + runPhase) * 1.8;
+    else if (state === 'victory') tipY = Math.sin(time * 12) * 2.6;
+    else if (state === 'dash') tipY = 2.6;
+    else if (state === 'jump') tipY = 2.4;
+    else if (state === 'fall') tipY = -0.8;
+    else if (state === 'hurt') tipY = -2;
+    else tipY = Math.sin(time * 3.1) * 1.7;
+    const ty = -19 - tipY; // 尾尖上沿
+    const fk = Math.round(Math.sin(time * 10 + 0.5) * 1.15); // 火舌左右摆动
+    const fh = Math.round(Math.sin(time * 13.3) * 1.2); // 火舌高低跳动
+    const cx = -25; // 火焰左缘（尾尖中心 x = -20）
+    // 冰蓝外焰
+    R(cx + 1, ty - 11 + fh, 2, 4, C.flameOuter);
+    R(cx + 6 + fk, ty - 10 - fh, 2, 4, C.flameOuter);
+    R(cx + 2, ty - 8, 6, 4, C.flameOuter);
+    R(cx + 1, ty - 6, 8, 4, C.flameOuter);
+    R(cx, ty - 4, 9, 3, C.flameOuter);
+    R(cx + 2, ty - 2, 6, 2, C.flameOuter);
+    // 亮冰高光（迎光一侧）
+    R(cx + 2, ty - 10 + fh, 1, 3, C.flameHi);
+    R(cx + 2, ty - 7, 2, 2, C.flameHi);
+    R(cx, ty - 4, 1, 3, C.flameHi);
+    // 金色焰心（内焰）
+    R(cx + 4 + Math.round(fk * 0.5), ty - 8, 2, 3, C.flameCore);
+    R(cx + 3, ty - 6, 4, 3, C.flameCore);
+    R(cx + 2, ty - 3, 4, 2, C.flameCore);
+    // 焰心高亮 + 底部余烬
+    R(cx + 4, ty - 5, 1, 2, C.flameHot);
+    R(cx + 3, ty - 1, 2, 1, C.flameEmber);
   }
 
   // 尾巴（攻击状态时改为从身前横扫）
@@ -733,6 +780,15 @@ export function drawDino(ctx, footX, footY, options = {}) {
   R(-6, -28, 2, 2, C.spikeDark);
   R(-2, -33, 5, 2, C.spike);
   R(-1, -35, 3, 2, C.spike);
+  // 进化 Lv.3：金刺尖端凝霜（冰与火沿脊背相融）
+  if (!ghost && evo >= 3) {
+    R(-14, -27, 1, 1, C.frostTip);
+    R(-9, -32, 1, 2, C.frostTip);
+    R(-7, -30, 1, 1, C.frostTip);
+    R(-1, -35, 1, 2, C.frostTip);
+    R(-2, -34, 1, 1, C.frostTip);
+    R(1, -34, 1, 1, C.frostTip);
+  }
 
   // 胜利姿势时举起的小后手
   if (state === 'victory' && !ghost) {

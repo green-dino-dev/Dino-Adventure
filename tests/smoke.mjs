@@ -116,6 +116,15 @@ const holdKey = async (page, key, ms) => {
   await page.waitForTimeout(ms);
   await page.keyboard.up(key);
 };
+// 2.2 起首次开始冒险会先弹出世界观故事简介（仅一次）：自动点「开始冒险」进入游戏
+const startFromHome = async (page, useTap = false) => {
+  if (useTap) await page.tap('#btn-start');
+  else await page.click('#btn-start');
+  await page.waitForTimeout(160);
+  if (await page.locator('#overlay-story').isVisible().catch(() => false)) {
+    await page.locator('#btn-story-start').click();
+  }
+};
 
 const browser = await chromium.launch({
   executablePath: BROWSER,
@@ -256,7 +265,7 @@ try {
 
   // ================================================================ 2. 新游戏与基础操作
   await step('2. 开始游戏、角色移动与技能', async () => {
-    await page.click('#btn-start');
+    await startFromHome(page);
     await waitFn(page, () => window.__DINO__.state === 'playing', null, 2000);
     await blur(page);
     let s = await snap(page);
@@ -364,7 +373,7 @@ try {
     await page.waitForTimeout(35);
     const dashing = await snap(page);
     await page.keyboard.up('ShiftLeft');
-    check('Shift 触发冲刺（dash 状态、高速前冲）', dashing.player.state === 'dash' && dashing.player.dashTimer > 0 && Math.abs(dashing.player.vx) >= 640, JSON.stringify({ state: dashing.player.state, vx: dashing.player.vx }));
+    check('Shift 触发冲刺（dash 状态、高速前冲、起步冲击波）', dashing.player.state === 'dash' && dashing.player.dashTimer > 0 && Math.abs(dashing.player.vx) >= 640 && dashing.shockwaves >= 1, JSON.stringify({ state: dashing.player.state, vx: dashing.player.vx, shock: dashing.shockwaves }));
     await page.waitForTimeout(240);
     const d1 = await snap(page);
     check('冲刺产生约 100~140px 位移', d1.player.x - d0.player.x > 95 && d1.player.x - d0.player.x < 140, `Δx=${(d1.player.x - d0.player.x).toFixed(1)}`);
@@ -412,7 +421,7 @@ try {
     await page.waitForTimeout(55);
     const attacking = await snap(page);
     await page.keyboard.up('KeyJ');
-    check('按 J 进入 attack 状态并开始冷却', attacking.player.state === 'attack' && attacking.player.attackTimer > 0, `state=${attacking.player.state}`);
+    check('按 J 进入 attack 状态并开始冷却（带出尾击弧光与冲击波）', attacking.player.state === 'attack' && attacking.player.attackTimer > 0 && attacking.meleeSlashes >= 1, `state=${attacking.player.state} slashes=${attacking.meleeSlashes}`);
     await waitFn(page, () => window.__DINO__.debug.snapshot().defeatedIds.includes('slime_1'), null, 700);
     cur = await snap(page);
     check('尾击命中两次伤害击败森林史莱姆', !cur.enemiesAlive.some((e) => e.id === 'slime_1') && cur.hp === 5);
@@ -429,7 +438,7 @@ try {
     await page.keyboard.press('KeyK');
     await waitFn(page, () => window.__DINO__.debug.snapshot().projectiles >= 1, null, 500);
     const fireShoot = await snap(page);
-    check('按 K 发射火球投射物', fireShoot.projectiles >= 1 && fireShoot.player.fireCooldown > 0.5, `projectiles=${fireShoot.projectiles}`);
+    check('按 K 发射火球投射物（Lv.1 基础火焰样式）', fireShoot.projectiles >= 1 && fireShoot.player.fireCooldown > 0.5 && fireShoot.projectileStyles.includes('fire'), `projectiles=${fireShoot.projectiles} styles=${fireShoot.projectileStyles}`);
     const fireState = await page.locator('#skill-fire .skill-state').textContent();
     check('吐息技能 HUD 显示发动 / 冷却秒数', fireState === '发动' || /^\d\.\ds$/.test(fireState), fireState);
     await page.waitForTimeout(280);
@@ -521,6 +530,9 @@ try {
   // ================================================================ 4. 存档刷新与继续游戏
   let beforeReload = null;
   await step('4. 自动存档、刷新页面与继续游戏', async () => {
+    // 先离开 5460 的尖刺边缘，站到检查点 2 旁的实地再等待自动存档
+    await tp(page, 5420);
+    await page.waitForTimeout(80);
     await setHp(page, 4);
     await page.waitForTimeout(1950); // 等待自动存档（1.6s 周期）
     const raw = await readSave(page);
@@ -707,10 +719,11 @@ try {
     await page.waitForSelector('#overlay-pause', { state: 'visible' });
     await page.click('#btn-restart');
     await waitFn(page, () => window.__DINO__.state === 'playing', null, 1000);
+    const sRestart = await snap(page);
     await blur(page);
     await page.waitForTimeout(300);
     let s = await snap(page);
-    check('暂停面板“重新开始”重置本局并关闭面板', s.state === 'playing' && s.time < 0.8 && s.coins === 0 && s.checkpointIndex === 0 && !(await visible(page, '#overlay-pause')));
+    check('暂停面板“重新开始”重置本局并关闭面板', sRestart.state === 'playing' && sRestart.time < 0.5 && s.state === 'playing' && s.time > sRestart.time && s.time < sRestart.time + 0.8 && s.coins === 0 && s.checkpointIndex === 0 && !(await visible(page, '#overlay-pause')), JSON.stringify({ t0: +sRestart.time.toFixed(2), t1: +s.time.toFixed(2), coins: s.coins, cp: s.checkpointIndex }));
 
     // HUD 暂停按钮 → 返回主菜单
     await page.click('#btn-pause');
@@ -871,7 +884,7 @@ try {
     });
     check('手机横屏舞台适配 844×390 窗口', ms.w <= ms.vw && ms.h <= ms.vh && ms.x >= -1 && ms.y >= -1 && Math.abs(ms.w / ms.h - 16 / 9) < 0.02, `${ms.w.toFixed(0)}×${ms.h.toFixed(0)}`);
 
-    await mp.tap('#btn-start');
+    await startFromHome(mp, true);
     await waitFn(mp, () => window.__DINO__.state === 'playing', null, 2500);
     await mp.waitForTimeout(350);
     check('点按开始后横屏显示触控按钮', await visible(mp, '#touch-controls'));
@@ -1039,7 +1052,7 @@ try {
     check('横屏刷新后舞台仍完整适配视口', fits(r2) && r2.w > 600, `${r2.w.toFixed(0)}×${r2.h.toFixed(0)}`);
 
     // —— 横屏状态下重新进入游戏
-    await rp.tap('#btn-start');
+    await startFromHome(rp, true);
     await waitFn(rp, () => window.__DINO__.state === 'playing', null, 2500);
     await rp.waitForTimeout(350);
     check('横屏刷新后重新进入游戏正常并显示触控按钮', (await rp.evaluate(() => window.__DINO__.state === 'playing')) && (await visible(rp, '#touch-controls')));
@@ -1192,7 +1205,7 @@ try {
     });
     check('桌面端竖长窗口不显示旋转遮罩、不进入触屏模式', dInfo.touch === false && dInfo.hint === false && dInfo.orientation === 'portrait', JSON.stringify({ touch: dInfo.touch, hint: dInfo.hint, o: dInfo.orientation }));
     check('桌面端竖长窗口舞台仍保持 16:9 并完整可见', fits(dInfo.stage) && dInfo.stage.x >= 0 && dInfo.stage.y >= 0, `${dInfo.stage.w.toFixed(0)}×${dInfo.stage.h.toFixed(0)} @ (${dInfo.stage.x.toFixed(0)},${dInfo.stage.y.toFixed(0)})`);
-    await dp.click('#btn-start');
+    await startFromHome(dp);
     await waitFn(dp, () => window.__DINO__.state === 'playing', null, 2000);
     check('桌面端竖长窗口仍可点击开始并正常游玩（无触控按钮）', (await dp.evaluate(() => window.__DINO__.state === 'playing')) && !(await visible(dp, '#touch-controls')));
     await dctx.close();
@@ -1223,12 +1236,13 @@ try {
 
     // —— 关卡入口
     const iceLabel = (await text(ip, '#btn-level-ice')).replace(/\s+/g, ' ').trim();
-    check('菜单出现关卡选择（森林 / 冰雪洞穴）', (await visible(ip, '#btn-level-forest')) && (await visible(ip, '#btn-level-ice')));
+    const volLabel = (await text(ip, '#btn-level-volcano')).replace(/\s+/g, ' ').trim();
+    check('菜单出现关卡选择（森林 / 冰雪洞穴 / 远古火山）', (await visible(ip, '#btn-level-forest')) && (await visible(ip, '#btn-level-ice')) && (await visible(ip, '#btn-level-volcano')));
     check('默认选中森林关卡', await ip.evaluate(() => document.getElementById('btn-level-forest').classList.contains('is-active')));
-    check('冰雪洞穴入口标注 NEW', iceLabel.includes('冰雪洞穴') && iceLabel.includes('NEW'), iceLabel);
+    check('2.2 冰雪洞穴入口已解锁（FROST），远古火山入口标注 NEW 与未解锁', iceLabel.includes('冰雪洞穴') && iceLabel.includes('FROST') && !iceLabel.includes('NEW') && volLabel.includes('远古火山') && volLabel.includes('NEW') && volLabel.includes('未解锁'), `${iceLabel} / ${volLabel}`);
     const levelFit = await ip.evaluate(() => {
       const s = document.getElementById('stage').getBoundingClientRect();
-      return ['btn-level-forest', 'btn-level-ice', 'home-record'].map((id) => {
+      return ['btn-level-forest', 'btn-level-ice', 'btn-level-volcano', 'btn-story', 'home-record'].map((id) => {
         const r = document.getElementById(id).getBoundingClientRect();
         return r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1;
       });
@@ -1690,39 +1704,42 @@ try {
     const mn = Object.fromEntries(mapInfo.nodes.map((n) => [n.world, n]));
     check('2.1 世界地图展示四个世界节点且面板落在舞台内', mapInfo.panelIn && mapInfo.nodes.length === 4 && mapInfo.nodes.every((n) => n.inPanel), JSON.stringify({ panelIn: mapInfo.panelIn, n: mapInfo.nodes.length }));
     check(
-      '2.1 世界地图状态正确：森林当前目标、冰洞未解锁、火山与天空开发中',
+      '2.1/2.2 世界地图状态正确：森林当前目标、冰洞与火山未解锁（各带解锁条件）、天空开发中',
       mn.forest?.cls.includes('is-open') && mn.forest?.text.includes('当前目标') &&
       mn.ice?.cls.includes('is-locked') && mn.ice?.text.includes('未解锁') && mn.ice?.text.includes('通关微光森林后解锁') &&
-      mn.volcano?.cls.includes('is-wip') && mn.volcano?.text.includes('开发中') &&
+      mn.volcano?.cls.includes('is-locked') && mn.volcano?.text.includes('未解锁') && mn.volcano?.text.includes('通关冰雪洞穴后解锁') &&
       mn.sky?.cls.includes('is-wip') && mn.sky?.text.includes('开发中'),
       JSON.stringify({ forest: mn.forest?.cls, ice: mn.ice?.cls, volcano: mn.volcano?.cls, sky: mn.sky?.cls })
     );
     await shot(ap, '26-adv-map-fresh.png');
 
-    // 开发中 / 未解锁节点点击只给提示，不进入游戏
+    // 未解锁 / 开发中节点点击只给提示，不进入游戏
     await ap.click('.world-node[data-world="volcano"]');
     await ap.waitForTimeout(150);
     const wipToast = await text(ap, '#toast');
     await ap.click('.world-node[data-world="ice"]');
     await ap.waitForTimeout(150);
     const iceNodeToast = await text(ap, '#toast');
+    await ap.click('.world-node[data-world="sky"]');
+    await ap.waitForTimeout(150);
+    const skyNodeToast = await text(ap, '#toast');
     const stillMenu = await ap.evaluate(() => window.__DINO__.state === 'menu' && !document.getElementById('overlay-adventure').classList.contains('hidden'));
-    check('2.1 点击开发中/未解锁世界节点只给出提示且不离开世界地图', stillMenu && wipToast.includes('开发中') && iceNodeToast.includes('尚未解锁'), `${wipToast} / ${iceNodeToast}`);
+    check('2.1/2.2 点击未解锁/开发中世界节点只给出提示且不离开世界地图', stillMenu && wipToast.includes('尚未解锁') && wipToast.includes('通关冰雪洞穴后解锁') && iceNodeToast.includes('尚未解锁') && iceNodeToast.includes('通关微光森林后解锁') && skyNodeToast.includes('开发中'), `${wipToast} / ${iceNodeToast} / ${skyNodeToast}`);
 
     // 关卡选择
     await ap.click('.adv-tab[data-tab="levels"]');
     await ap.waitForTimeout(220);
     const lvSel = await ap.evaluate(() => ({
       title: document.getElementById('adv-title').textContent.trim(),
-      cards: Array.from(document.querySelectorAll('.level-card')).map((c) => ({ level: c.dataset.level || c.dataset.world, cls: c.className, text: c.innerText.replace(/\s+/g, ' ').trim() })),
+      cards: Array.from(document.querySelectorAll('.level-card')).map((c) => ({ level: c.dataset.level || c.dataset.world, cls: c.className, text: c.innerText.replace(/\s+/g, ' ').trim(), btn: c.querySelector('.btn-level-enter')?.textContent.trim() })),
     }));
     const lc = Object.fromEntries(lvSel.cards.map((c) => [c.level, c]));
-    check('2.1 关卡选择列出四个世界关卡与编号', lvSel.title === '关卡选择' && lvSel.cards.length === 4 && lc.forest?.text.includes('微光森林') && lc.forest?.text.includes('1-1') && lc.ice?.text.includes('2-1'), JSON.stringify(lvSel.cards.map((c) => c.level)));
+    check('2.1 关卡选择列出四个世界关卡与编号', lvSel.title === '关卡选择' && lvSel.cards.length === 4 && lc.forest?.text.includes('微光森林') && lc.forest?.text.includes('1-1') && lc.ice?.text.includes('2-1') && lc.volcano?.text.includes('远古火山') && lc.volcano?.text.includes('3-1') && lc.volcano?.text.includes('熔岩巨龙'), JSON.stringify(lvSel.cards.map((c) => c.level)));
     check('2.1 关卡卡片展示名称、最高成绩、星级占位与特殊挑战', lc.forest?.text.includes('可挑战') && lc.forest?.text.includes('特殊挑战') && lc.forest?.text.includes('02:00') && lc.forest?.text.includes('最高成绩 ——'), lc.forest?.text || '');
     check(
-      '2.1 未解锁关卡显示锁定状态与解锁条件，开发中关卡标注开发中',
-      lc.ice?.cls.includes('is-locked') && lc.ice?.text.includes('未解锁') && lc.ice?.text.includes('通关微光森林后解锁') && lc.volcano?.cls.includes('is-wip') && lc.volcano?.text.includes('开发中') && lc.sky?.cls.includes('is-wip'),
-      JSON.stringify({ ice: lc.ice?.text, volcano: lc.volcano?.cls })
+      '2.1/2.2 未解锁关卡（冰洞/火山）显示锁定状态与解锁条件，仅天空遗迹标注开发中',
+      lc.ice?.cls.includes('is-locked') && lc.ice?.text.includes('未解锁') && lc.ice?.text.includes('通关微光森林后解锁') && lc.volcano?.cls.includes('is-locked') && lc.volcano?.text.includes('未解锁') && lc.volcano?.text.includes('通关冰雪洞穴后解锁') && lc.volcano?.text.includes('04:00') && lc.volcano?.btn === '未解锁' && lc.sky?.cls.includes('is-wip') && lc.sky?.btn === '开发中',
+      JSON.stringify({ ice: lc.ice?.cls, volcano: lc.volcano?.cls, volcanoText: lc.volcano?.text })
     );
     await shot(ap, '27-adv-levels-fresh.png');
 
@@ -1771,8 +1788,9 @@ try {
       enemies: document.querySelectorAll('.codex-card').length,
       enemiesOn: document.querySelectorAll('.codex-card.is-on').length,
       stats: document.querySelector('.codex-stats')?.innerText.replace(/\s+/g, ' ').trim() || '',
+      txt: document.getElementById('adv-body')?.innerText.replace(/\s+/g, ' ') || '',
     }));
-    check('2.1 收藏页展示 6 枚徽章与 5 条敌人图鉴（初始均为未解锁）', codex0.badges === 6 && codex0.badgesOn === 0 && codex0.enemies === 5 && codex0.enemiesOn === 0 && codex0.stats.includes('0/6') && codex0.stats.includes('0/5'), JSON.stringify(codex0));
+    check('2.1/2.2 收藏页展示 7 枚徽章（含熔心征服者）与 8 条敌人图鉴（初始均为未解锁）', codex0.badges === 7 && codex0.badgesOn === 0 && codex0.enemies === 8 && codex0.enemiesOn === 0 && codex0.stats.includes('0/7') && codex0.stats.includes('0/8') && codex0.txt.includes('熔心征服者'), JSON.stringify({ badges: codex0.badges, enemies: codex0.enemies, stats: codex0.stats }));
     await shot(ap, '29-adv-codex-fresh.png');
 
     // Esc 关闭手册
@@ -1799,8 +1817,48 @@ try {
     await ap.waitForSelector('#overlay-help', { state: 'hidden' });
 
     // ---------- 连续冒险：开始冒险 → 首通森林 → 星级/金币奖励/徽章 → 继续冒险进入冰雪洞穴
+    // ---------- 2.2 故事简介：首次开始冒险先弹出世界观故事，可跳过/重看，仅首次自动弹出
+    await ap.click('#btn-start');
+    await ap.waitForSelector('#overlay-story', { state: 'visible' });
+    await ap.waitForTimeout(220);
+    const storyUi = await ap.evaluate(() => {
+      const s = document.getElementById('stage').getBoundingClientRect();
+      const p = document.querySelector('.panel-story').getBoundingClientRect();
+      return {
+        state: window.__DINO__.state,
+        title: document.getElementById('story-title')?.textContent.trim() || '',
+        txt: document.getElementById('overlay-story').innerText.replace(/\s+/g, ' '),
+        panelIn: p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1,
+        startBtn: document.getElementById('btn-story-start')?.textContent.trim() || '',
+        skipBtn: document.getElementById('btn-story-skip')?.textContent.trim() || '',
+        scrollable: (() => { const el = document.querySelector('#overlay-story .story-scroll'); return el ? el.scrollHeight > el.clientHeight : false; })(),
+      };
+    });
+    check(
+      '2.2 首次点击「开始冒险」先弹出世界观故事简介（星辉纪元 / 三枚星辉核心 / 三章 / 熔岩巨龙），不直接进入游戏',
+      storyUi.state === 'menu' && storyUi.title.includes('星辉纪元') && ['星辉核心', '微光森林', '冰雪洞穴', '远古火山', '熔岩巨龙', '霜焰龙'].every((k) => storyUi.txt.includes(k)) && storyUi.startBtn.includes('开始冒险') && storyUi.skipBtn.includes('跳过') && storyUi.panelIn,
+      JSON.stringify({ state: storyUi.state, title: storyUi.title, panelIn: storyUi.panelIn, start: storyUi.startBtn, skip: storyUi.skipBtn })
+    );
+    await shot(ap, '30b-story-intro.png');
+    await ap.click('#btn-story-skip');
+    await ap.waitForSelector('#overlay-story', { state: 'hidden' });
+    await ap.waitForTimeout(200);
+    const afterStorySkip = await ap.evaluate(() => ({ state: window.__DINO__.state, saved: JSON.parse(localStorage.getItem('dino-adventure-save-v1') || 'null') }));
+    check('2.2 点击「跳过」关闭故事简介并记录 storySeen，停留在首页', afterStorySkip.state === 'menu' && afterStorySkip.saved?.storySeen === true, JSON.stringify({ state: afterStorySkip.state, seen: afterStorySkip.saved?.storySeen }));
+
+    // 首页「故事」入口可重播，Esc 关闭
+    await ap.click('#btn-story');
+    await ap.waitForSelector('#overlay-story', { state: 'visible' });
+    const storyReplay = await ap.evaluate(() => ({ state: window.__DINO__.state, title: document.getElementById('story-title')?.textContent.trim() || '', nav: document.getElementById('btn-story')?.textContent.trim() || '' }));
+    check('2.2 首页「故事」导航可重新查看世界观简介', storyReplay.state === 'menu' && storyReplay.title.includes('星辉纪元') && storyReplay.nav === '故事', JSON.stringify(storyReplay));
+    await ap.keyboard.press('Escape');
+    await ap.waitForSelector('#overlay-story', { state: 'hidden' });
+
+    // 已看过故事后再次点击「开始冒险」直接进入当前目标关卡（微光森林），不再弹窗
     await ap.click('#btn-start');
     await waitFn(ap, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'forest', null, 3000);
+    const storyNoRepeat = await ap.evaluate(() => ({ storyHidden: document.getElementById('overlay-story').classList.contains('hidden'), level: window.__DINO__.debug.snapshot().levelId }));
+    check('2.2 已阅读故事后点击「开始冒险」不再重复弹出，直接进入当前目标关卡', storyNoRepeat.storyHidden && storyNoRepeat.level === 'forest', JSON.stringify(storyNoRepeat));
     await ap.waitForTimeout(250);
     await tp(ap, 6100);
     try {
@@ -1936,12 +1994,22 @@ try {
         iceCls: document.getElementById('btn-level-ice').className,
         lockTagHidden: document.getElementById('ice-lock-tag').hidden,
         iceSub: document.getElementById('ice-level-sub').textContent.trim(),
+        volCls: document.getElementById('btn-level-volcano').className,
+        volLockHidden: document.getElementById('volcano-lock-tag').hidden,
+        volSub: document.getElementById('volcano-level-sub').textContent.trim(),
+        volNewHidden: document.querySelector('#btn-level-volcano .tag-new')?.style.display === 'none',
         rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
         fit: ['.menu-profile', '.menu-nav', '#btn-start', '#btn-continue', '#home-record'].every(inStage),
         navCount: document.querySelectorAll('.menu-nav .btn-nav').length,
+        navRows: (() => {
+          const rows = Array.from(document.querySelectorAll('.menu-nav .btn-nav')).map((el) => Math.round(el.getBoundingClientRect().top));
+          return new Set(rows).size;
+        })(),
+        levelTops: ['btn-level-forest', 'btn-level-ice', 'btn-level-volcano'].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top)),
       };
     });
-    check('2.1 首页成长条同步钱包/进化，保留 5 个冒险手册导航按钮且不溢出舞台', homeB.wallet === '600' && homeB.evoName.includes('幼龙豆豆') && homeB.evoLv === 'Lv.1' && homeB.navCount === 5 && homeB.fit, JSON.stringify({ wallet: homeB.wallet, nav: homeB.navCount, fit: homeB.fit }));
+    check('2.1/2.2 首页成长条同步钱包/进化，保留 6 个冒险手册导航按钮（单行）且不溢出舞台', homeB.wallet === '600' && homeB.evoName.includes('幼龙豆豆') && homeB.evoLv === 'Lv.1' && homeB.navCount === 6 && homeB.navRows === 1 && new Set(homeB.levelTops).size === 1 && homeB.fit, JSON.stringify({ wallet: homeB.wallet, nav: homeB.navCount, navRows: homeB.navRows, levelTops: homeB.levelTops, fit: homeB.fit }));
+    check('2.2 已通关冰洞后首页「远古火山」入口解锁：无锁标、标注 EMBER 与 NEW', !homeB.volCls.includes('is-locked') && homeB.volLockHidden === true && homeB.volSub === 'EMBER' && homeB.volNewHidden === false, JSON.stringify({ cls: homeB.volCls, lockHidden: homeB.volLockHidden, sub: homeB.volSub, newHidden: homeB.volNewHidden }));
     check('2.1 已通关存档的冰洞入口已解锁（无锁标）并记录冰洞最佳成绩', !homeB.iceCls.includes('is-locked') && homeB.lockTagHidden === true && homeB.iceCls.includes('is-cleared') && homeB.iceSub === '已通关' && homeB.rec.includes('冰雪洞穴 最佳 900 分'), JSON.stringify({ iceCls: homeB.iceCls, sub: homeB.iceSub, rec: homeB.rec }));
     await shot(bp, '33-menu-growth.png');
 
@@ -1951,11 +2019,12 @@ try {
     const mapB = await bp.evaluate(() => Array.from(document.querySelectorAll('.world-node')).map((n) => ({ world: n.dataset.world, cls: n.className, text: n.innerText.replace(/\s+/g, ' ').trim(), stars: n.querySelectorAll('.mini-stars').length })));
     const mb = Object.fromEntries(mapB.map((n) => [n.world, n]));
     check(
-      '2.1 世界地图：森林/冰洞显示已通关与最佳成绩，火山/天空锁定为开发中',
+      '2.1/2.2 世界地图：森林/冰洞显示已通关与最佳成绩，火山解锁为当前目标，天空仍为开发中',
       mb.forest?.cls.includes('is-cleared') && mb.forest?.text.includes('已通关') && mb.forest?.text.includes('最佳 1234 分') && mb.forest?.stars === 1 &&
       mb.ice?.cls.includes('is-cleared') && mb.ice?.text.includes('已通关') && mb.ice?.text.includes('最佳 900 分') &&
-      mb.volcano?.cls.includes('is-wip') && mb.sky?.cls.includes('is-wip'),
-      JSON.stringify({ f: mb.forest?.text, i: mb.ice?.text })
+      mb.volcano?.cls.includes('is-open') && mb.volcano?.text.includes('当前目标') &&
+      mb.sky?.cls.includes('is-wip') && mb.sky?.text.includes('开发中'),
+      JSON.stringify({ f: mb.forest?.text, i: mb.ice?.text, v: mb.volcano?.cls, s: mb.sky?.cls })
     );
     await shot(bp, '34-adv-map-progress.png');
 
@@ -1963,11 +2032,12 @@ try {
     await bp.waitForTimeout(250);
     const lvB = await bp.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('.level-card')).map((c) => [c.dataset.level || c.dataset.world, { cls: c.className, text: c.innerText.replace(/\s+/g, ' ').trim(), onStars: c.querySelectorAll('.level-stars .star.is-on').length, btn: c.querySelector('.btn-level-enter')?.textContent.trim() }])));
     check(
-      '2.1 关卡选择显示已通关星数、最高成绩与特殊挑战，可重玩',
+      '2.1/2.2 关卡选择显示已通关星数、最高成绩与特殊挑战，火山已开放可进入，仅天空开发中',
       lvB.forest?.cls.includes('is-cleared') && lvB.forest?.onStars === 2 && lvB.forest?.text.includes('最高成绩 1234 分') && lvB.forest?.text.includes('特殊挑战') && lvB.forest?.btn === '重玩本关' &&
       lvB.ice?.onStars === 2 && lvB.ice?.text.includes('最高成绩 900 分') && lvB.ice?.text.includes('03:00') && lvB.ice?.btn === '重玩本关' &&
-      lvB.volcano?.btn === '开发中' && lvB.sky?.btn === '开发中',
-      JSON.stringify({ f: lvB.forest?.text, i: lvB.ice?.text })
+      lvB.volcano?.cls.includes('is-open') && lvB.volcano?.btn === '进入关卡' && lvB.volcano?.text.includes('3-1') && lvB.volcano?.text.includes('04:00') && lvB.volcano?.text.includes('熔岩巨龙') && lvB.volcano?.text.includes('尚未通关') &&
+      lvB.sky?.btn === '开发中',
+      JSON.stringify({ f: lvB.forest?.text, i: lvB.ice?.text, v: lvB.volcano?.text })
     );
     await shot(bp, '35-adv-levels-progress.png');
 
@@ -2040,16 +2110,25 @@ try {
     await bp.keyboard.press('Escape');
     await bp.waitForSelector('#overlay-adventure', { state: 'hidden' });
 
-    // 开始冒险 → 当前应挑战冰洞（两章均已通关）
-    await bp.click('#btn-start');
+    // 开始冒险 → 森林与冰洞已通关，当前目标应为第三章「远古火山」
+    await startFromHome(bp);
     await waitFn(bp, () => window.__DINO__.state === 'playing', null, 3000);
     await bp.waitForTimeout(500);
     const g3 = await snap(bp);
     check(
-      '2.1 全部通关后「开始冒险」进入冰雪洞穴，进化与升级能力生效（生命 6 / 冲刺 0.82s / 吐息 3 / 滑翔 / 护盾）',
-      g3.levelId === 'ice' && g3.evo === 3 && g3.maxHp === 6 && g3.hp === 6 && g3.mods.dashCooldown === 0.82 && g3.mods.fireDamage === 3 && g3.mods.glide === true && g3.mods.shield === true && (await bp.locator('#hud-hearts .heart').count()) === 6,
+      '2.2 森林与冰洞通关后「开始冒险」进入当前目标第三章「远古火山」，进化与升级能力生效（生命 6 / 冲刺 0.82s / 吐息 3 / 滑翔 / 护盾）',
+      g3.levelId === 'volcano' && g3.levelTheme === 'volcano' && g3.evo === 3 && g3.maxHp === 6 && g3.hp === 6 && g3.mods.dashCooldown === 0.82 && g3.mods.fireDamage === 3 && g3.mods.glide === true && g3.mods.shield === true && (await bp.locator('#hud-hearts .heart').count()) === 6,
       JSON.stringify({ id: g3.levelId, evo: g3.evo, hp: g3.hp, maxHp: g3.maxHp, mods: g3.mods })
     );
+    // 通过暂停菜单返回首页，再从关卡按钮进入冰洞，继续验证冰洞基线（护盾/吐息强化）
+    await bp.keyboard.press('Escape');
+    await bp.waitForSelector('#overlay-pause', { state: 'visible' });
+    await bp.click('#btn-pause-home');
+    await waitFn(bp, () => window.__DINO__.state === 'menu', null, 3000);
+    await bp.waitForTimeout(300);
+    await bp.click('#btn-level-ice');
+    await waitFn(bp, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'ice', null, 3000);
+    await bp.waitForTimeout(450);
     const shieldHud0 = await bp.evaluate(() => ({ hidden: document.getElementById('skill-shield').classList.contains('hidden'), state: document.querySelector('#skill-shield .skill-state')?.textContent.trim() }));
     check('2.1 进化 Lv.3 后 HUD 显示护盾技能条（就绪）', shieldHud0.hidden === false && shieldHud0.state === '就绪', JSON.stringify(shieldHud0));
 
@@ -2154,12 +2233,15 @@ try {
       evoLv: document.getElementById('menu-evo-lv').textContent.trim(),
       iceLocked: document.getElementById('btn-level-ice').classList.contains('is-locked'),
       lockTagHidden: document.getElementById('ice-lock-tag').hidden,
+      volLocked: document.getElementById('btn-level-volcano').classList.contains('is-locked'),
+      volLockHidden: document.getElementById('volcano-lock-tag').hidden,
+      volSub: document.getElementById('volcano-level-sub').textContent.trim(),
       rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
     }));
     const sr = await snap(bp);
     check(
-      '2.1 重置存档后成长数据清空：钱包 0 / Lv.1 / 关卡重新锁定 / 徽章图鉴清空',
-      reset.wallet === '0' && reset.evoName.includes('幼龙豆豆') && reset.evoLv === 'Lv.1' && reset.iceLocked && !reset.lockTagHidden && sr.wallet === 0 && sr.evo === 1 && (sr.upgrades.vitality || 0) === 0 && (sr.badges || []).length === 0 && (sr.codex || []).length === 0 && reset.rec.includes('还没有通关纪录'),
+      '2.1/2.2 重置存档后成长数据清空：钱包 0 / Lv.1 / 关卡重新锁定（含火山）/ 徽章图鉴清空',
+      reset.wallet === '0' && reset.evoName.includes('幼龙豆豆') && reset.evoLv === 'Lv.1' && reset.iceLocked && !reset.lockTagHidden && reset.volLocked && !reset.volLockHidden && reset.volSub === 'LOCKED' && sr.wallet === 0 && sr.evo === 1 && (sr.upgrades.vitality || 0) === 0 && (sr.badges || []).length === 0 && (sr.codex || []).length === 0 && reset.rec.includes('还没有通关纪录'),
       JSON.stringify({ reset, sr: { wallet: sr.wallet, evo: sr.evo, upgrades: sr.upgrades, badges: sr.badges, codex: sr.codex, levels: sr.saveLevels } })
     );
     await bctx.close();
@@ -2238,7 +2320,7 @@ try {
     const mHome = await dp.evaluate(() => {
       const vw = innerWidth, vh = innerHeight;
       const s = document.getElementById('stage').getBoundingClientRect();
-      const els = ['.menu-profile', '.menu-nav', '#btn-start', '#btn-level-ice', '#home-record'].map((sel) => {
+      const els = ['.menu-profile', '.menu-nav', '#btn-start', '#btn-level-ice', '#btn-level-volcano', '#home-record'].map((sel) => {
         const el = document.querySelector(sel);
         if (!el) return { sel, ok: false };
         const r = el.getBoundingClientRect();
@@ -2310,6 +2392,488 @@ try {
     check('2.1 手机横屏点按护盾键可展开能量护盾', mShieldOn && mSh.shieldTimer > 2 && mSh.shieldCooldown > 11, JSON.stringify({ on: mShieldOn, t: mSh.shieldTimer, cd: mSh.shieldCooldown }));
     await shot(dp, '44-ice-mobile-shield-active.png');
     await dctx.close();
+  });
+
+  // ================================================================ 8e. 2.2 远古火山、熔岩巨龙与打击感
+  await step('8e. 2.2 远古火山、熔岩巨龙与打击感', async () => {
+    const nowT = Date.now();
+    const vBest = (score, time) => ({ score, time, coins: 20, fruits: 8, fruitTotal: 8, completedAt: nowT });
+    const volcanoSave = {
+      version: 1,
+      settings: { sfx: 0.6, music: 0.3, muted: false },
+      stats: { totalCoins: 120, wins: 2, runsStarted: 2 },
+      completed: true,
+      best: vBest(2000, 70),
+      levels: {
+        forest: { cleared: true, stars: 3, best: vBest(2000, 70) },
+        ice: { cleared: true, stars: 3, best: vBest(2600, 100) },
+        volcano: { cleared: false, stars: 0, best: null },
+      },
+      storySeen: true,
+      wallet: 400,
+      evo: 3,
+      upgrades: { vitality: 1, dash: 0, breath: 1 },
+      collection: { badges: ['first_clear', 'boss_slayer', 'world_traveler'], enemies: [] },
+      run: null,
+    };
+    const ectx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await ectx.addInitScript((v) => {
+      if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v));
+    }, volcanoSave);
+    const vp = await ectx.newPage();
+    watch(vp);
+    await gotoRetry(vp, BASE, { waitUntil: 'networkidle' });
+    await waitFn(vp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await vp.waitForTimeout(500);
+    const clearInv = () => vp.evaluate(() => window.__DINO__.debug.clearInvuln());
+    const calm = async () => {
+      await clearInv();
+      await setHp(vp, 6);
+      await vp.waitForTimeout(60);
+    };
+
+    await vp.click('#btn-level-volcano');
+    await waitFn(vp, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'volcano', null, 3000);
+    await vp.waitForTimeout(500);
+    const v0 = await snap(vp);
+    const countType = (t) => v0.enemiesAlive.filter((e) => e.type === t).length;
+    const boss0 = v0.enemiesAlive.find((e) => e.id === 'boss');
+    check(
+      '2.2 第三章「远古火山」开局：火山主题、宽度 6200、首区熔岩边境，Lv.3 霜焰龙满状态（生命 6）',
+      v0.levelId === 'volcano' && v0.levelTheme === 'volcano' && v0.worldWidth === 6200 && v0.zoneName === '熔岩边境' && v0.hp === 6 && v0.maxHp === 6 && v0.evo === 3 && v0.fruitsOnMap === 8,
+      JSON.stringify({ id: v0.levelId, theme: v0.levelTheme, w: v0.worldWidth, zone: v0.zoneName, hp: v0.hp, evo: v0.evo, fruits: v0.fruitsOnMap })
+    );
+    check(
+      '2.2 难度提升：13 只小怪（3 史莱姆 / 3 蝙蝠 / 4 余烬火灵 / 3 熔岩甲虫）+ 熔岩巨龙（34 生命，沉睡中）+ 9 个地脉喷口',
+      v0.enemiesAlive.length === 14 && countType('slime') === 3 && countType('bat') === 3 && countType('ember') === 4 && countType('magma') === 3 && countType('boss') === 1 &&
+      boss0?.variant === 'lava' && boss0?.hp === 34 && boss0?.state === 'sleep' && v0.bossState === 'sleep' && v0.bossVariant === 'lava' && v0.vents.length === 9 && v0.icicles.length === 9,
+      JSON.stringify({ total: v0.enemiesAlive.length, slime: countType('slime'), bat: countType('bat'), ember: countType('ember'), magma: countType('magma'), boss: boss0 && { hp: boss0.hp, state: boss0.state, variant: boss0.variant }, vents: v0.vents.length, rocks: v0.icicles.length })
+    );
+    const vhud = { level: await text(vp, '#hud-zone-level'), zone: await text(vp, '#hud-zone-name'), crystalHidden: await vp.evaluate(() => document.getElementById('hud-crystal').classList.contains('hidden')) };
+    check('2.2 火山 HUD 显示关卡与区域名，且不显示冰晶钥匙', vhud.level.includes('远古火山') && vhud.zone.includes('熔岩边境') && vhud.crystalHidden, JSON.stringify(vhud));
+    await shot(vp, '50-volcano-start.png');
+
+    // —— 打击感 ①：甩尾近战带出弧光与冲击波（尾击命中带卡肉/震屏）
+    await tp(vp, 300);
+    await waitFn(vp, () => { const e = window.__DINO__.debug.snapshot().enemiesAlive.find((x) => x.id === 'slime_2'); return e && e.x > 1330; }, null, 6000);
+    await calm();
+    const sm2 = (await snap(vp)).enemiesAlive.find((e) => e.id === 'slime_2');
+    await place(vp, sm2.x - 48, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await blur(vp);
+    await vp.waitForTimeout(30);
+    // 卡肉（hitStop）只维持 1~2 帧，rAF 轮询可能整帧错过；先单独安装赋值钩子（等待其生效后再按键，避免按键与 evaluate 竞态）
+    await vp.evaluate(() => {
+      const g = window.__DINO__;
+      const m = { max: 0, sets: 0, val: g.hitStop || 0 };
+      window.__meleeHs = m;
+      Object.defineProperty(g, 'hitStop', {
+        configurable: true,
+        get() { return m.val; },
+        set(nv) { m.sets++; if (nv > m.max) m.max = nv; m.val = nv; },
+      });
+    });
+    const meleeSample = vp.evaluate(
+      (hpBefore) =>
+        new Promise((resolve) => {
+          const dbg = window.__DINO__.debug;
+          const t0 = performance.now();
+          let hit = false;
+          let maxHitStop = 0;
+          let maxShock = 0;
+          let maxSlashes = 0;
+          const tick = () => {
+            const s = dbg.snapshot();
+            const e = s.enemiesAlive.find((x) => x.id === 'slime_2');
+            if (!e || e.hp < hpBefore) hit = true;
+            maxHitStop = Math.max(maxHitStop, window.__meleeHs.max || 0, s.hitStop || 0);
+            if (hit) {
+              maxShock = Math.max(maxShock, s.shockwaves || 0);
+              maxSlashes = Math.max(maxSlashes, s.meleeSlashes || 0);
+            }
+            if ((hit && performance.now() - t0 > 240) || performance.now() - t0 > 900) {
+              resolve({ hit, maxHitStop, maxShock, maxSlashes, hsSets: window.__meleeHs.sets });
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+      sm2.hp
+    );
+    await vp.waitForTimeout(30);
+    await vp.keyboard.press('KeyJ');
+    const meleeRes = await meleeSample;
+    // 还原 hitStop 为普通属性
+    await vp.evaluate(() => {
+      const g = window.__DINO__;
+      const m = window.__meleeHs || { val: 0 };
+      Object.defineProperty(g, 'hitStop', { value: m.val || 0, writable: true, enumerable: true, configurable: true });
+      delete window.__meleeHs;
+    });
+    await shot(vp, '50b-volcano-melee.png');
+    check(
+      '2.2 甩尾近战打击感：命中时出现尾击弧光、地面冲击波、卡肉（hitStop）并造成伤害',
+      meleeRes.hit && meleeRes.maxShock >= 1 && meleeRes.maxHitStop > 0 && meleeRes.maxSlashes >= 1,
+      JSON.stringify(meleeRes)
+    );
+
+    // —— 打击感 ②：冲刺冲撞（冲刺途中撞击敌人造成 2 点伤害并触发冲击波/卡肉）
+    await tp(vp, 300);
+    await waitFn(vp, () => { const e = window.__DINO__.debug.snapshot().enemiesAlive.find((x) => x.id === 'slime_1'); return e && (e.x > 700 || e.x < 520); }, null, 7000);
+    await calm();
+    const sm1 = (await snap(vp)).enemiesAlive.find((e) => e.id === 'slime_1');
+    const particlesBeforeDash = (await snap(vp)).particles;
+    await place(vp, sm1.x - 66, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await blur(vp);
+    await vp.waitForTimeout(30);
+    await vp.keyboard.press('ShiftLeft');
+    let dashKilled = false;
+    try {
+      await waitFn(vp, () => window.__DINO__.debug.snapshot().defeatedIds.includes('slime_1'), null, 900);
+      dashKilled = true;
+    } catch {}
+    const afterDash = await snap(vp);
+    await shot(vp, '50c-volcano-dash.png');
+    check(
+      '2.2 冲刺冲撞：冲刺途中撞飞并击败 2 点生命的史莱姆（2 点冲撞伤害），产生冲击波与尘屑粒子',
+      dashKilled && afterDash.defeatedIds.includes('slime_1') && afterDash.shockwaves >= 1 && afterDash.particles > particlesBeforeDash + 4,
+      JSON.stringify({ dashKilled, shock: afterDash.shockwaves, particles: `${particlesBeforeDash}→${afterDash.particles}`, x: afterDash.player.x })
+    );
+
+    // —— Lv.3 霜焰弹：升级后的吐息弹体与更大规模的冰火粒子
+    await tp(vp, 760);
+    await place(vp, 760, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await vp.waitForTimeout(160);
+    const beforeFire = await snap(vp);
+    await blur(vp);
+    await vp.keyboard.press('KeyK');
+    let frostShot = null;
+    try {
+      await waitFn(vp, () => { const s = window.__DINO__.debug.snapshot(); return s.projectiles >= 1 && s.projectileStyles.includes('frost'); }, null, 600);
+      await vp.waitForTimeout(55);
+      frostShot = await snap(vp);
+    } catch {}
+    await shot(vp, '51-volcano-frostbreath.png');
+    check(
+      '2.2 进化后吐息特效升级：Lv.3 发射霜焰弹（冰火双色样式）并伴随大量升级粒子',
+      Boolean(frostShot) && frostShot.projectileStyles.includes('frost') && frostShot.particles >= beforeFire.particles + 12,
+      JSON.stringify({ styles: frostShot?.projectileStyles, particles: `${beforeFire.particles}→${frostShot?.particles}` })
+    );
+    try {
+      await waitFn(vp, () => window.__DINO__.debug.snapshot().projectiles === 0, null, 1800);
+    } catch {}
+
+    // —— 落石（顶部落石复用冰柱逻辑，火山配色）：靠近触发 → 预警 → 坠落 → 碎裂并砸伤玩家
+    await tp(vp, 300);
+    await vp.waitForTimeout(500);
+    await calm();
+    await tp(vp, 883);
+    let rockWarn = false;
+    let rockFall = false;
+    let rockGone = false;
+    let rockHp = 6;
+    try {
+      await waitFn(vp, () => window.__DINO__.debug.snapshot().icicles.some((i) => i.state === 'warn'), null, 2500);
+      rockWarn = true;
+      await waitFn(vp, () => window.__DINO__.debug.snapshot().icicles.some((i) => i.state === 'fall'), null, 2000);
+      rockFall = true;
+      await waitFn(vp, () => window.__DINO__.debug.snapshot().icicles.some((i) => i.state === 'gone'), null, 3000);
+      rockGone = true;
+    } catch {}
+    rockHp = (await snap(vp)).hp;
+    check('2.2 火山落石经历预警→坠落→碎裂并砸伤玩家（生命 6 → 5）', rockWarn && rockFall && rockGone && rockHp === 5, JSON.stringify({ rockWarn, rockFall, rockGone, rockHp }));
+
+    // —— 余烬火灵：悬浮游走 → 蓄力 → 发射熔岩弹（kind = lava）
+    await tp(vp, 1080);
+    await vp.waitForTimeout(120);
+    let lavaOrb = null;
+    try {
+      await waitFn(vp, () => { const s = window.__DINO__.debug.snapshot(); return s.enemyProjectiles > 0 && s.enemyProjectileKinds.includes('lava'); }, null, 5000);
+      lavaOrb = await snap(vp);
+    } catch {}
+    await shot(vp, '54-volcano-ember-orb.png');
+    check('2.2 余烬火灵蓄力后向玩家发射熔岩弹（熔岩弹体 kind=lava）', Boolean(lavaOrb) && lavaOrb.enemyProjectiles >= 1 && lavaOrb.enemyProjectileKinds.includes('lava'), JSON.stringify({ n: lavaOrb?.enemyProjectiles, kinds: lavaOrb?.enemyProjectileKinds }));
+
+    // 清理会干扰后续定点判定的远程/飞行小怪
+    await vp.evaluate(() => { const d = window.__DINO__.debug; d.hurtEnemy('ember_1', 99); d.hurtEnemy('bat_1', 99); });
+    await vp.waitForTimeout(120);
+
+    // —— 地脉喷口：站在 vent_1 上方等待喷发 → 受伤
+    await tp(vp, 300);
+    await vp.waitForTimeout(700);
+    await calm();
+    await tp(vp, 618);
+    let ventHit = false;
+    try {
+      await waitFn(vp, () => window.__DINO__.debug.snapshot().hp < 6, null, 7000);
+      ventHit = true;
+    } catch {}
+    const ventAfter = await snap(vp);
+    check('2.2 地脉喷口到时喷发，站在喷口上会被灼伤（生命 6 → 5）', ventHit && ventAfter.hp === 5 && ventAfter.vents.some((v) => v.id === 'vent_1' && v.activeHeight > 0), JSON.stringify({ ventHit, hp: ventAfter.hp, vent: ventAfter.vents.find((v) => v.id === 'vent_1') }));
+
+    // —— 熔岩池：掉入后受伤并被弹回岸边（不会直接死亡）
+    await tp(vp, 300);
+    await vp.waitForTimeout(700);
+    await calm();
+    await place(vp, 1625, 430, { onGround: false, vx: 0, vy: 120 });
+    let lavaHit = false;
+    try {
+      await waitFn(vp, () => window.__DINO__.debug.snapshot().hp < 6, null, 900);
+      lavaHit = true;
+    } catch {}
+    let bounced = false;
+    try {
+      await waitFn(vp, () => { const p = window.__DINO__.debug.snapshot().player; return p.onGround && p.x < 1565 && p.x > 1440; }, null, 1400);
+      bounced = true;
+    } catch {}
+    const lavaAfter = await snap(vp);
+    await shot(vp, '55-volcano-lava.png');
+    check(
+      '2.2 熔岩池：落入熔岩受到 1 点伤害并弹回左侧岸边（约 x1530），不会直接死亡',
+      lavaHit && lavaAfter.hp === 5 && bounced && lavaAfter.player.x <= 1565 && lavaAfter.player.onGround,
+      JSON.stringify({ lavaHit, hp: lavaAfter.hp, bounced, x: lavaAfter.player.x })
+    );
+
+    // —— 熔岩甲虫：发现玩家 → 蓄力预警 → 高速冲锋 → 恢复巡逻
+    await tp(vp, 300);
+    await vp.waitForTimeout(500);
+    await vp.evaluate(() => window.__DINO__.debug.hurtEnemy('ember_2', 99));
+    await calm();
+    await waitFn(vp, () => { const e = window.__DINO__.debug.snapshot().enemiesAlive.find((x) => x.id === 'magma_1'); return e && Math.abs(e.x - 2030) < 190; }, null, 7000);
+    await tp(vp, 2030);
+    let magmaWindup = false;
+    let magmaCharge = false;
+    let magmaRecover = false;
+    let chargeDx = 0;
+    try {
+      await waitFn(vp, () => { const e = window.__DINO__.debug.snapshot().enemiesAlive.find((x) => x.id === 'magma_1'); return e && (e.mode === 'windup' || e.mode === 'charge'); }, null, 1600);
+      const mw = (await snap(vp)).enemiesAlive.find((x) => x.id === 'magma_1');
+      magmaWindup = mw?.mode === 'windup' || mw?.mode === 'charge';
+      await waitFn(vp, () => { const e = window.__DINO__.debug.snapshot().enemiesAlive.find((x) => x.id === 'magma_1'); return e && e.mode === 'charge'; }, null, 1200);
+      magmaCharge = true;
+      const c0 = (await snap(vp)).enemiesAlive.find((x) => x.id === 'magma_1');
+      await vp.waitForTimeout(140);
+      const c1 = (await snap(vp)).enemiesAlive.find((x) => x.id === 'magma_1');
+      chargeDx = c1 && c0 ? Math.abs(c1.x - c0.x) : 0;
+      await waitFn(vp, () => { const e = window.__DINO__.debug.snapshot().enemiesAlive.find((x) => x.id === 'magma_1'); return e && (e.mode === 'recover' || e.mode === 'patrol'); }, null, 1800);
+      magmaRecover = true;
+    } catch {}
+    check(
+      '2.2 熔岩甲虫：靠近后进入蓄力→高速冲锋（明显位移）→恢复巡逻',
+      magmaWindup && magmaCharge && magmaRecover && chargeDx >= 18,
+      JSON.stringify({ magmaWindup, magmaCharge, magmaRecover, chargeDx })
+    );
+
+    // —— Boss 区域：熔岩巨龙沉睡 → 踏入触发线苏醒
+    await tp(vp, 300);
+    await vp.waitForTimeout(400);
+    await calm();
+    await tp(vp, 4210);
+    await vp.waitForTimeout(450);
+    const vSleep = await snap(vp);
+    check('2.2 熔岩巨龙初始沉睡在火山口王座（34/34 生命，未唤醒前不显示血条）', vSleep.bossState === 'sleep' && vSleep.bossAwake === false && vSleep.bossHp === 34 && vSleep.bossVariant === 'lava' && (await vp.evaluate(() => document.getElementById('boss-bar').classList.contains('hidden'))), JSON.stringify({ state: vSleep.bossState, hp: vSleep.bossHp, awake: vSleep.bossAwake }));
+    await shot(vp, '52a-volcano-boss-sleep.png');
+    await tp(vp, 4282);
+    let woke = false;
+    try {
+      await waitFn(vp, () => window.__DINO__.debug.snapshot().bossAwake === true, null, 4000);
+      woke = true;
+    } catch {}
+    await vp.waitForTimeout(300);
+    const wakeToast = (await text(vp, '#toast')) || '';
+    const bossHud = await vp.evaluate(() => ({ bar: !document.getElementById('boss-bar').classList.contains('hidden'), name: document.getElementById('boss-name').textContent.trim(), hp: document.getElementById('boss-hp-text').textContent.trim() }));
+    await shot(vp, '52b-volcano-boss-wake.png');
+    check(
+      '2.2 踏入 Boss 区域唤醒熔岩巨龙：血条显示「熔岩巨龙 34 / 34」，提示五种招式与硬直反击',
+      woke && bossHud.bar && bossHud.name === '熔岩巨龙' && bossHud.hp === '34 / 34' && wakeToast.includes('熔岩巨龙苏醒了') && wakeToast.includes('跳砸') && wakeToast.includes('烈焰吐息') && wakeToast.includes('冲锋') && wakeToast.includes('熔岩弹幕') && wakeToast.includes('地脉喷发'),
+      JSON.stringify({ woke, hud: bossHud, toast: wakeToast })
+    );
+
+    // —— Boss 招式循环：跳砸 / 烈焰吐息（正面火柱伤害）/ 冲锋 / 熔岩弹幕（熔岩弹）/ 地脉喷发；以及硬直窗口
+    const seenKeys = new Set();
+    const flags = { sawStun: false, sawJump: false, sawEruption: false, sawVolleyLava: false, breathHit: false, maxShock: 0 };
+    let breathTested = false;
+    let bossShotDone = false;
+    let eruptShotDone = false;
+    const tLoop = Date.now();
+    while (Date.now() - tLoop < 26000) {
+      await setHp(vp, 6);
+      const v = await snap(vp);
+      const boss = v.enemiesAlive.find((e) => e.id === 'boss');
+      if (!boss) break;
+      seenKeys.add(boss.attack + (boss.telegraph > 0 ? '-tele' : ''));
+      if (v.bossStunned) flags.sawStun = true;
+      if (boss.attack === 'jump') flags.sawJump = true;
+      if (v.eruptions.length > 0) {
+        flags.sawEruption = true;
+        if (!eruptShotDone) {
+          eruptShotDone = true;
+          await shot(vp, '52d-volcano-eruption.png');
+        }
+      }
+      if (boss.attack === 'volley' && boss.telegraph <= 0 && v.enemyProjectiles > 0 && v.enemyProjectileKinds.includes('lava')) flags.sawVolleyLava = true;
+      if (boss.attack === 'breath' && boss.telegraph <= 0 && !bossShotDone) {
+        bossShotDone = true;
+        await shot(vp, '52c-volcano-boss-breath.png');
+      }
+      if (!breathTested) {
+        try {
+          await waitFn(vp, () => { const s = window.__DINO__.debug.snapshot(); const b = s.enemiesAlive.find((e) => e.id === 'boss'); return Boolean(b && b.attack === 'breath' && b.telegraph <= 0 && b.breathLeft > 0.45); }, null, 9000);
+          breathTested = true;
+          const b1 = (await snap(vp)).enemiesAlive.find((e) => e.id === 'boss');
+          await blur(vp);
+          // 先传送到吐息正面并重置生命，最后清除无敌，确保这次扣血来自烈焰吐息
+          await tp(vp, b1.x + 120);
+          await setHp(vp, 6);
+          await clearInv();
+          try {
+            await waitFn(vp, () => window.__DINO__.debug.snapshot().hp < 6, null, 560);
+            flags.breathHit = true;
+          } catch {}
+        } catch {}
+      }
+      const plainAttacks = new Set(Array.from(seenKeys).filter((k) => !k.endsWith('-tele')));
+      const eruptionSeen = plainAttacks.has('eruption') || (seenKeys.has('eruption-tele') && flags.sawEruption);
+      if (['slam', 'breath', 'charge', 'volley'].every((k) => plainAttacks.has(k)) && eruptionSeen && flags.sawJump && flags.sawStun && flags.sawEruption && flags.sawVolleyLava && breathTested) break;
+      await vp.waitForTimeout(45);
+    }
+    const vEnd = await snap(vp);
+    const plainSet = new Set(Array.from(seenKeys).filter((k) => !k.endsWith('-tele')));
+    const teleOk = ['slam', 'charge', 'volley', 'eruption'].every((k) => seenKeys.has(k + '-tele'));
+    const fiveOk = ['slam', 'breath', 'charge', 'volley'].every((k) => plainSet.has(k)) && (plainSet.has('eruption') || (seenKeys.has('eruption-tele') && flags.sawEruption)) && seenKeys.has('eruption-tele');
+    check(
+      '2.2 熔岩巨龙一阶段五招齐全：跳砸（起跳 jump + 落地 slam）、烈焰吐息、冲锋、熔岩弹幕、地脉喷发，并带前摇预警',
+      fiveOk && flags.sawJump && teleOk,
+      JSON.stringify({ seen: Array.from(seenKeys), plain: Array.from(plainSet), teleOk })
+    );
+    check(
+      '2.2 熔岩巨龙招式效果：弹幕发射熔岩弹、地脉喷发在场地生成喷发柱、烈焰吐息正面火柱造成伤害、出招后进入硬直窗口',
+      flags.sawVolleyLava && flags.sawEruption && flags.breathHit && flags.sawStun,
+      JSON.stringify({ sawVolleyLava: flags.sawVolleyLava, sawEruption: flags.sawEruption, breathHit: flags.breathHit, sawStun: flags.sawStun })
+    );
+
+    // —— Boss 二阶段提速：压到半血以下后再观察一轮（attackIndex 延续，p2 循环额外插入地脉喷发）
+    await vp.evaluate(() => window.__DINO__.debug.hurtBoss(17));
+    await vp.waitForTimeout(140);
+    await setHp(vp, 6);
+    const vHalf = await snap(vp);
+    const bossHalf = vHalf.enemiesAlive.find((e) => e.id === 'boss');
+    check('2.2 熔岩巨龙生命降至一半以下进入二阶段（phase2）', bossHalf?.phase2 === true && bossHalf?.hp === 17, JSON.stringify({ hp: bossHalf?.hp, phase2: bossHalf?.phase2 }));
+
+    // —— 击败 Boss：熔岩屏障解除、图鉴收录 boss_lava
+    await vp.evaluate(() => window.__DINO__.debug.hurtBoss(999));
+    let down = false;
+    try {
+      await waitFn(vp, () => { const s = window.__DINO__.debug.snapshot(); return s.bossDefeated === true && s.barrierOpen === true; }, null, 2500);
+      down = true;
+    } catch {}
+    await vp.waitForTimeout(250);
+    const vDown = await snap(vp);
+    const downToast = (await text(vp, '#toast')) || '';
+    await shot(vp, '52e-volcano-boss-down.png');
+    check(
+      '2.2 击败熔岩巨龙：熔岩屏障解除、提示穿过熔心之门、图鉴收录熔岩巨龙（boss_lava）',
+      down && vDown.bossDefeated && vDown.barrierOpen && (vDown.codex || []).includes('boss_lava') && downToast.includes('熔岩巨龙倒下了') && downToast.includes('熔心之门'),
+      JSON.stringify({ down, defeated: vDown.bossDefeated, barrier: vDown.barrierOpen, codex: vDown.codex, toast: downToast })
+    );
+
+    // —— 穿过熔心之门 → 火山通关结算
+    const walletBeforeWin = (await snap(vp)).wallet;
+    await tp(vp, 6064);
+    await waitFn(vp, () => window.__DINO__.state === 'result', null, 8000);
+    await vp.waitForTimeout(350);
+    const vRes = await snap(vp);
+    const r = vRes.lastResult || {};
+    const expectStars = r.fruits >= 8 ? 3 : r.time <= 240 ? 2 : 1;
+    const resUi = await vp.evaluate(() => ({
+      title: document.getElementById('result-title').textContent.trim(),
+      kicker: document.getElementById('result-kicker')?.textContent.trim() || '',
+      unlock: document.getElementById('result-unlock').innerText.replace(/\s+/g, ' ').trim(),
+      score: document.getElementById('result-score').innerText.replace(/\s+/g, ' ').trim(),
+      nextHidden: document.getElementById('btn-result-next').classList.contains('hidden'),
+      starsOn: document.querySelectorAll('#result-stars .star.is-on').length,
+      detail: document.querySelector('#result-stars .stars-detail')?.innerText.replace(/\s+/g, ' ').trim() || '',
+      panelIn: (() => { const s = document.getElementById('stage').getBoundingClientRect(); const p = document.getElementById('result-panel').getBoundingClientRect(); return p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1; })(),
+    }));
+    await shot(vp, '53-volcano-result.png');
+    check(
+      '2.2 火山通关结算：标题「火山通关！」，按通关 + 04:00 限时结算星级',
+      vRes.state === 'result' && r.won === true && r.levelId === 'volcano' && resUi.title.includes('火山通关') && resUi.kicker.includes('STAGE CLEAR') && r.stars === expectStars && resUi.starsOn === expectStars && resUi.detail.includes('通关') && resUi.detail.includes('限时 04:00 内') && resUi.panelIn,
+      JSON.stringify({ stars: r.stars, on: resUi.starsOn, detail: resUi.detail, panelIn: resUi.panelIn })
+    );
+    check(
+      '2.2 火山通关奖励：关卡通关奖励 90 + 星级奖励 + 首通 30 + 本局金币，写入钱包与最佳纪录',
+      r.clearBonus === 90 && r.starBonus === r.stars * 15 && r.firstClearBonus === 30 && r.rewardTotal === (r.coins || 0) + 90 + r.stars * 15 + 30 && r.wallet === walletBeforeWin + r.rewardTotal && vRes.wallet === r.wallet && vRes.saveLevels?.volcano?.cleared === true && vRes.saveLevels?.volcano?.stars === expectStars,
+      JSON.stringify({ clearBonus: r.clearBonus, star: r.starBonus, first: r.firstClearBonus, total: r.rewardTotal, wallet: r.wallet, walletBeforeWin, levels: vRes.saveLevels?.volcano })
+    );
+    check(
+      '2.2 三章通关结算：解锁徽章「熔心征服者（volcano_clear）」，无下一关（继续冒险按钮隐藏），文案提示三章通关可重玩',
+      (vRes.badges || []).includes('volcano_clear') && (vRes.badges || []).includes('world_traveler') && r.nextLevelId === null && r.nextUnlocked === false && resUi.nextHidden && resUi.unlock.includes('三章通关') && resUi.unlock.includes('微光森林') && resUi.unlock.includes('冰雪洞穴') && resUi.unlock.includes('远古火山') && resUi.unlock.includes('徽章') && resUi.unlock.includes('熔心征服者') && resUi.score.includes('金币奖励 +'),
+      JSON.stringify({ badges: vRes.badges, next: r.nextLevelId, unlock: resUi.unlock })
+    );
+
+    // 保存的进度：volcano 已通关 + 徽章 + 图鉴
+    const savedV = await readSave(vp);
+    check(
+      '2.2 火山通关进度已持久化：levels.volcano 已通关并记录最佳成绩，徽章与图鉴包含火山内容',
+      savedV?.levels?.volcano?.cleared === true && savedV.levels.volcano.best?.score === r.score && savedV.collection.badges.includes('volcano_clear') && savedV.collection.enemies.includes('boss_lava'),
+      JSON.stringify({ volcano: savedV?.levels?.volcano, badges: savedV?.collection?.badges, codex: savedV?.collection?.enemies })
+    );
+
+    // 返回首页：火山入口显示已通关与最佳成绩；「开始冒险」停留在火山可重玩
+    await vp.click('#btn-result-home');
+    await waitFn(vp, () => window.__DINO__.state === 'menu', null, 3000);
+    await vp.waitForTimeout(350);
+    const homeV = await vp.evaluate(() => ({
+      volCls: document.getElementById('btn-level-volcano').className,
+      volSub: document.getElementById('volcano-level-sub').textContent.trim(),
+      volNewHidden: document.querySelector('#btn-level-volcano .tag-new')?.style.display === 'none',
+      rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
+    }));
+    check(
+      '2.2 通关后首页「远古火山」入口变为已通关（已通关 / 隐藏 NEW）并记录最佳成绩',
+      homeV.volCls.includes('is-cleared') && !homeV.volCls.includes('is-locked') && homeV.volSub === '已通关' && homeV.volNewHidden === true && homeV.rec.includes('远古火山 最佳') && homeV.rec.includes(`${r.score} 分`),
+      JSON.stringify(homeV)
+    );
+    await shot(vp, '56-volcano-home-cleared.png');
+    await vp.click('#btn-start');
+    await waitFn(vp, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'volcano', null, 3000);
+    await vp.waitForTimeout(300);
+    const replay = await snap(vp);
+    check('2.2 三章全部通关后点击「开始冒险」停留在远古火山，可重玩刷新星级与最佳成绩', replay.levelId === 'volcano' && replay.bossState === 'sleep' && replay.enemiesAlive.length === 14, JSON.stringify({ id: replay.levelId, enemies: replay.enemiesAlive.length }));
+    await ectx.close();
+
+    // —— Lv.2 翼影龙吐息：碧焰弹（teal 样式，粒子多于 Lv.1）
+    const tctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await tctx.addInitScript((v) => {
+      if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v));
+    }, { ...volcanoSave, evo: 2, upgrades: { vitality: 0, dash: 0, breath: 0 } });
+    const tp2 = await tctx.newPage();
+    watch(tp2);
+    await gotoRetry(tp2, BASE, { waitUntil: 'networkidle' });
+    await waitFn(tp2, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await tp2.waitForTimeout(500);
+    await tp2.click('#btn-level-volcano');
+    await waitFn(tp2, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'volcano', null, 3000);
+    await tp2.waitForTimeout(350);
+    await tp(tp2, 760);
+    await place(tp2, 760, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await tp2.waitForTimeout(160);
+    const tealBefore = await snap(tp2);
+    await blur(tp2);
+    await tp2.keyboard.press('KeyK');
+    let tealShot = null;
+    try {
+      await waitFn(tp2, () => { const s = window.__DINO__.debug.snapshot(); return s.projectiles >= 1 && s.projectileStyles.includes('teal'); }, null, 600);
+      tealShot = await snap(tp2);
+    } catch {}
+    await shot(tp2, '51b-volcano-tealbreath.png');
+    check(
+      '2.2 进化后吐息特效升级：Lv.2 翼影龙发射碧焰弹（青金双色样式）并带升级粒子',
+      tealShot?.evo === 2 && Boolean(tealShot) && tealShot.projectileStyles.includes('teal') && !tealShot.projectileStyles.includes('fire') && tealShot.particles >= tealBefore.particles + 10,
+      JSON.stringify({ evo: tealShot?.evo, styles: tealShot?.projectileStyles, particles: `${tealBefore.particles}→${tealShot?.particles}` })
+    );
+    await tctx.close();
   });
 
   // ================================================================ 9. 运行期错误汇总

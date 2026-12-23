@@ -23,7 +23,7 @@
         <!-- ============================== 首页 ============================== -->
         <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
           <div class="menu-panel">
-            <div class="version-chip"><span class="chip-dot"></span>2.1 · FROST EXPEDITION</div>
+            <div class="version-chip"><span class="chip-dot"></span>2.2 · EMBER VOLCANO</div>
             <h1 class="logo" aria-label="Dino Adventure">
               <span class="logo-line logo-dino">DINO</span>
               <span class="logo-line logo-adventure">ADVENTURE</span>
@@ -52,8 +52,14 @@
                     <span class="btn-en">FOREST</span>
                   </button>
                   <button id="btn-level-ice" class="btn btn-level" type="button">
-                    <span class="btn-main">冰雪洞穴 <i class="tag-new">NEW</i><i class="tag-lock" id="ice-lock-tag" hidden>未解锁</i></span>
+                    <span class="btn-main">冰雪洞穴 <i class="tag-lock" id="ice-lock-tag" hidden>未解锁</i></span>
                     <span class="btn-en" id="ice-level-sub">FROST</span>
+                  </button>
+                </div>
+                <div class="menu-row">
+                  <button id="btn-level-volcano" class="btn btn-level btn-level-volcano" type="button">
+                    <span class="btn-main">远古火山 <i class="tag-new">NEW</i><i class="tag-lock" id="volcano-lock-tag" hidden>未解锁</i></span>
+                    <span class="btn-en" id="volcano-level-sub">EMBER</span>
                   </button>
                 </div>
               </div>
@@ -61,6 +67,7 @@
                 <button id="btn-map" class="btn btn-ghost btn-nav" type="button">世界地图</button>
                 <button id="btn-evo" class="btn btn-ghost btn-nav" type="button">进化</button>
                 <button id="btn-codex" class="btn btn-ghost btn-nav" type="button">收藏</button>
+                <button id="btn-story" class="btn btn-ghost btn-nav" type="button">故事</button>
                 <button id="btn-help" class="btn btn-ghost btn-nav" type="button">说明</button>
                 <button id="btn-settings" class="btn btn-ghost btn-nav" type="button">设置</button>
               </div>
@@ -142,6 +149,29 @@
           </div>
         </div>
 
+        <!-- ============================== 故事简介（开场 / 重播） ============================== -->
+        <div id="overlay-story" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="story-title">
+          <div class="panel panel-story">
+            <div class="panel-kicker">PROLOGUE · 世界的故事</div>
+            <h2 id="story-title">星辉纪元 · 龙之传承</h2>
+            <div class="story-scroll">
+              <p>很久以前，一颗陨星坠入大地，碎裂成三枚「星辉核心」：<b>森之核</b>沉睡在微光森林，<b>霜之核</b>封存在冰雪洞穴，<b>炎之核</b>则沉入远古火山的熔心。</p>
+              <p>三枚核心维系着世界的四季与光亮，也孕育了守护它们的巨兽——苔藓巨像、冰霜巨兽与熔岩巨龙。岁月流转，封印渐弱，森林的藤蔓、冰窟的晶柱、火山的熔岩屏障开始失衡。</p>
+              <p>一只名叫<b>豆豆</b>的小恐龙，在星辉的召唤下踏上旅途。它能甩尾近战、冲刺冲撞、吐息远攻，并在冒险中不断进化：长出滑翔双翼、凝出能量护盾，最终让火焰与寒霜在双翼上交汇，成为<b>霜焰龙</b>。</p>
+              <p>现在，越过微光森林与冰雪洞穴的豆豆，将踏入熔岩流淌的远古火山，直面沉睡在火山口王座上的<b>熔岩巨龙</b>。</p>
+            </div>
+            <div class="story-chapters">
+              <span><b>第一章</b> 微光森林</span>
+              <span><b>第二章</b> 冰雪洞穴</span>
+              <span><b>第三章</b> 远古火山</span>
+            </div>
+            <div class="panel-actions panel-actions-row">
+              <button id="btn-story-start" class="btn btn-primary" type="button"><span class="btn-main">开始冒险</span><span class="btn-en">START</span></button>
+              <button id="btn-story-skip" class="btn btn-ghost" type="button">跳过</button>
+            </div>
+          </div>
+        </div>
+
         <!-- ============================== 暂停 ============================== -->
         <div id="overlay-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
           <div class="panel panel-pause">
@@ -219,18 +249,18 @@
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">Shift</span></div>
-                <div class="help-label">冲刺</div>
-                <div class="help-desc">朝面朝方向快速冲刺，冲刺时短暂无敌；升级「冲刺精通」可缩短冷却。</div>
+                <div class="help-label">冲刺 · 冲撞</div>
+                <div class="help-desc">朝面朝方向快速冲刺，冲刺时短暂无敌；冲刺途中撞到敌人会造成一次冲撞伤害与击退。升级「冲刺精通」可缩短冷却。</div>
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">J</span></div>
                 <div class="help-label">普通攻击 · 尾巴横扫</div>
-                <div class="help-desc">近距离横扫，击败巡逻的史莱姆与蝙蝠，还能打落金币。</div>
+                <div class="help-desc">近距离横扫并带出冲击波，击败巡逻的史莱姆与蝙蝠，还能打落金币。</div>
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">K</span></div>
                 <div class="help-label">火焰吐息</div>
-                <div class="help-desc">向面朝方向发射火球，可以远程消耗遗迹守卫，也能融化冰雪洞穴里的冰块。</div>
+                <div class="help-desc">向面朝方向发射火球，可以远程消耗敌人，也能融化冰雪洞穴里的冰块；进化 Lv.2 化作碧焰弹，Lv.3 化作冰火双色的霜焰弹。</div>
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">Esc</span><span class="key-or">/</span><span class="key">暂停按钮</span></div>
@@ -255,6 +285,7 @@
               <span>掉进深坑会扣 1 点生命并回到检查点</span>
               <span>站在高台可以躲开巨像的砸地冲击</span>
               <span>冰雪洞穴冰面打滑，吐息可融化冰块；拿到冰晶钥匙后还要击败冰霜巨兽，结界才会解除</span>
+              <span>远古火山：地面裂缝泛红后地脉喷口会喷出烈焰；掉进熔岩池会烫伤并被弹回岸边；熔岩巨龙会跳砸、烈焰吐息、冲锋、熔岩弹幕与地脉喷发</span>
               <span>集齐 8 颗星星果实，别漏掉隐藏宝箱</span>
             </div>
 

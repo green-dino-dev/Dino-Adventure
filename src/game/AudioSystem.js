@@ -32,6 +32,21 @@ const ICE_BASS = [
   98.0, null, null, null, 110.0, null, null, null,
 ];
 
+// 远古火山：低沉炽热的紧张循环（D 小调，带半音压迫感）
+const VOLCANO_MELODY = [
+  440.0, null, 523.25, null, 587.33, null, 523.25, 466.16,
+  440.0, null, 392.0, null, 440.0, 466.16, null, null,
+  523.25, null, 587.33, null, 698.46, null, 587.33, 523.25,
+  466.16, null, 523.25, 466.16, 440.0, null, 415.3, null,
+];
+
+const VOLCANO_BASS = [
+  73.42, null, null, 73.42, null, null, null, null,
+  58.27, null, null, 58.27, null, null, null, null,
+  73.42, null, null, 73.42, null, null, null, null,
+  65.41, null, null, 65.41, 73.42, null, null, null,
+];
+
 export class AudioSystem {
   constructor() {
     this.ctx = null;
@@ -260,6 +275,32 @@ export class AudioSystem {
     this._noise({ dur: 0.26, vol: 0.08, filterType: 'highpass', freq: 2600, to: 900 });
   }
 
+  /** 熔岩巨龙苏醒 / 地脉喷发前的低吼 */
+  dragonRoar() {
+    this._tone({ freq: 96, to: 44, type: 'sawtooth', dur: 0.85, vol: 0.17, attack: 0.04 });
+    this._tone({ freq: 142, to: 58, type: 'square', dur: 0.7, vol: 0.07, delay: 0.06 });
+    this._noise({ dur: 0.8, vol: 0.14, filterType: 'lowpass', freq: 520, to: 150 });
+  }
+
+  /** 余烬火灵 / 熔岩弹幕的熔岩弹 */
+  lavaShot() {
+    this._tone({ freq: 300, to: 110, type: 'sawtooth', dur: 0.18, vol: 0.09 });
+    this._noise({ dur: 0.2, vol: 0.1, filterType: 'lowpass', freq: 1100, to: 300, q: 1.4 });
+  }
+
+  /** 地脉喷口 / 熔岩喷发 */
+  lavaErupt() {
+    this._tone({ freq: 74, to: 34, type: 'sine', dur: 0.5, vol: 0.2 });
+    this._noise({ dur: 0.55, vol: 0.16, filterType: 'lowpass', freq: 900, to: 180 });
+    this._noise({ dur: 0.22, vol: 0.08, filterType: 'highpass', freq: 2400, to: 4200, delay: 0.04 });
+  }
+
+  /** 冲刺撞击 / 甩尾重击命中的厚重冲击 */
+  crash() {
+    this._tone({ freq: 180, to: 52, type: 'square', dur: 0.16, vol: 0.15 });
+    this._noise({ dur: 0.16, vol: 0.15, filterType: 'lowpass', freq: 1400, to: 220 });
+  }
+
   barrierBreak() {
     [392, 493.88, 587.33, 783.99, 987.77].forEach((freq, i) => {
       this._tone({ freq, type: 'triangle', dur: 0.45, vol: 0.1, delay: i * 0.08 });
@@ -317,9 +358,9 @@ export class AudioSystem {
     if (!this.ctx || !this.musicPlaying) return;
     if (this.ctx.state === 'suspended') return;
     const step = this.musicStep % MELODY.length;
-    const iceMode = this.musicMode === 'ice';
-    const melody = iceMode ? ICE_MELODY[step] : MELODY[step];
-    const bass = iceMode ? ICE_BASS[step] : BASS[step];
+    const mode = this.musicMode;
+    const melody = mode === 'ice' ? ICE_MELODY[step] : mode === 'volcano' ? VOLCANO_MELODY[step] : MELODY[step];
+    const bass = mode === 'ice' ? ICE_BASS[step] : mode === 'volcano' ? VOLCANO_BASS[step] : BASS[step];
     if (melody) {
       this._tone({ freq: melody, type: 'triangle', dur: 0.36, vol: 0.075, bus: 'music', attack: 0.02 });
       this._tone({ freq: melody * 2, type: 'sine', dur: 0.18, vol: 0.018, bus: 'music', delay: 0.02 });
