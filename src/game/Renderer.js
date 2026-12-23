@@ -13,6 +13,19 @@ import {
   drawMover,
   drawTerrain,
 } from './levels/ForestLevel.js';
+import {
+  drawCrystals,
+  drawEnemyShard,
+  drawIceAtmosphere,
+  drawIceBackdrop,
+  drawIceBarrier,
+  drawIceCheckpoint,
+  drawIceForeground,
+  drawIceGate,
+  drawIceTerrain,
+  drawIcicles,
+  drawSnowball,
+} from './levels/IceCaveLevel.js';
 import { drawDino } from './entities/Dinosaur.js';
 import { drawCoin, drawFruit } from './entities/Collectible.js';
 
@@ -181,12 +194,14 @@ export class Renderer {
     const level = g.level;
     const cam = g.camera;
     const time = g.worldTime;
+    const ice = level.theme === 'ice';
 
     ctx.clearRect(0, 0, VIEW.width, VIEW.height);
     ctx.imageSmoothingEnabled = false;
 
     // 1) 视差背景
-    drawBackdrop(ctx, cam.x, time);
+    if (ice) drawIceBackdrop(ctx, cam.x, time);
+    else drawBackdrop(ctx, cam.x, time);
 
     const shakeX = Math.round(cam.x - cam.offsetX);
     const shakeY = Math.round(cam.y - cam.offsetY);
@@ -195,10 +210,17 @@ export class Renderer {
     ctx.translate(-shakeX, -shakeY);
 
     // 2) 地形、机关与场景物件
-    drawTerrain(ctx, level, time);
-    for (const cp of level.checkpoints) drawCheckpoint(ctx, cp, time);
+    if (ice) drawIceTerrain(ctx, level, time);
+    else drawTerrain(ctx, level, time);
+    if (ice) {
+      for (const cp of level.checkpoints) drawIceCheckpoint(ctx, cp, time);
+      if (level.icicles) drawIcicles(ctx, level.icicles, time);
+    } else {
+      for (const cp of level.checkpoints) drawCheckpoint(ctx, cp, time);
+    }
     drawChest(ctx, level.chest, time);
-    drawGate(ctx, level.gate, time);
+    if (ice) drawIceGate(ctx, level.gate, Boolean(level.gate.open), time);
+    else drawGate(ctx, level.gate, time);
 
     // 3) 收集物
     for (const coin of level.coins) {
@@ -210,9 +232,10 @@ export class Renderer {
       const idx = Number(fruit.id.split('_')[1]) || 1;
       drawFruit(ctx, fruit.x, fruit.y, time, idx * 1.37);
     }
+    if (ice && level.crystals) drawCrystals(ctx, level.crystals, time);
 
     // 4) 移动障碍
-    for (const mover of level.movers) drawMover(ctx, mover, time);
+    for (const mover of level.movers) (ice ? drawSnowball : drawMover)(ctx, mover, time);
 
     // 5) 敌人
     for (const enemy of level.enemies) {
@@ -238,27 +261,38 @@ export class Renderer {
     // 7) 主角
     if (g.dino) this._drawPlayer(ctx, level, time);
 
-    // 8) 火球
+    // 8) 火球与敌方冰晶弹
     for (const projectile of g.projectiles) {
       if (!projectile.dead) projectile.draw(ctx, time);
     }
+    if (g.enemyProjectiles) {
+      for (const shard of g.enemyProjectiles) {
+        if (!shard.dead) drawEnemyShard(ctx, shard, time);
+      }
+    }
 
-    // 9) 藤蔓屏障（在主角之后绘制，形成“挡在身前”的感觉）
-    drawBarrier(ctx, level.barrier, time);
+    // 9) 藤蔓屏障 / 晶柱结界（在主角之后绘制，形成“挡在身前”的感觉）
+    if (ice) drawIceBarrier(ctx, level.barrier, time);
+    else drawBarrier(ctx, level.barrier, time);
 
     // 10) 粒子、冲击波、飘字
     this._drawEffects(ctx, time);
 
     ctx.restore();
 
-    // 11) 前景草叶与落叶
-    drawForeground(ctx, cam.x, time);
+    // 11) 前景草叶 / 冰棱与飘雪
+    if (ice) {
+      drawIceForeground(ctx, cam.x, time);
+      drawIceAtmosphere(ctx, time);
+    } else {
+      drawForeground(ctx, cam.x, time);
+    }
 
-    // 击败 Boss 后的全屏柔和光晕，提示前方道路已经打开
-    if (level.barrier.open && g.state === 'playing') {
+    // 击败 Boss / 解开结界后的柔和光晕，提示前方道路已经打开
+    if ((level.barrier.open || level.gate.open) && g.state === 'playing') {
       const glow = ctx.createLinearGradient(0, 280, 0, 540);
-      glow.addColorStop(0, 'rgba(255,240,170,0)');
-      glow.addColorStop(1, 'rgba(255,240,170,0.08)');
+      glow.addColorStop(0, ice ? 'rgba(160,235,255,0)' : 'rgba(255,240,170,0)');
+      glow.addColorStop(1, ice ? 'rgba(160,235,255,0.1)' : 'rgba(255,240,170,0.08)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 280, VIEW.width, 260);
     }

@@ -77,6 +77,21 @@ export class Enemy {
       this.wasJumping = false;
       this.facing = -1;
       this.slams = 0;
+    } else if (this.type === 'frost') {
+      // 冰霜哨兵：固定站位，发现玩家后蓄力并发射冰晶弹
+      this.w = 34;
+      this.h = 42;
+      this.x = def.x;
+      this.y = def.y;
+      this.hp = def.hp ?? 3;
+      this.maxHp = this.hp;
+      this.drop = def.drop ?? 3;
+      this.range = def.range ?? 360;
+      this.cooldown = def.cooldown ?? 2.4;
+      this.timer = 0.9 + (this.phase % 1) * 0.8;
+      this.charge = 0;
+      this.chargeTime = 0.42;
+      this.facing = -1;
     }
   }
 
@@ -96,6 +111,7 @@ export class Enemy {
   getHitRect() {
     if (this.type === 'slime') return { x: this.x + 4, y: this.y + 3, w: this.w - 8, h: this.h - 3 };
     if (this.type === 'bat') return { x: this.x + 5, y: this.y + 3, w: this.w - 10, h: this.h - 6 };
+    if (this.type === 'frost') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 6 };
     return { x: this.x + 10, y: this.y + 6, w: this.w - 20, h: this.h - 8 };
   }
 
@@ -161,6 +177,33 @@ export class Enemy {
       return;
     }
 
+    if (this.type === 'frost') {
+      const player = game.dino;
+      if (!player || game.state !== 'playing') return;
+      const dx = player.x + player.width / 2 - this.centerX;
+      const dy = player.y + player.height / 2 - this.centerY;
+      const inRange = Math.abs(dx) <= this.range && Math.abs(dy) < 130;
+      if (inRange) this.facing = dx >= 0 ? 1 : -1;
+      if (this.charge > 0) {
+        // 蓄力中：倒计时结束发射冰晶弹
+        this.charge = Math.max(0, this.charge - dt);
+        if (this.charge === 0) {
+          if (inRange) game.spawnEnemyShard(this);
+          else this.timer = 0.5;
+        }
+      } else if (inRange) {
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          this.charge = this.chargeTime;
+          this.timer = this.cooldown;
+          game.onFrostCharge?.(this);
+        }
+      } else {
+        this.timer = Math.min(this.timer, 0.7);
+      }
+      return;
+    }
+
     if (this.type === 'boss') {
       if (this.state !== 'active') return;
 
@@ -203,7 +246,77 @@ export class Enemy {
     if (!this.alive) return;
     if (this.type === 'slime') this._drawSlime(ctx);
     else if (this.type === 'bat') this._drawBat(ctx);
+    else if (this.type === 'frost') this._drawFrost(ctx, time);
     else if (this.type === 'boss') this._drawBoss(ctx, time);
+  }
+
+  _drawFrost(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const footY = this.y + this.h;
+    const flash = this.hurtFlash > 0;
+    const charging = this.charge > 0;
+    const chargeK = charging ? 1 - this.charge / this.chargeTime : 0;
+    const C = flash
+      ? { body: '#ffffff', dark: '#ffffff', light: '#ffffff', core: '#ffffff', eye: '#ffffff' }
+      : { body: '#6fc6e8', dark: '#2f6f9c', light: '#c9f4ff', core: '#9ff0ff', eye: '#173b57' };
+
+    // 影子
+    ctx.fillStyle = 'rgba(8,28,46,0.30)';
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 1, 18, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 蓄力警示光环
+    if (charging) {
+      ctx.save();
+      ctx.globalAlpha = 0.28 + 0.35 * chargeK;
+      ctx.fillStyle = '#ffe27a';
+      ctx.beginPath();
+      ctx.arc(cx, this.y + 14, 10 + chargeK * 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const hover = Math.sin(this.animTime * 2.4 + this.phase) * 1.6;
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(footY + hover));
+    ctx.scale(this.facing >= 0 ? 1 : -1, 1);
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    };
+
+    // 底座冰晶
+    R(-14, -8, 28, 8, C.dark);
+    R(-11, -12, 22, 5, C.body);
+    // 立柱主体
+    R(-10, -30, 20, 20, C.body);
+    R(-7, -34, 14, 5, C.body);
+    R(-10, -30, 4, 20, C.light);
+    R(6, -30, 4, 20, C.dark);
+    R(-14, -24, 5, 10, C.dark);
+    R(9, -24, 5, 10, C.dark);
+    // 背部小冰刺
+    R(-8, -38, 4, 5, C.light);
+    R(2, -40, 4, 7, C.light);
+    R(-1, -44, 3, 5, C.body);
+    // 核心宝石（蓄力时变成暖色并放大）
+    const coreColor = charging ? '#ffe27a' : C.core;
+    const cs = charging ? 1 + chargeK * 0.35 : 1;
+    R(-6 * cs, -24 * cs - (cs - 1) * 6, 5 * cs, 7 * cs, coreColor);
+    R(1 * cs, -24 * cs - (cs - 1) * 6, 5 * cs, 7 * cs, coreColor);
+    R(-3, -28, 4, 5, '#ffffff');
+    // 眼睛（朝向玩家）
+    R(2, -22, 3, 3, C.eye);
+    R(4, -21, 1, 2, charging ? '#c9461e' : '#1b6f9c');
+    R(-6, -22, 2, 2, C.eye);
+    ctx.restore();
+
+    // 待机冰晶微粒
+    if (Math.sin(time * 2 + this.phase) > 0.86) {
+      ctx.fillStyle = 'rgba(200,244,255,0.8)';
+      ctx.fillRect(Math.round(cx + 12), Math.round(this.y - 4), 2, 2);
+    }
   }
 
   _drawSlime(ctx) {

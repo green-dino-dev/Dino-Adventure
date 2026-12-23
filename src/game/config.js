@@ -22,6 +22,9 @@ export const PLAYER = Object.freeze({
   runSpeed: 255,
   groundAccel: 2500,
   groundFriction: 2800,
+  // 冰面低摩擦滑行（仅冰雪洞穴等 ice 关卡生效）
+  iceAccel: 1150,
+  iceFriction: 460,
   airAccel: 1900,
   airDrag: 260,
 

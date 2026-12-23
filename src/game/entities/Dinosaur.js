@@ -77,6 +77,10 @@ export class Dinosaur {
     this.invulnTimer = 0;
     this.hurtTimer = 0;
     this.landTimer = 0;
+    this.stepTimer = 0;
+    this.onIce = false;
+    this.squash = 0;
+    this.stretch = 0;
 
     this.runPhase = 0;
     this.blinkTimer = 1.6 + Math.random() * 2.2;
@@ -139,14 +143,22 @@ export class Dinosaur {
 
       // 水平移动
       if (this.dashTimer <= 0) {
+        const level = game.level;
+        const onIce = Boolean(this.onGround && level && level.isIceAt && level.isIceAt(this));
         if (canAct && move !== 0) {
           this.facing = move;
           const target = move * PLAYER.runSpeed;
-          const accel = this.onGround ? PLAYER.groundAccel : PLAYER.airAccel;
+          const accel = this.onGround ? (onIce ? PLAYER.iceAccel : PLAYER.groundAccel) : PLAYER.airAccel;
           const reversing = this.vx !== 0 && Math.sign(this.vx) !== move;
-          this.vx = approach(this.vx, target, accel * (reversing ? 1.7 : 1) * dt);
+          this.vx = approach(this.vx, target, accel * (reversing ? (onIce ? 1.25 : 1.7) : 1) * dt);
         } else {
-          const decel = this.onGround ? (canAct ? PLAYER.groundFriction : 1100) : PLAYER.airDrag;
+          const decel = this.onGround
+            ? canAct
+              ? onIce
+                ? PLAYER.iceFriction
+                : PLAYER.groundFriction
+              : 1100
+            : PLAYER.airDrag;
           this.vx = approach(this.vx, 0, decel * dt);
         }
       }
@@ -249,6 +261,19 @@ export class Dinosaur {
     // 跑步动画相位
     if (this.onGround && Math.abs(this.vx) > 28 && !this.victoryPose) {
       this.runPhase += dt * (8 + Math.abs(this.vx) * 0.024);
+    }
+
+    // 冰面状态 + 步伐反馈（尘土 / 冰屑）
+    const levelNow = game.level;
+    this.onIce = Boolean(this.onGround && levelNow && levelNow.isIceAt && levelNow.isIceAt(this));
+    if (this.onGround && Math.abs(this.vx) > 70 && !this.victoryPose && game.state === 'playing') {
+      this.stepTimer -= dt;
+      if (this.stepTimer <= 0) {
+        this.stepTimer = this.onIce ? 0.11 : 0.17;
+        if (game.onPlayerStep) game.onPlayerStep(this, this.onIce);
+      }
+    } else {
+      this.stepTimer = 0;
     }
   }
 
@@ -400,6 +425,11 @@ export class Dinosaur {
   draw(ctx, time, options = {}) {
     const footX = this.x + this.width / 2;
     const footY = this.y + this.height;
+    // 落地挤压（landTimer 递减）与上升拉伸，让跳跃更有弹性
+    const landSquash = this.onGround ? clamp(this.landTimer / 0.12, 0, 1) : 0;
+    const jumpStretch = !this.onGround && this.vy < 0 ? clamp(-this.vy / 730, 0, 1) : 0;
+    this.squash = landSquash;
+    this.stretch = jumpStretch;
     drawDino(ctx, footX, footY, {
       p: 2,
       facing: this.facing,
@@ -409,6 +439,8 @@ export class Dinosaur {
       attackProgress: this.attackProgress,
       blinking: this.isBlinking,
       breath: this.breathTimer > 0,
+      landSquash,
+      jumpStretch,
       ...options,
     });
   }
@@ -430,6 +462,8 @@ export function drawDino(ctx, footX, footY, options = {}) {
     breath = false,
     homeIdle = false,
     ghost = false,
+    landSquash = 0,
+    jumpStretch = 0,
   } = options;
 
   const C = ghost ? GHOST_PALETTE : NORMAL_PALETTE;
@@ -486,6 +520,13 @@ export function drawDino(ctx, footX, footY, options = {}) {
   ctx.translate(Math.round(footX), Math.round(footY) - hop * p);
   ctx.scale(facing * p, p);
   if (state === 'dash') ctx.scale(1.08, 0.94);
+  else if (!ghost && landSquash > 0.02 && state !== 'attack') {
+    // 落地挤压：横向略宽、纵向略扁，脚底锚点不动
+    ctx.scale(1 + 0.16 * landSquash, 1 - 0.18 * landSquash);
+  } else if (!ghost && jumpStretch > 0.05 && state === 'jump') {
+    // 起跳拉伸：纵向略长、横向略窄
+    ctx.scale(1 - 0.07 * jumpStretch, 1 + 0.1 * jumpStretch);
+  }
 
   const runSwing = state === 'run' ? Math.sin(runPhase) : 0;
 

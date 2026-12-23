@@ -16,6 +16,8 @@ export function createDefaultSave() {
     stats: { totalCoins: 0, wins: 0, runsStarted: 0 },
     completed: false,
     best: null,
+    // 2.0：关卡进度与各关最佳纪录（森林仍沿用上面的 best，避免破坏既有存档与测试口径）
+    levels: { ice: { cleared: false, best: null } },
     run: null,
   };
 }
@@ -92,9 +94,12 @@ function sanitizeRun(raw) {
   const defeated = stringList(raw.defeated);
   // 果实数量以实际已收集的果实编号为准，避免极端脏数据造成 HUD 与地图不一致。
   const fruitCount = Math.min(FRUIT_TOTAL, collected.filter((id) => id.startsWith('fruit_')).length);
+  const levelId = raw.levelId === 'ice' ? 'ice' : 'forest';
+  const crystals = stringList(raw.crystals, 16);
 
   return {
     active: true,
+    levelId,
     checkpointIndex: clampInt(raw.checkpointIndex, 0, CHECKPOINT_COUNT - 1, 0),
     coins: Math.max(0, toInt(raw.coins, 0)),
     fruits: fruitCount,
@@ -103,10 +108,23 @@ function sanitizeRun(raw) {
     time: Math.max(0, num(raw.time, 0)),
     collected,
     defeated,
+    crystals,
     chestOpened: Boolean(raw.chestOpened),
     bossHp,
     bossDefeated,
     updatedAt: Math.max(0, toInt(raw.updatedAt, 0)),
+  };
+}
+
+function sanitizeLevels(raw) {
+  const fresh = createDefaultSave().levels;
+  if (!isPlainObject(raw)) return fresh;
+  const ice = isPlainObject(raw.ice) ? raw.ice : null;
+  return {
+    ice: {
+      cleared: ice ? ice.cleared === true : false,
+      best: ice ? sanitizeBest(ice.best) : null,
+    },
   };
 }
 
@@ -124,6 +142,7 @@ export function sanitizeSave(raw) {
     },
     completed: Boolean(raw.completed),
     best: sanitizeBest(raw.best),
+    levels: sanitizeLevels(raw.levels),
     run: sanitizeRun(raw.run),
   };
 }

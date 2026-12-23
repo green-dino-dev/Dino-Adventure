@@ -1198,6 +1198,344 @@ try {
     await dctx.close();
   });
 
+  // ================================================================ 8c. 2.0 冰雪洞穴与手感反馈
+  await step('8c. 2.0 冰雪洞穴关卡与手感反馈', async () => {
+    const ictx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const ip = await ictx.newPage();
+    watch(ip);
+    await gotoRetry(ip, BASE, { waitUntil: 'networkidle' });
+    await waitFn(ip, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await ip.waitForTimeout(500);
+
+    // —— 关卡入口
+    const iceLabel = (await text(ip, '#btn-level-ice')).replace(/\s+/g, ' ').trim();
+    check('菜单出现关卡选择（森林 / 冰雪洞穴）', (await visible(ip, '#btn-level-forest')) && (await visible(ip, '#btn-level-ice')));
+    check('默认选中森林关卡', await ip.evaluate(() => document.getElementById('btn-level-forest').classList.contains('is-active')));
+    check('冰雪洞穴入口标注 NEW', iceLabel.includes('冰雪洞穴') && iceLabel.includes('NEW'), iceLabel);
+    const levelFit = await ip.evaluate(() => {
+      const s = document.getElementById('stage').getBoundingClientRect();
+      return ['btn-level-forest', 'btn-level-ice', 'home-record'].map((id) => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1;
+      });
+    });
+    check('关卡选择按钮与冒险日志完整落在舞台内', levelFit.every(Boolean), JSON.stringify(levelFit));
+    await ip.click('#btn-level-ice');
+    await waitFn(ip, () => window.__DINO__.state === 'playing', null, 3000);
+    await ip.waitForTimeout(600);
+    const st0 = await snap(ip);
+    check(
+      '点击冰雪洞穴进入冰洞关卡（主题/区域/宽度）',
+      st0.levelId === 'ice' && st0.levelTheme === 'ice' && st0.zoneName === '霜语冰原' && st0.worldWidth === 5240,
+      JSON.stringify({ id: st0.levelId, theme: st0.levelTheme, zone: st0.zoneName, w: st0.worldWidth })
+    );
+    check(
+      '冰洞包含新敌人冰霜哨兵与 3 段区域所需机关',
+      st0.enemiesAlive.filter((e) => e.type === 'frost').length === 2 && st0.iceBlocks.length === 3 && st0.icicles.length === 7 && st0.crystalsOnMap === 1,
+      JSON.stringify({ frost: st0.enemiesAlive.filter((e) => e.type === 'frost').length, blocks: st0.iceBlocks.length, icicles: st0.icicles.length, crystals: st0.crystalsOnMap })
+    );
+    const hud0 = { level: await text(ip, '#hud-zone-level'), zone: await text(ip, '#hud-zone-name'), crystal: await text(ip, '#hud-crystal-count'), vis: await visible(ip, '#hud-crystal') };
+    check('冰洞 HUD 显示关卡名、区域名与冰晶 0/1', hud0.level.includes('冰雪洞穴') && hud0.zone.includes('霜语冰原') && hud0.vis && hud0.crystal === '0/1', JSON.stringify(hud0));
+    const hudFit = await ip.evaluate(() => {
+      const a = document.querySelector('.hud-stats').getBoundingClientRect();
+      const b = document.querySelector('.zone-chip').getBoundingClientRect();
+      return { endOfStats: Math.round(a.right), startOfChip: Math.round(b.left), clear: b.left >= a.right - 1 };
+    });
+    check('桌面端 HUD 区域名牌不与统计栏重叠', hudFit.clear, JSON.stringify(hudFit));
+
+    // —— 手感：起跳拉伸 → 落地挤压
+    await blur(ip);
+    await ip.keyboard.press('Space');
+    let stretchPeak = 0;
+    try {
+      await waitFn(ip, () => { const s = window.__DINO__.debug.snapshot(); return s.player.stretch > 0.1; }, null, 800);
+      stretchPeak = (await snap(ip)).player.stretch;
+    } catch {}
+    check('起跳瞬间角色有纵向拉伸反馈', stretchPeak > 0.1, `stretch=${stretchPeak}`);
+    let squashPeak = 0;
+    try {
+      await waitFn(ip, () => { const s = window.__DINO__.debug.snapshot(); return s.player.squash > 0.15; }, null, 2500);
+      squashPeak = (await snap(ip)).player.squash;
+    } catch {}
+    check('落地瞬间角色有横向挤压反馈', squashPeak > 0.15, `squash=${squashPeak}`);
+    await ip.waitForTimeout(250);
+
+    // —— 近战命中顿帧：靠近 slime_1 尾击
+    const slimeX = (await snap(ip)).enemiesAlive.find((e) => e.id === 'slime_1')?.x ?? 660;
+    await place(ip, slimeX - 32, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await ip.waitForTimeout(40);
+    // 顿帧仅持续约 45ms：在页面内逐帧采样峰值，避免跨进程读快照时已经衰减为 0
+    const hitPeakPromise = ip.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const t0 = performance.now();
+          let max = 0;
+          const tick = () => {
+            const v = window.__DINO__?.hitStop || 0;
+            if (v > max) max = v;
+            if (performance.now() - t0 > 650) resolve(max);
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        })
+    );
+    await ip.waitForTimeout(50);
+    await ip.keyboard.press('KeyJ');
+    const hitStopPeak = await hitPeakPromise;
+    check('近战命中非 Boss 敌人触发短暂顿帧', hitStopPeak > 0, `hitStopPeak=${Number(hitStopPeak).toFixed(3)}`);
+    await ip.waitForTimeout(250);
+
+    // —— 冰面低摩擦滑行
+    await tp(ip, 150);
+    await ip.waitForTimeout(220);
+    await ip.keyboard.down('ArrowRight');
+    await ip.waitForTimeout(480);
+    await ip.keyboard.up('ArrowRight');
+    await ip.waitForTimeout(120);
+    const sl1 = await snap(ip);
+    await ip.waitForTimeout(380);
+    const sl2 = await snap(ip);
+    check(
+      '冰面松开方向键后仍继续滑行（低摩擦）',
+      sl1.icePhysics.onIce && Math.abs(sl1.player.vx) > 70 && sl2.player.x - sl1.player.x > 6,
+      JSON.stringify({ onIce: sl1.icePhysics.onIce, vx: sl1.player.vx, glide: +(sl2.player.x - sl1.player.x).toFixed(1) })
+    );
+
+    // —— 冰柱：靠近触发 → 抖动预警 → 坠落 → 落地碎裂并伤害玩家
+    await setHp(ip, 5);
+    await tp(ip, 2240);
+    let sawWarn = false;
+    let sawFall = false;
+    let sawGone = false;
+    let hpAfterIcicle = 5;
+    try {
+      await waitFn(ip, () => window.__DINO__.debug.snapshot().icicles.some((i) => i.state === 'warn'), null, 2500);
+      sawWarn = true;
+      await waitFn(ip, () => window.__DINO__.debug.snapshot().icicles.some((i) => i.state === 'fall'), null, 2000);
+      sawFall = true;
+      await waitFn(ip, () => window.__DINO__.debug.snapshot().icicles.some((i) => i.state === 'gone'), null, 3000);
+      sawGone = true;
+      await ip.waitForTimeout(150);
+      hpAfterIcicle = (await snap(ip)).hp;
+    } catch {}
+    check('冰柱经历预警→坠落→碎裂，并砸中玩家造成伤害', sawWarn && sawFall && sawGone && hpAfterIcicle < 5, JSON.stringify({ sawWarn, sawFall, sawGone, hp: hpAfterIcicle }));
+
+    // 冰柱落在正下方平台上（玩家站在平台下方的地面，不应被穿透伤害）
+    await setHp(ip, 5);
+    await tp(ip, 3660);
+    let platIcicleGone = false;
+    try {
+      await waitFn(ip, () => window.__DINO__.debug.snapshot().icicles.some((i) => i.id === 'icicle_5' && i.state === 'gone'), null, 3200);
+      platIcicleGone = true;
+    } catch {}
+    await ip.waitForTimeout(200);
+    const platHit = await snap(ip);
+    check('冰柱被正下方平台挡住提前碎裂，不会穿透平台砸到地面玩家', platIcicleGone && platHit.hp === 5, JSON.stringify({ gone: platIcicleGone, hp: platHit.hp }));
+
+    // —— 冰霜哨兵：蓄力 → 发射冰晶弹 → 命中击退
+    await setHp(ip, 5);
+    await tp(ip, 2100);
+    let sawCharge = false;
+    let sawShard = false;
+    let hpAfterShard = 5;
+    try {
+      await waitFn(ip, () => window.__DINO__.debug.snapshot().enemiesAlive.some((e) => e.id === 'frost_1' && e.charge > 0), null, 4500);
+      sawCharge = true;
+      await waitFn(ip, () => window.__DINO__.debug.snapshot().enemyProjectiles > 0, null, 2500);
+      sawShard = true;
+      await waitFn(ip, () => window.__DINO__.debug.snapshot().hp < 5, null, 2500);
+      hpAfterShard = (await snap(ip)).hp;
+    } catch {}
+    const afterShard = await snap(ip);
+    check('冰霜哨兵蓄力后发射冰晶弹，命中扣血并击退玩家', sawCharge && sawShard && hpAfterShard < 5 && afterShard.player.x < 2096, JSON.stringify({ sawCharge, sawShard, hp: afterShard.hp, x: afterShard.player.x }));
+
+    // —— 吐息融化冰块：两次吐息将挡路冰块移除
+    await setHp(ip, 5);
+    await place(ip, 2780, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    // 刚被冰晶弹击退时角色处于受伤硬直（不能行动），等待硬直结束后再吐息
+    try {
+      await waitFn(ip, () => window.__DINO__.debug.snapshot().player.state !== 'hurt', null, 2500);
+    } catch {}
+    await ip.waitForTimeout(160);
+    const b0 = await snap(ip);
+    check('第二段冰柱回廊有可融化的挡路冰块', b0.iceBlocks.some((b) => b.id === 'ice_block_2' && b.hp === 2) && b0.iceBlocks.length === 3, JSON.stringify(b0.iceBlocks));
+    await ip.keyboard.press('KeyK');
+    let halfMelted = false;
+    try {
+      await waitFn(ip, () => { const b = window.__DINO__.debug.snapshot().iceBlocks.find((x) => x.id === 'ice_block_2'); return b && b.hp === 1; }, null, 2800);
+      halfMelted = true;
+    } catch {}
+    await ip.waitForTimeout(750);
+    await ip.keyboard.press('KeyK');
+    let fullyMelted = false;
+    try {
+      await waitFn(ip, () => !window.__DINO__.debug.snapshot().iceBlocks.some((x) => x.id === 'ice_block_2'), null, 2800);
+      fullyMelted = true;
+    } catch {}
+    await ip.waitForTimeout(150);
+    const b1 = await snap(ip);
+    check(
+      '吐息削减冰块耐久，耐久归零后冰块从碰撞体与存档记录中移除',
+      halfMelted && fullyMelted && b1.iceBlocks.length === 2 && b1.collectedIds.includes('ice_block_2'),
+      JSON.stringify({ halfMelted, fullyMelted, left: b1.iceBlocks.map((b) => b.id), collected: b1.collectedIds.includes('ice_block_2') })
+    );
+
+    // —— 晶柱结界：无冰晶钥匙时无法通过
+    await setHp(ip, 5);
+    await tp(ip, 4760);
+    await ip.waitForTimeout(200);
+    await ip.keyboard.down('ArrowRight');
+    await ip.waitForTimeout(750);
+    await ip.keyboard.up('ArrowRight');
+    const blocked = await snap(ip);
+    check('未取得冰晶钥匙时被晶柱结界挡住、霜之门关闭', blocked.player.x < 4820 && blocked.barrierOpen === false && blocked.gateOpen === false, JSON.stringify({ x: blocked.player.x, barrier: blocked.barrierOpen, gate: blocked.gateOpen }));
+
+    // —— 取得冰晶钥匙 → 结界与门开启
+    await tp(ip, 4065, 204);
+    let tookCrystal = false;
+    try {
+      await waitFn(ip, () => window.__DINO__.debug.snapshot().crystalsOnMap === 0, null, 2500);
+      tookCrystal = true;
+    } catch {}
+    await ip.waitForTimeout(250);
+    const c1 = await snap(ip);
+    const hudCrystal = { t: await text(ip, '#hud-crystal-count'), cls: await ip.evaluate(() => document.getElementById('hud-crystal').className) };
+    check(
+      '拾取冰晶钥匙后晶柱结界与霜之门开启、HUD 冰晶变为 1/1',
+      tookCrystal && c1.barrierOpen === true && c1.gateOpen === true && hudCrystal.t === '1/1' && hudCrystal.cls.includes('is-complete'),
+      JSON.stringify({ tookCrystal, barrier: c1.barrierOpen, gate: c1.gateOpen, hud: hudCrystal })
+    );
+
+    // —— 穿过霜之门通关
+    await tp(ip, 5060);
+    await waitFn(ip, () => window.__DINO__.state === 'victory', null, 3500);
+    await ip.waitForTimeout(300);
+    const v1 = await snap(ip);
+    const r1 = v1.lastResult || {};
+    check(
+      '穿过霜之门通关并写入冰洞独立最佳纪录',
+      v1.state === 'victory' && r1.won === true && r1.levelId === 'ice' && r1.score > 0 && v1.saveLevels?.ice?.cleared === true && v1.saveLevels?.ice?.best?.score === r1.score && v1.saveStats.wins === 1 && v1.saveCompleted === true,
+      JSON.stringify({ state: v1.state, won: r1.won, levelId: r1.levelId, score: r1.score, levels: v1.saveLevels, wins: v1.saveStats.wins })
+    );
+    check('冰洞通关不覆盖森林最佳纪录', v1.saveBest === null || v1.saveBest === undefined, JSON.stringify(v1.saveBest));
+    await waitFn(ip, () => document.getElementById('result-title').textContent.includes('洞穴通关'), null, 4000);
+    const rui = {
+      title: await text(ip, '#result-title'),
+      kicker: await text(ip, '#result-kicker'),
+      desc: await text(ip, '#result-desc'),
+      retry: await text(ip, '#btn-result-retry'),
+      home: await text(ip, '#btn-result-home'),
+      scorePrefix: await ip.evaluate(() => document.getElementById('overlay-result').innerText),
+    };
+    check(
+      '冰洞结算界面文案为洞穴专属（标题/说明/按钮）',
+      rui.title.includes('洞穴通关') && rui.kicker.includes('STAGE CLEAR') && rui.desc.includes('冰晶钥匙') && rui.retry.trim() === '重新挑战' && rui.home.trim() === '返回首页' && rui.scorePrefix.includes('本关得分'),
+      JSON.stringify({ title: rui.title, kicker: rui.kicker, desc: rui.desc, retry: rui.retry, home: rui.home })
+    );
+    await shot(ip, '22-ice-result.png');
+
+    // —— 返回首页：冰洞入口显示已通关与最佳成绩
+    await ip.click('#btn-result-home');
+    await waitFn(ip, () => window.__DINO__.state === 'menu', null, 3000);
+    await ip.waitForTimeout(400);
+    const homeIceLabel = (await ip.evaluate(() => document.getElementById('btn-level-ice').innerText)).replace(/\s+/g, ' ').trim();
+    const homeInfo = {
+      rec: (await text(ip, '#home-record')).replace(/\s+/g, ' '),
+      sub: await text(ip, '#ice-level-sub'),
+      label: homeIceLabel,
+      iceCls: await ip.evaluate(() => document.getElementById('btn-level-ice').className),
+      contDisabled: await ip.locator('#btn-continue').isDisabled(),
+    };
+    check(
+      '返回首页后冰洞入口显示已通关（隐藏 NEW 徽标）并在冒险日志记录最佳成绩',
+      homeInfo.sub.includes('已通关') && !homeInfo.label.includes('NEW') && homeInfo.label.includes('已通关') && homeInfo.iceCls.includes('is-cleared') && homeInfo.rec.includes('冒险日志') && homeInfo.rec.includes('冰雪洞穴') && homeInfo.rec.includes('最佳') && homeInfo.contDisabled,
+      JSON.stringify(homeInfo)
+    );
+    await shot(ip, '23-ice-menu-cleared.png');
+
+    // —— 首页同时存在森林最佳与冰洞最佳时，面板仍完整落在舞台内
+    await ip.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('dino-adventure-save-v1'));
+      s.best = { score: 2500, time: 95, coins: 30, fruits: 8, fruitTotal: 8, completedAt: 1797989000000 };
+      s.completed = true;
+      localStorage.setItem('dino-adventure-save-v1', JSON.stringify(s));
+    });
+    await reloadRetry(ip, { waitUntil: 'networkidle' });
+    await waitFn(ip, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await ip.waitForTimeout(500);
+    const bothFit = await ip.evaluate(() => {
+      const s = document.getElementById('stage').getBoundingClientRect();
+      const p = document.querySelector('.menu-panel').getBoundingClientRect();
+      const r = document.getElementById('home-record').getBoundingClientRect();
+      return { panelBottom: Math.round(p.bottom), recordBottom: Math.round(r.bottom), stageBottom: Math.round(s.bottom), panelIn: p.bottom <= s.bottom + 1 && p.top >= s.top - 1, recordIn: r.bottom <= s.bottom + 1, rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ') };
+    });
+    check(
+      '森林与冰洞双最佳纪录同时显示时首页面板不溢出舞台',
+      bothFit.panelIn && bothFit.recordIn && bothFit.rec.includes('最佳纪录') && bothFit.rec.includes('冰雪洞穴') && bothFit.rec.includes('最佳'),
+      JSON.stringify({ panelBottom: bothFit.panelBottom, recordBottom: bothFit.recordBottom, stageBottom: bothFit.stageBottom })
+    );
+    await shot(ip, '23b-menu-both-records.png');
+    // 恢复为仅冰洞通关的存档，后文从首页进入森林
+    await ip.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('dino-adventure-save-v1'));
+      s.best = null;
+      s.completed = false;
+      s.stats.wins = 1;
+      localStorage.setItem('dino-adventure-save-v1', JSON.stringify(s));
+    });
+    await reloadRetry(ip, { waitUntil: 'networkidle' });
+    await waitFn(ip, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await ip.waitForTimeout(400);
+
+    // —— 森林关卡仍可从菜单独立进入
+    await ip.click('#btn-level-forest');
+    await waitFn(ip, () => window.__DINO__.state === 'playing', null, 3000);
+    await ip.waitForTimeout(350);
+    const f0 = await snap(ip);
+    check('森林关卡仍可独立进入且保持原有主题与区域', f0.levelId === 'forest' && f0.levelTheme === 'forest' && f0.zoneName === '阳光森林' && !(await visible(ip, '#hud-crystal')), JSON.stringify({ id: f0.levelId, theme: f0.levelTheme, zone: f0.zoneName }));
+    await ictx.close();
+
+    // —— 手机横屏：冰洞入口与触控按钮布局
+    const mctx2 = await browser.newContext({
+      viewport: { width: 844, height: 390 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 1,
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36',
+    });
+    const mp2 = await mctx2.newPage();
+    watch(mp2);
+    await gotoRetry(mp2, BASE, { waitUntil: 'networkidle' });
+    await waitFn(mp2, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await mp2.waitForTimeout(500);
+    await mp2.tap('#btn-level-ice');
+    await waitFn(mp2, () => window.__DINO__.state === 'playing', null, 3000);
+    await mp2.waitForTimeout(400);
+    const mIce = await snap(mp2);
+    const touchLayout = await mp2.evaluate(() => {
+      const vw = innerWidth, vh = innerHeight;
+      const btns = Array.from(document.querySelectorAll('#touch-controls [data-action]'));
+      const rects = btns.map((b) => { const r = b.getBoundingClientRect(); return { a: b.dataset.action, x: r.x, y: r.y, w: r.width, h: r.height, inView: r.left >= -1 && r.top >= -1 && r.right <= vw + 1 && r.bottom <= vh + 1 }; });
+      return { visible: getComputedStyle(document.getElementById('touch-controls')).display !== 'none', rects };
+    });
+    check('手机横屏可点按进入冰雪洞穴并显示触控按钮', mIce.levelId === 'ice' && mIce.state === 'playing' && touchLayout.visible && touchLayout.rects.length === 6, JSON.stringify({ id: mIce.levelId, n: touchLayout.rects.length }));
+    check('手机横屏全部触控按钮落在视口内且触控区不小于 48px', touchLayout.rects.every((r) => r.inView && r.w >= 48 && r.h >= 48), JSON.stringify(touchLayout.rects.map((r) => `${r.a}:${Math.round(r.w)}x${Math.round(r.h)}`)));
+    const mHud = await mp2.evaluate(() => {
+      const st = document.querySelector('.hud-stats').getBoundingClientRect();
+      const z = document.querySelector('.zone-chip').getBoundingClientRect();
+      const m = document.getElementById('btn-mute').getBoundingClientRect();
+      const lvl = document.getElementById('hud-zone-level');
+      return { statsEnd: Math.round(st.right), chipL: Math.round(z.left), chipR: Math.round(z.right), muteL: Math.round(m.left), prefix: getComputedStyle(lvl).display, zone: document.getElementById('hud-zone-name').textContent };
+    });
+    check(
+      '手机横屏 HUD 区域名牌缩短为区域名且不遮挡统计栏与音效按钮',
+      mHud.statsEnd <= mHud.chipL + 1 && mHud.chipR <= mHud.muteL - 1 && mHud.prefix === 'none' && mHud.zone === '霜语冰原',
+      JSON.stringify(mHud)
+    );
+    await shot(mp2, '24-ice-mobile.png');
+    await mctx2.close();
+  });
+
   // ================================================================ 9. 运行期错误汇总
   beginSection('9. 运行期错误检查');
   const consoleErrors = bags.flatMap((b) => b.consoleErrors);

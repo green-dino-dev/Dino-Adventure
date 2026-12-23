@@ -1810,3 +1810,216 @@ body.is-touch .skill-hud {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   2.0 · 关卡入口、冰晶 HUD 与触控优化
+   ========================================================================== */
+
+.level-select {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.btn-level {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border-width: 2.5px;
+  color: #f4ffe9;
+  font-size: 15px;
+  background: linear-gradient(180deg, rgba(38, 92, 70, 0.96), rgba(20, 58, 42, 0.96));
+  box-shadow: 0 4px 0 #1a2c20;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  flex: 1;
+  min-width: 0;
+}
+
+.btn-level .btn-en {
+  font-size: 9.5px;
+  letter-spacing: 0.8px;
+  opacity: 0.85;
+}
+
+.btn-level.is-active {
+  border-color: #ffe066;
+  background: linear-gradient(180deg, #4e8a5c, #2f6342);
+}
+
+.btn-level:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn-level.is-cleared {
+  border-color: #8fe3f7;
+  background: linear-gradient(180deg, #3b7d97, #235067);
+}
+
+.tag-new {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #ffd34d;
+  color: #2b1a0e;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  vertical-align: middle;
+  text-shadow: none;
+}
+
+.icon-crystal {
+  width: 14px;
+  height: 16px;
+  background: linear-gradient(160deg, #ffffff 0 18%, #9ff0ff 20% 60%, #4fa8d4 62% 100%);
+  clip-path: polygon(50% 0%, 100% 42%, 50% 100%, 0% 42%);
+  filter: drop-shadow(0 0 3px rgba(159, 240, 255, 0.65));
+}
+
+#hud-crystal.is-complete .icon-crystal {
+  filter: drop-shadow(0 0 5px rgba(255, 229, 138, 0.95));
+}
+
+#hud-crystal.is-complete {
+  color: #ffe58a;
+}
+
+/* 触控按钮：更紧凑的右侧区，减少对游玩区的遮挡（保留各键原有配色，便于区分跳跃/尾击/冲刺/吐息） */
+.tbtn-dir {
+  width: 84px;
+  height: 84px;
+}
+
+.touch-right {
+  right: 10px;
+  bottom: 6px;
+  width: 272px;
+  height: 184px;
+}
+
+.tbtn-jump {
+  right: 2px;
+  bottom: 4px;
+  width: 92px;
+  height: 92px;
+}
+
+.tbtn-attack {
+  right: 102px;
+  bottom: 0;
+  width: 72px;
+  height: 72px;
+}
+
+.tbtn-dash {
+  right: 34px;
+  bottom: 104px;
+  width: 70px;
+  height: 70px;
+}
+
+.tbtn-fire {
+  right: 118px;
+  bottom: 82px;
+  width: 70px;
+  height: 70px;
+}
+
+/* 触屏设备：加大弹窗关闭按钮与滑杆的触控热区 */
+body.is-touch .panel-close {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+body.is-touch .slider {
+  height: 32px;
+}
+
+body.is-touch .hud-btn {
+  min-height: 34px;
+}
+
+
+/* 2.0 修订：HUD 区域名（关卡前缀仅在宽屏显示，避免小舞台与计时器重叠） */
+.zone-level {
+  display: inline;
+  opacity: 0.82;
+}
+
+/* 带关卡前缀的较长区域名（冰雪洞穴 · XXX）右移一点，避开左侧统计栏 */
+.hud-center.has-level {
+  left: 57%;
+}
+
+.zone-level:empty {
+  display: none;
+}
+
+.zone-level::after {
+  content: " · ";
+  opacity: 0.7;
+}
+
+body.is-touch .zone-level {
+  display: none !important;
+}
+
+@media (max-width: 900px) {
+  body.is-touch .hud-center,
+  body.is-touch .hud-center.has-level {
+    left: auto;
+    right: 182px;
+    transform: none;
+    align-items: flex-end;
+  }
+
+  body.is-touch .zone-chip {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 14px;
+    letter-spacing: 1px;
+  }
+}
+
+/* 2.0 修订：压缩首页面板纵向占用，保证森林最佳 + 冰洞最佳同时显示时仍完整落在 960×540 舞台内 */
+.menu-panel {
+  top: 16px;
+  padding: 12px 24px 10px;
+}
+
+.version-chip {
+  margin-bottom: 4px;
+}
+
+.logo-dino {
+  font-size: 72px;
+}
+
+.logo-adventure {
+  font-size: 40px;
+}
+
+.logo-cn {
+  margin: 6px 0 2px;
+  font-size: 25px;
+}
+
+.logo-tagline {
+  margin-bottom: 8px;
+}
+
+.menu-buttons {
+  gap: 6px;
+}
+
+.home-record {
+  margin-top: 6px;
+  padding: 5px 11px;
+  line-height: 1.42;
+}
+
+.record-sub {
+  font-size: 11px;
+}

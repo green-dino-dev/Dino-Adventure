@@ -39,7 +39,8 @@ export class GameUI {
     const ids = [
       'viewport', 'stage', 'game-canvas', 'fx-vignette', 'screen-menu', 'hud',
       'btn-start', 'btn-continue', 'continue-sub', 'btn-help', 'btn-settings', 'home-record',
-      'hud-hearts', 'hud-coins', 'hud-fruits', 'hud-time', 'hud-zone-name', 'boss-bar', 'boss-name',
+      'btn-level-forest', 'btn-level-ice', 'ice-level-sub', 'hud-crystal', 'hud-crystal-count',
+      'hud-hearts', 'hud-coins', 'hud-fruits', 'hud-time', 'hud-zone-level', 'hud-zone-name', 'hud-center', 'boss-bar', 'boss-name',
       'boss-hp-text', 'boss-fill', 'btn-mute', 'btn-pause', 'skill-dash', 'skill-attack', 'skill-fire',
       'zone-banner', 'zone-banner-en', 'zone-banner-name', 'zone-banner-desc', 'toast',
       'touch-controls', 'overlay-pause', 'btn-resume', 'btn-restart', 'btn-pause-home',
@@ -65,11 +66,18 @@ export class GameUI {
       btnHelp: this._els['btn-help'],
       btnSettings: this._els['btn-settings'],
       homeRecord: this._els['home-record'],
+      btnLevelForest: this._els['btn-level-forest'],
+      btnLevelIce: this._els['btn-level-ice'],
+      iceLevelSub: this._els['ice-level-sub'],
+      hudCrystal: this._els['hud-crystal'],
+      hudCrystalCount: this._els['hud-crystal-count'],
       hudHearts: this._els['hud-hearts'],
       hudCoins: this._els['hud-coins'],
       hudFruits: this._els['hud-fruits'],
       hudTime: this._els['hud-time'],
+      hudZoneLevel: this._els['hud-zone-level'],
       hudZoneName: this._els['hud-zone-name'],
+      hudCenter: this._els['hud-center'],
       bossBar: this._els['boss-bar'],
       bossName: this._els['boss-name'],
       bossHpText: this._els['boss-hp-text'],
@@ -235,14 +243,23 @@ export class GameUI {
   syncHome() {
     const save = this.save;
     const run = save.run && save.run.active ? save.run : null;
+    const runPrefix = run && run.levelId === 'ice' ? '冰雪洞穴 · ' : '';
 
     if (run) {
       this.els.btnContinue.disabled = false;
-      this.els.continueSub.textContent = `第 ${Math.min(4, (run.checkpointIndex || 0) + 1)} 段 · ${run.coins || 0} 金币`;
+      this.els.continueSub.textContent = `${runPrefix}第 ${Math.min(4, (run.checkpointIndex || 0) + 1)} 段 · ${run.coins || 0} 金币`;
     } else {
       this.els.btnContinue.disabled = true;
       this.els.continueSub.textContent = '暂无存档';
     }
+
+    const ice = save.levels?.ice;
+    const iceCleared = Boolean(ice?.cleared);
+    if (this.els.iceLevelSub) this.els.iceLevelSub.textContent = iceCleared ? '已通关' : 'FROST';
+    this.els.btnLevelIce?.classList.toggle('is-cleared', iceCleared);
+    const iceNewTag = this.els.btnLevelIce?.querySelector('.tag-new');
+    if (iceNewTag) iceNewTag.style.display = iceCleared ? 'none' : '';
+    const iceLine = ice?.best ? `<div class="record-sub">冰雪洞穴 最佳 ${ice.best.score} 分</div>` : '';
 
     const totalCoins = save.stats?.totalCoins || 0;
     const wins = save.stats?.wins || 0;
@@ -252,11 +269,13 @@ export class GameUI {
         <div class="record-line"><span class="record-tag">最佳纪录</span><span>${best.score} 分</span></div>
         <div class="record-sub">用时 ${formatTime(best.time)} · 金币 ${best.coins} · 星星果实 ${best.fruits}/${best.fruitTotal || FRUIT_TOTAL}</div>
         <div class="record-sub">累计金币 ${totalCoins} · 已通关 ${wins} 次</div>
+        ${iceLine}
       `;
     } else {
       this.els.homeRecord.innerHTML = `
         <div class="record-line"><span class="record-tag">冒险日志</span><span>累计金币 ${totalCoins}</span></div>
         <div class="record-sub">还没有通关纪录，向右出发去创造第一个吧！</div>
+        ${iceLine}
       `;
     }
   }
@@ -294,9 +313,29 @@ export class GameUI {
       cache.timeText = timeText;
       els.hudTime.textContent = timeText;
     }
-    if (cache.zoneName !== info.zoneName) {
-      cache.zoneName = info.zoneName;
+    const levelPrefix = info.levelId === 'ice' && info.levelName ? info.levelName : '';
+    const zoneText = `${levelPrefix ? `${levelPrefix} · ` : ''}${info.zoneName}`;
+    if (cache.zoneName !== zoneText) {
+      cache.zoneName = zoneText;
+      if (els.hudZoneLevel) els.hudZoneLevel.textContent = levelPrefix;
+      if (els.hudCenter) els.hudCenter.classList.toggle('has-level', Boolean(levelPrefix));
       els.hudZoneName.textContent = info.zoneName;
+    }
+
+    // 冰晶钥匙（仅冰雪洞穴显示）
+    if (els.hudCrystal) {
+      if (info.crystal) {
+        const crystalText = `${info.crystal.have}/${info.crystal.total}`;
+        if (cache.crystal !== crystalText) {
+          cache.crystal = crystalText;
+          els.hudCrystal.classList.remove('hidden');
+          els.hudCrystal.classList.toggle('is-complete', info.crystal.have >= info.crystal.total);
+          els.hudCrystalCount.textContent = crystalText;
+        }
+      } else if (cache.crystal !== null) {
+        cache.crystal = null;
+        els.hudCrystal.classList.add('hidden');
+      }
     }
 
     // 技能冷却
@@ -429,22 +468,28 @@ export class GameUI {
 
     const panel = this.els.resultPanel;
     const won = Boolean(result.won);
+    const isIce = result.levelId === 'ice';
     panel.classList.toggle('is-win', won);
     panel.classList.toggle('is-lose', !won);
 
     if (won) {
-      this.els.resultKicker.textContent = 'ADVENTURE COMPLETE';
-      this.els.resultTitle.textContent = '冒险成功！';
-      this.els.resultDesc.textContent = result.chestOpened
-        ? '小恐龙豆豆抵达了森林之门，还顺手找到了隐藏宝箱！'
-        : '小恐龙豆豆抵达了传说中的森林之门，微光森林恢复了平静。';
+      const iceDesc = result.chestOpened
+        ? '小恐龙豆豆用冰晶钥匙解开了晶柱结界，穿过霜之门，还顺手找到了隐藏宝箱！'
+        : '小恐龙豆豆用冰晶钥匙解开了晶柱结界，穿过霜之门，霜语冰窟重现光芒。';
+      this.els.resultKicker.textContent = isIce ? 'STAGE CLEAR' : 'ADVENTURE COMPLETE';
+      this.els.resultTitle.textContent = isIce ? '洞穴通关！' : '冒险成功！';
+      this.els.resultDesc.textContent = isIce
+        ? iceDesc
+        : result.chestOpened
+          ? '小恐龙豆豆抵达了森林之门，还顺手找到了隐藏宝箱！'
+          : '小恐龙豆豆抵达了传说中的森林之门，微光森林恢复了平静。';
       this.els.resultStats.innerHTML = `
         <div class="result-stat"><span class="stat-label">金币</span><span class="stat-value">${result.coins}</span></div>
         <div class="result-stat is-highlight"><span class="stat-label">星星果实</span><span class="stat-value">${result.fruits}<small> / ${result.fruitTotal}</small></span></div>
         <div class="result-stat"><span class="stat-label">通关时间</span><span class="stat-value">${formatTime(result.time)}</span></div>
       `;
       this.els.resultScore.innerHTML = `
-        <span>总得分</span><strong>${result.score}</strong>
+        <span>${isIce ? '本关得分' : '总得分'}</span><strong>${result.score}</strong>
         ${result.isNewBest
           ? '<span class="new-record">NEW RECORD</span>'
           : `<span>历史最佳 ${result.bestScore}</span>`}
@@ -522,6 +567,17 @@ export class GameUI {
       this.audio.unlock();
       this.audio.click();
       this.game.continueGame();
+    });
+    // 关卡入口：直接进入对应关卡的新一局（森林 / 冰雪洞穴）
+    els.btnLevelForest?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.click();
+      this.game.newGame('forest');
+    });
+    els.btnLevelIce?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.click();
+      this.game.newGame('ice');
     });
     els.btnHelp.addEventListener('click', () => {
       this.audio.unlock();

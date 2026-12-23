@@ -17,6 +17,21 @@ const BASS = [
   146.83, null, null, null, 130.81, null, null, null,
 ];
 
+// 冰雪洞穴：更清冷、空灵的小调循环（仍为程序化合成）
+const ICE_MELODY = [
+  659.25, null, 783.99, null, 880.0, 987.77, null, 880.0,
+  783.99, null, 659.25, null, 587.33, 659.25, null, null,
+  659.25, null, 783.99, 987.77, 1046.5, null, 987.77, 880.0,
+  783.99, null, 880.0, 783.99, 659.25, null, null, null,
+];
+
+const ICE_BASS = [
+  110.0, null, null, null, 110.0, null, null, null,
+  87.31, null, null, null, 98.0, null, null, null,
+  110.0, null, null, null, 130.81, null, null, null,
+  98.0, null, null, null, 110.0, null, null, null,
+];
+
 export class AudioSystem {
   constructor() {
     this.ctx = null;
@@ -233,6 +248,18 @@ export class AudioSystem {
     this._noise({ dur: 0.1, vol: 0.12, filterType: 'bandpass', freq: 720, to: 240 });
   }
 
+  /** 冰霜哨兵蓄力/发射冰晶弹 */
+  iceShard() {
+    this._tone({ freq: 1240, to: 620, type: 'triangle', dur: 0.16, vol: 0.11 });
+    this._tone({ freq: 1860, to: 930, type: 'sine', dur: 0.12, vol: 0.05, delay: 0.01 });
+  }
+
+  /** 冰块被吐息融化 */
+  iceMelt() {
+    this._tone({ freq: 520, to: 260, type: 'sine', dur: 0.22, vol: 0.12 });
+    this._noise({ dur: 0.26, vol: 0.08, filterType: 'highpass', freq: 2600, to: 900 });
+  }
+
   barrierBreak() {
     [392, 493.88, 587.33, 783.99, 987.77].forEach((freq, i) => {
       this._tone({ freq, type: 'triangle', dur: 0.45, vol: 0.1, delay: i * 0.08 });
@@ -290,8 +317,9 @@ export class AudioSystem {
     if (!this.ctx || !this.musicPlaying) return;
     if (this.ctx.state === 'suspended') return;
     const step = this.musicStep % MELODY.length;
-    const melody = MELODY[step];
-    const bass = BASS[step];
+    const iceMode = this.musicMode === 'ice';
+    const melody = iceMode ? ICE_MELODY[step] : MELODY[step];
+    const bass = iceMode ? ICE_BASS[step] : BASS[step];
     if (melody) {
       this._tone({ freq: melody, type: 'triangle', dur: 0.36, vol: 0.075, bus: 'music', attack: 0.02 });
       this._tone({ freq: melody * 2, type: 'sine', dur: 0.18, vol: 0.018, bus: 'music', delay: 0.02 });

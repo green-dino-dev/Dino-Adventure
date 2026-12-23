@@ -23,7 +23,7 @@
         <!-- ============================== 首页 ============================== -->
         <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
           <div class="menu-panel">
-            <div class="version-chip"><span class="chip-dot"></span>FOREST EDITION · V0.1</div>
+            <div class="version-chip"><span class="chip-dot"></span>2.0 · FROST EXPEDITION</div>
             <h1 class="logo" aria-label="Dino Adventure">
               <span class="logo-line logo-dino">DINO</span>
               <span class="logo-line logo-adventure">ADVENTURE</span>
@@ -40,6 +40,18 @@
                 <span class="btn-main">继续游戏</span>
                 <span class="btn-en" id="continue-sub">暂无存档</span>
               </button>
+              <div class="level-select" role="group" aria-label="关卡选择">
+                <div class="menu-row">
+                  <button id="btn-level-forest" class="btn btn-level is-active" type="button">
+                    <span class="btn-main">微光森林</span>
+                    <span class="btn-en">FOREST</span>
+                  </button>
+                  <button id="btn-level-ice" class="btn btn-level" type="button">
+                    <span class="btn-main">冰雪洞穴 <i class="tag-new">NEW</i></span>
+                    <span class="btn-en" id="ice-level-sub">FROST</span>
+                  </button>
+                </div>
+              </div>
               <div class="menu-row">
                 <button id="btn-help" class="btn btn-ghost btn-half" type="button">操作说明</button>
                 <button id="btn-settings" class="btn btn-ghost btn-half" type="button">设置</button>
@@ -61,12 +73,13 @@
               <span class="hud-divider"></span>
               <div class="hud-metric" title="金币"><span class="icon icon-coin"></span><span id="hud-coins">0</span></div>
               <div class="hud-metric" title="星星果实"><span class="icon icon-fruit"></span><span id="hud-fruits">0/8</span></div>
+              <div class="hud-metric hidden" id="hud-crystal" title="冰晶钥匙"><span class="icon icon-crystal"></span><span id="hud-crystal-count">0/1</span></div>
               <span class="hud-divider"></span>
               <div class="hud-metric hud-time" title="本次冒险用时"><span class="icon icon-clock"></span><span id="hud-time">00:00</span></div>
             </div>
 
-            <div class="hud-center">
-              <div class="zone-chip"><span class="zone-dot"></span><span id="hud-zone-name">阳光森林</span></div>
+            <div id="hud-center" class="hud-center">
+              <div class="zone-chip"><span class="zone-dot"></span><span id="hud-zone-level" class="zone-level"></span><span id="hud-zone-name">阳光森林</span></div>
               <div id="boss-bar" class="boss-bar hidden" aria-label="首领生命值">
                 <div class="boss-name"><span id="boss-name">遗迹守卫 · 苔藓巨像</span><span id="boss-hp-text">18 / 18</span></div>
                 <div class="boss-track"><div id="boss-fill" class="boss-fill"></div></div>
@@ -179,7 +192,7 @@
               <div class="help-item">
                 <div class="help-keys"><span class="key">K</span></div>
                 <div class="help-label">火焰吐息</div>
-                <div class="help-desc">向面朝方向发射火球，可以远程消耗遗迹守卫。</div>
+                <div class="help-desc">向面朝方向发射火球，可以远程消耗遗迹守卫，也能融化冰雪洞穴里的冰块。</div>
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">Esc</span><span class="key-or">/</span><span class="key">暂停按钮</span></div>
@@ -193,6 +206,7 @@
               <span>点亮石灯笼会记录检查点</span>
               <span>掉进深坑会扣 1 点生命并回到检查点</span>
               <span>站在高台可以躲开巨像的砸地冲击</span>
+              <span>冰雪洞穴冰面打滑，吐息可融化冰块，冰晶钥匙能解开晶柱结界</span>
               <span>集齐 8 颗星星果实，别漏掉隐藏宝箱</span>
             </div>
 
