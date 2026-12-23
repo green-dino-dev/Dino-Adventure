@@ -55,10 +55,12 @@ function watch(page) {
   });
   page.on('pageerror', (e) => bag.pageErrors.push(`${e.message} :: ${(e.stack || '').split('\n').slice(0, 4).join(' <- ')}`));
   // 页面主文档导航失败由 gotoRetry / reloadRetry 重试并在用例中断言；
-  // 这里记录子资源（JS/CSS/favicon 等）加载失败，重试中被中止的旧导航不计入。
+  // 这里记录子资源（JS/CSS/favicon 等）加载失败：重试中被中止的旧导航、以及导航/刷新重试时被浏览器中止（ERR_ABORTED）的旧页面子资源请求不计入。
   page.on('requestfailed', (r) => {
     if (r.resourceType() === 'document') return;
-    bag.failed.push(`${r.url()} ${r.failure()?.errorText || ''}`);
+    const err = r.failure()?.errorText || '';
+    if (err === 'net::ERR_ABORTED') return;
+    bag.failed.push(`${r.url()} ${err}`);
   });
   bags.push(bag);
   return bag;
@@ -1216,6 +1218,7 @@ try {
     const ictx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     // 2.1 起关卡按顺序解锁：先写入“已通关微光森林”的合法存档，再验证冰雪洞穴（保留 2.0 冰洞基线）
     await ictx.addInitScript(() => {
+      try {
       if (!localStorage.getItem('dino-adventure-save-v1')) {
         localStorage.setItem('dino-adventure-save-v1', JSON.stringify({
           version: 1,
@@ -1227,6 +1230,7 @@ try {
           run: null,
         }));
       }
+      } catch {}
     });
     const ip = await ictx.newPage();
     watch(ip);
@@ -1610,6 +1614,7 @@ try {
       userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36',
     });
     await mctx2.addInitScript(() => {
+      try {
       if (!localStorage.getItem('dino-adventure-save-v1')) {
         localStorage.setItem('dino-adventure-save-v1', JSON.stringify({
           version: 1,
@@ -1621,6 +1626,7 @@ try {
           run: null,
         }));
       }
+      } catch {}
     });
     const mp2 = await mctx2.newPage();
     watch(mp2);
@@ -1955,6 +1961,7 @@ try {
     // ---------- 已有进度存档：地图/关卡进度、进化与升级、技能实际效果、重置
     const bctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await bctx.addInitScript(() => {
+      try {
       if (!localStorage.getItem('dino-adventure-save-v1')) {
         localStorage.setItem('dino-adventure-save-v1', JSON.stringify({
           version: 1,
@@ -1973,6 +1980,7 @@ try {
           run: null,
         }));
       }
+      } catch {}
     });
     const bp = await bctx.newPage();
     watch(bp);
@@ -2249,6 +2257,7 @@ try {
     // ---------- 旧版 v1 存档（仅有 best，没有 levels / wallet / evo 字段）平滑升级
     const cctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await cctx.addInitScript(() => {
+      try {
       if (!localStorage.getItem('dino-adventure-save-v1')) {
         localStorage.setItem('dino-adventure-save-v1', JSON.stringify({
           version: 1,
@@ -2259,6 +2268,7 @@ try {
           run: null,
         }));
       }
+      } catch {}
     });
     const op = await cctx.newPage();
     watch(op);
@@ -2293,6 +2303,7 @@ try {
       userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36',
     });
     await dctx.addInitScript(() => {
+      try {
       if (!localStorage.getItem('dino-adventure-save-v1')) {
         localStorage.setItem('dino-adventure-save-v1', JSON.stringify({
           version: 1,
@@ -2311,6 +2322,7 @@ try {
           run: null,
         }));
       }
+      } catch {}
     });
     const dp = await dctx.newPage();
     watch(dp);
@@ -2418,7 +2430,7 @@ try {
     };
     const ectx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await ectx.addInitScript((v) => {
-      if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v));
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
     }, volcanoSave);
     const vp = await ectx.newPage();
     watch(vp);
@@ -2846,7 +2858,7 @@ try {
     // —— Lv.2 翼影龙吐息：碧焰弹（teal 样式，粒子多于 Lv.1）
     const tctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await tctx.addInitScript((v) => {
-      if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v));
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
     }, { ...volcanoSave, evo: 2, upgrades: { vitality: 0, dash: 0, breath: 0 } });
     const tp2 = await tctx.newPage();
     watch(tp2);

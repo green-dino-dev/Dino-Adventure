@@ -2,6 +2,79 @@
 
 本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased · 2.2 远古火山] - 2026-12-23
+
+在完整保留 2.1 全部内容的前提下，2.2 完成第三章「远古火山」与终章 Boss「熔岩巨龙」，把主线三章闭环：新增 3 区域火山关卡（熔岩池 / 地脉喷口 / 落石 / 熔岩巨石）、13 只小怪（新敌人「余烬火灵」「熔岩甲虫」）、五招循环的双阶段熔岩巨龙；全面强化打击感（甩尾弧光 + 冲击波 + 卡肉、冲刺冲撞、进化吐息三档特效）；新增首次开场的故事简介与重播入口。
+
+### Added（新增）
+
+- **第三章「远古火山」**（`src/game/levels/VolcanoLevel.js` 新增，`Levels.js` 注册 `volcano`）：
+  - 世界宽 6200，3 区域：熔岩边境（0–1720）/ 炽焰裂谷（1720–3800）/ 火山口王座（3800–6200）；4 段地面、3 处熔岩池（x1560/2580/3640）、4 处地刺、9 个地脉喷口（周期 2.8–3.8s，泛红预警 → 喷出最高 128px 火柱）、2 块往返熔岩巨石、9 处落石（进入正下方 46px 触发，预警 0.42s 后坠落）、4 个检查点（120/1770/3860/4950）、隐藏宝箱（x1385）、8 颗星星果实、熔岩屏障（x5040）、熔心之门（x6020，触发 x6064）、`bossTriggerX=4290`、`music:'volcano'`、`parTime:240`。
+  - 主题绘制：`drawVolcanoBackdrop / Terrain / Foreground / Atmosphere / Checkpoint / Gate / Barrier / MagmaBoulder / LavaOrb`（夜空到炽红地平线、火山灰云带、熔岩液面脉动、前景火星与暖色光晕）。
+- **新敌人**（`Enemy.js`）：
+  - `ember`「余烬火灵」（30×32，hp 2–3）：半空游走，玩家进入射程 340–350 且高度差 <230 时蓄力 0.5s 吐出追踪熔岩弹（冷却 2.0–2.3s，受击可打断蓄力）。
+  - `magma`「熔岩甲虫」（38×30，hp 3）：地面巡逻 76–82，发现 240px 内同层玩家 → 前摇 0.36s → 以 2.5× 速度冲锋 0.85s → 硬直 0.55s；受击打断蓄力/冲锋进入 0.32s 硬直。
+  - 火山编成共 13 小怪（3 史莱姆 + 3 蝙蝠 + 4 余烬火灵 + 3 熔岩甲虫）+ 1 Boss。
+- **终章 Boss「熔岩巨龙」**（`type:'boss', variant:'lava'`，108×92，hp 34，场地 x∈[4240,4800]，x>4290 唤醒）：
+  - 一阶段五招循环 `slam → breath → charge → volley → eruption`：跳砸（前摇 0.40s / 后摇 0.68s）、烈焰吐息（前摇 0.56s，正面 200×64 火柱持续 0.82s，每帧命中扣 1 血）、冲锋（前摇 0.56s，350px/s 最长 0.95s，撞墙震屏 8）、熔岩弹幕（前摇 0.52s，扇形 5 发熔岩弹，间隔 0.12s）、地脉喷发（前摇 0.64s，玩家脚下 + Boss 两侧 ±170 生成喷发柱，预警 0.82s → 喷发 0.52s，44×140 判定）。
+  - 二阶段（hp ≤ 17，`phase2`）：循环变为 `slam → eruption → breath → volley → charge → eruption`；前摇缩短至 0.30–0.50s，后摇缩短约 20–30%，冲锋 410px/s，弹幕 7 发，地脉喷发追加玩家 ±120 两处（最多 5 处）；核心与焰纹转亮。
+  - 每招前摇均有飘字预警（跳砸！/ 烈焰吐息！/ 冲锋！/ 熔岩弹幕！/ 地脉喷发！）与专属音效；击败后熔岩屏障与熔心之门开启，图鉴收录 `boss_lava`。
+- **打击感优化**（`Game.js` / `Renderer.js`）：
+  - 甩尾近战：新增新月形双层尾击弧光 `meleeSlashes`（半径 22→72 扩散，0.24s，前缘火花）与起手气流；命中非 Boss 卡肉 0.065s（Boss 0.03s）、震屏 5.5（Boss 6.5）、贴地冲击波 `shockwaves`（普通 40 / Boss 62 半径）、12 颗星火、加大伤害飘字。
+  - 冲刺冲撞：`_updateDashHit` 冲刺途中撞击敌人造成 2 点伤害与击退（每次冲刺每敌一次），卡肉 0.07s、橙色冲击波 `#ffb347`、橙色粒子、`crash` 音效；起步新增脚下冲击环与前冲尘浪。
+  - 进化吐息三档：`Projectile` 新增样式表 `fire / teal / frost`——Lv.1 火球（scale 1.0，拖尾 4，火星 3，嘴边 5 粒）→ Lv.2 碧焰弹（1.16，青绿外焰 + 金心，拖尾 5，火星 4，嘴边 8 粒 + 枪口爆散）→ Lv.3 霜焰弹（1.24，冰蓝外焰 + 金心，拖尾 6，火星 5，嘴边 11 粒 + 更大爆散）；Lv.2/3 命中额外附加小型冲击环与 14 颗粒子。
+  - Lv.3 霜焰龙视觉保持 2.1 第二版（无晶冠），补全霜焰尾（冰蓝外焰 + 金色焰心）与冰蓝翼膜金翼骨。
+- **开场故事简介**（`index.html` `#overlay-story` + `GameUI`）：
+  - 首次点「开始冒险」弹出「星辉纪元 · 龙之传承」：星辉核心（森 / 霜 / 炎）、三只守护巨兽、豆豆的成长（甩尾 / 冲刺 / 吐息 → 滑翔 → 护盾 → 霜焰龙）、踏入远古火山挑战熔岩巨龙；三章章节条；「开始冒险」直接进入当前目标关卡，「跳过」留在首页；首页新增「故事」按钮（`#btn-story`）可重播，`Esc` 关闭，已读不再弹出。
+- **首页**：版本徽章 `2.2 · EMBER VOLCANO`；新增第三关卡入口 `#btn-level-volcano`（未解锁「未解锁 / EMBER」、已通关「已通关」+ 隐藏 NEW）；关卡选择改为三列单行网格，导航 6 项单行显示。
+- **结算与收藏**：火山通关标题「火山通关！」/ kicker `STAGE CLEAR` /「本关得分」；三章通关解锁文案「三章通关 · 微光森林 · 冰雪洞穴 · 远古火山」；新增奖励 `clearBonus.volcano = 90`、`parTime.volcano = 240`；新增徽章 `volcano_clear`「熔心征服者」（共 7 枚）；图鉴新增 `ember / magma / boss_lava`（共 8 条）。
+- **音频**（`AudioSystem.js`）：`volcano` 模式背景旋律（D 小调）与低音；新增 `dragonRoar`（苏醒 / 喷发低吼）、`lavaShot`（熔岩弹）、`lavaErupt`（喷口 / 喷发）、`crash`（冲刺撞击 / 重击）。
+- **存档**：`LEVEL_RECORD_IDS` 加 `volcano`；默认存档新增 `levels.volcano` 与 `storySeen:false`；`sanitizeRun` 接受 `levelId:'volcano'`；同一 `dino-adventure-save-v1` 键，旧档自动补默认值。
+- **调试接口**：`debug.clearInvuln()`；`snapshot()` 新增 `projectileStyles`、`enemyProjectileKinds`。
+- **文档 / 截图**：`docs/2.2/` 7 份文档；归档截图 `docs/screenshots/2.2/`（15 张）。
+- **测试**：`tests/smoke.mjs` 总断言 **291 项**：新增 8e（24 项：火山开局 / 敌人编成 / HUD / 甩尾打击感 / 冲刺冲撞 / Lv.3 与 Lv.2 吐息样式 / 落石 / 火灵熔岩弹 / 喷口 / 熔岩池 / 甲虫冲锋 / Boss 沉睡与唤醒 / 五招与招式效果 / 二阶段 / 击败 / 结算 / 奖励 / 徽章 / 持久化 / 首页 / 重玩）；8d 扩至 54 项（故事简介、第三关卡入口、解锁链、收藏 7+8）；8c 与旧节改写为 2.2 口径。
+
+### Changed（变更）
+
+- `WORLDS.volcano` 由 `wip` 改为 `ready`（`levelId:'volcano'`，解锁条件「通关冰雪洞穴后解锁」）；`currentAdventureLevel` 三章全部通关后停留在 `volcano` 以便重玩；`nextLevelId('ice') → 'volcano'`、`nextLevelId('volcano') → null`；`unlockedLevelIds` 返回三章。
+- `computeVictoryRewards` 支持 `volcano`，三章通关时 `nextUnlocked = false` 并展示「三章通关」。
+- `onFireBreath` 由固定火球改为按 `mods.evo` 选择 `fire / teal / frost` 样式；`Projectile` 构造参数 `true/false` 仍兼容映射到 `frost/fire`。
+- 首页「开始冒险」首次改为打开故事弹层而不是直接开局；已读（`storySeen`）后恢复直接进入当前目标关卡。
+- 帮助页冲刺 / 甩尾 / 吐息 / 提示条目更新为 2.2 描述（冲撞、冲击波、吐息三档、火山机关与熔岩巨龙五招）。
+- 首页截图与版本信息更新为 2.2。
+
+### Fixed（修复）
+
+- 首页新增入口后面板溢出（关卡选择换行、导航 6 项折行）→ 三列关卡网格 + 6 导航单行 CSS；桌面与手机均回到舞台内。
+- 故事弹层「跳过」误直接开局 → 拆分为 `_finishStory(startGame)`：跳过留在首页并记录 `storySeen`，仅「开始冒险」进入关卡。
+- 火山 HUD 区域名牌不显示关卡前缀 → `levelPrefix` 扩展到 `volcano`。
+- 旧测试中熔岩池 toast 断言不成立（实际为飘字「熔岩烫伤！」）→ 改为断言扣血与弹回岸边。
+- 二阶段门槛断言在 hp=18 时误判（条件为 `hp ≤ maxHp/2`）→ 用例改为压到 17。
+- 8e 吐息命中用例偶发失败（被吐息前摇动作 / 接触 / 无敌干扰）→ 固定顺序「传送 → 重置生命 → 清除无敌」并对每轮重置生命。
+- 8e 甩尾卡肉采样偶发为 0（hitStop 仅 1–2 帧，rAF 轮询与按键/evaluate 竞态）→ 页面内钩住 `hitStop` 赋值并先等待安装完成。
+- 8e 五招断言要求 5 个前摇键过严（吐息首轮可能直接进入执行帧）→ 改为要求 slam/charge/volley/eruption 四个前摇键 + 吐息已实测命中 + jump/slam 均出现。
+- 4 节存档偶发 hp 3（第 3 节结束位置紧邻尖刺）→ 第 4 节开头传送到安全点 x5420。
+- 暂停面板「重新开始」断言偶发超时（机器负载）→ 记录重置瞬间时间并校验其后 300ms 增量。
+
+### Verified（验收）
+
+- `npm run build` 通过：`dist/index.html` 23.75 kB（gzip 6.31 kB）、`dist/assets/index-p6eIhdUB.css` 47.64 kB（gzip 10.93 kB）、`dist/assets/index-C_gLR7g2.js` 256.60 kB（gzip 77.54 kB）。
+- 本地 `npm run test:smoke`（生产构建预览）：**291 / 291 通过，失败 0**，连续三轮一致；0 未捕获异常 / 0 `console.error` / 0 资源加载失败；13 个页面全部识别游戏实例。
+- 分节：1(25) 2(41) 3(9) 4(11) 5(20) 6(20) 7(7) 8(14) 8b(31) 8c(31) 8d(54) 8e(24) 9(4)。
+- 截图人工审查：火山开局、甩尾弧光、冲刺冲撞、霜焰弹 / 碧焰弹、Boss 沉睡 / 唤醒 / 吐息 / 地脉喷发 / 击败、余烬火球、熔岩池、火山结算、三章通关后首页、故事简介等 15 张关键截图。
+- 部署：功能提交 `839a6e4` 推送 `main`（经代理 HTTP/1.1），GitHub Actions `Deploy to GitHub Pages`（run `51319407190`）**completed / success**；线上 `index.html` / JS / CSS / favicon 均 200，sha256 与本地构建一致（`index-C_gLR7g2.js` / `index-p6eIhdUB.css`）。
+- 公网回归：`https://green-dino-dev.github.io/Dino-Adventure/` 真实浏览器全量回归 **291 / 291 通过**，失败 0（经本机代理；前两次分别因测试夹具在受限文档访问 `localStorage`、网络重试导致旧请求 `ERR_ABORTED` 各触发 1 条夹具噪声，修复夹具后通过；详见 `docs/2.2/QA_REPORT.md` §7）。
+
+### Known（已知非阻塞项）
+
+- 第四章「天空遗迹」及天空守卫 Boss 未实现，世界地图与关卡选择如实标注「开发中」。
+- 冰洞与火山的落石 / 半融冰块状态未写入继续存档（仅检查点、击败敌人、果实、金币持久化）。
+- 真机（iOS Safari / Android Chrome）未实测，仅 Edge headless 桌面 + 844×390 移动模拟。
+- 极窄横屏（568×320）触控按钮实际尺寸 <48px（2.0 遗留）。
+- 本机访问 `github.com` / `github.io` 间歇性 TLS 重置（push 与线上请求需重试），属环境问题。
+
+---
+
 ## [Unreleased · 2.1 连续冒险与恐龙进化] - 2026-12-23
 
 在完整保留 2.0 全部可玩内容的前提下，2.1 把「单关挑战」升级为「连续冒险」：四世界路线（两章可玩 + 两章如实标记开发中）、顺序解锁、金币钱包与成长系统、恐龙三阶段进化（外观 + 能力 + 世界交互）、第二章 Boss「冰霜巨兽」、以及世界地图 / 关卡选择 / 进化 / 收藏四页冒险手册。功能提交 `8b406e5`。
