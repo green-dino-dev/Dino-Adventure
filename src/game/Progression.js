@@ -6,7 +6,7 @@ export const MAX_EVO = 3;
 /**
  * 3.0 世界观 Canon：PRIMORDIA 初生纪元 · 创世源核释放的四种原初之力
  * 对应四大生态世界（VERDANTIA / GLACIERA / IGNISIA / AETHERIA）与终章「生命源境」。
- * 4.0 起终章「生命源境」正式开放：通关四大世界后解锁，直面归寂之影 EON。
+ * 4.0 起终章「生命源境」正式开放：通关四大世界后解锁，与四位守护者并肩面对枯寂 · THE WITHERING，让归寂 EON 归位。
  */
 export const WORLDS = Object.freeze([
   {
@@ -77,7 +77,7 @@ export const WORLDS = Object.freeze([
     en: 'GENESIS SANCTUARY',
     force: '共生',
     theme: '联结 · 重生',
-    desc: '穿过寂静回廊与回响之径，在生命源核前直面归寂之影 EON，与四位伙伴一起让四力重归循环，完成生命最伟大的进化。',
+    desc: '穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩面对枯寂 · THE WITHERING，让四力重归循环，完成生命最伟大的进化。',
     levelName: '生命源境',
     levelId: 'genesis',
     status: 'ready',
@@ -410,7 +410,7 @@ export const ENEMY_CODEX = Object.freeze([
   { id: 'storm', name: '雷云', desc: '悬停在云海间的雷暴云，蓄力后会在你头顶劈下闪电。' },
   { id: 'boss_sky', name: '苍穹巨鹏', desc: '第四章 Boss：俯冲、羽刃、飓风冲锋、雷击与旋风。' },
   { id: 'echo', name: '残响之灵', desc: '游荡在生命源境回廊里的归寂残响，蓄力后吐出追踪的残响弹。' },
-  { id: 'boss_eon', name: '归寂之影 · EON', desc: '终章 Boss：归寂坠击、归寂回响、归寂横扫与侵蚀领域；半血后进入二阶段。' },
+  { id: 'boss_eon', name: '枯寂 · THE WITHERING', desc: '终章 Boss：四力失衡后自然产生的回声，不是谁制造出来的怪物；会归寂坠击、归寂回响、归寂横扫与侵蚀领域，半血后进入二阶段。' },
 ]);
 
 export const BADGES = Object.freeze([
@@ -424,7 +424,7 @@ export const BADGES = Object.freeze([
   { id: 'sky_clear', name: '苍穹征服者', desc: '击败苍穹巨鹏，通关苍穹之境。' },
   { id: 'four_forces', name: '四力共鸣', desc: '通关四大世界，让生命循环重新流动。' },
   { id: 'all_companions', name: '伙伴同行', desc: '苔苔、霜霜、焰焰、云云四位伙伴全部加入队伍。' },
-  { id: 'genesis_clear', name: '归寂回响', desc: '直面归寂之影 EON，通关终章「生命源境」。' },
+  { id: 'genesis_clear', name: '归寂回响', desc: '与四位守护者并肩面对枯寂，通关终章「生命源境」，让归寂 EON 归位。' },
 ]);
 
 export function hasBadge(save, id) {

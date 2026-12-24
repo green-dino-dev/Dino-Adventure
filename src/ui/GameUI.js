@@ -4,7 +4,28 @@
 import { FRUIT_TOTAL } from '../game/config.js';
 import { ViewportManager } from './ViewportManager.js';
 import { getLevelDef, listLevels } from '../game/levels/Levels.js';
-import { COMPANIONS, joinedCompanionIds, getCompanionState } from '../game/Companions.js';
+import {
+  COMPANIONS,
+  PARTY_LIMIT,
+  drawCompanion,
+  getCompanionState,
+  getParty,
+  joinedCompanionIds,
+  partyNames,
+  togglePartyMember,
+} from '../game/Companions.js';
+import {
+  ALL_DIALOGUE_IDS,
+  COMPANION_EPILOGUES,
+  DIALOGUE_CATEGORIES,
+  DIALOGUE_TOTAL,
+  ENDING_FINAL_LINE,
+  EON_LORE,
+  WORLD_LORE,
+  countSeenDialogues,
+  listDialogues,
+  speakerOf,
+} from '../game/Dialogues.js';
 import { drawDino } from '../game/entities/Dinosaur.js';
 import {
   WORLDS,
@@ -87,6 +108,9 @@ export class GameUI {
       'touch-controls', 'overlay-pause', 'btn-resume', 'btn-restart', 'btn-pause-home',
       'overlay-result', 'result-panel', 'result-kicker', 'result-title', 'result-desc', 'result-stats',
       'result-score', 'result-stars', 'result-unlock', 'btn-result-retry', 'btn-result-home', 'btn-result-next',
+      'result-companion', 'ending-epilogue',
+      'dialog', 'dialog-box', 'dialog-name', 'dialog-role', 'dialog-text', 'dialog-progress',
+      'dialog-next', 'dialog-avatar', 'dialog-glyph', 'dialog-avatar-wrap',
       'overlay-adventure', 'adv-title', 'adv-kicker', 'adv-wallet', 'adv-evo-chip', 'adv-body',
       'overlay-help', 'overlay-settings', 'overlay-confirm', 'btn-confirm-reset',
       'set-sfx', 'set-sfx-val', 'set-music', 'set-music-val', 'set-muted', 'btn-settings-done', 'btn-reset-save',
@@ -185,6 +209,18 @@ export class GameUI {
       btnResultRetry: this._els['btn-result-retry'],
       btnResultHome: this._els['btn-result-home'],
       btnResultNext: this._els['btn-result-next'],
+      resultCompanion: this._els['result-companion'],
+      endingEpilogue: this._els['ending-epilogue'],
+      dialog: this._els.dialog,
+      dialogBox: this._els['dialog-box'],
+      dialogName: this._els['dialog-name'],
+      dialogRole: this._els['dialog-role'],
+      dialogText: this._els['dialog-text'],
+      dialogProgress: this._els['dialog-progress'],
+      dialogNext: this._els['dialog-next'],
+      dialogAvatar: this._els['dialog-avatar'],
+      dialogGlyph: this._els['dialog-glyph'],
+      dialogAvatarWrap: this._els['dialog-avatar-wrap'],
       overlayHelp: this._els['overlay-help'],
       overlaySettings: this._els['overlay-settings'],
       overlayConfirm: this._els['overlay-confirm'],
@@ -270,6 +306,7 @@ export class GameUI {
   }
 
   _hideAllOverlays() {
+    this.hideDialog();
     this.els.overlayPause.classList.add('hidden');
     this.els.overlayResult.classList.add('hidden');
     this.els.overlayAdventure?.classList.add('hidden');
@@ -352,6 +389,7 @@ export class GameUI {
   enterGameplay() {
     this._blurActive();
     this._clearTransient();
+    this.hideDialog();
     this.els.stage.dataset.screen = 'playing';
     this.els.menu.classList.add('hidden');
     this._hideAllOverlays();
@@ -698,6 +736,7 @@ export class GameUI {
 
   showPause() {
     this._clearTransient();
+    this.hideDialog();
     this.els.stage.dataset.screen = 'paused';
     this.els.touch.classList.add('hidden');
     this.els.overlayPause.classList.remove('hidden');
@@ -713,6 +752,71 @@ export class GameUI {
     this.els.stage.dataset.screen = 'playing';
     this._blurActive();
     this.setTouchVisible(true);
+  }
+
+  // ================================================================== 5.0 心声回响：对话框
+
+  /**
+   * 显示一行对话（非阻塞：游戏世界继续运行，按 E 或点击对话框可立即推进）。
+   * info: { key, name, role, color, glow, kind, glyph, text, index, total, dialogId, title, category }
+   */
+  showDialogLine(info) {
+    const wrap = this.els.dialog;
+    const box = this.els.dialogBox;
+    if (!wrap || !box || !info) return;
+    wrap.classList.remove('hidden');
+    wrap.dataset.speaker = info.key || 'narrator';
+    wrap.dataset.kind = info.kind || 'narrator';
+    wrap.dataset.dialogId = info.dialogId || '';
+    wrap.dataset.category = info.category || 'story';
+    wrap.style.setProperty('--d-color', info.color || '#ffd166');
+    wrap.style.setProperty('--d-glow', info.glow || '#fff0b8');
+    if (this.els.dialogName) this.els.dialogName.textContent = info.name || '旁白';
+    if (this.els.dialogRole) this.els.dialogRole.textContent = info.role || '';
+    if (this.els.dialogText) this.els.dialogText.textContent = info.text || '';
+    if (this.els.dialogProgress) this.els.dialogProgress.textContent = `${(info.index ?? 0) + 1} / ${info.total ?? 1}`;
+    if (this.els.dialogNext) this.els.dialogNext.textContent = (info.index ?? 0) < (info.total ?? 1) - 1 ? '继续 ▸' : '好的 ✓';
+    box.classList.remove('is-in');
+    void box.offsetWidth;
+    box.classList.add('is-in');
+    this._drawDialogAvatar(info);
+  }
+
+  hideDialog() {
+    const wrap = this.els?.dialog;
+    if (!wrap) return;
+    wrap.classList.add('hidden');
+    delete wrap.dataset.dialogId;
+    delete wrap.dataset.speaker;
+    if (this.els.dialogName) this.els.dialogName.textContent = '';
+    if (this.els.dialogText) this.els.dialogText.textContent = '';
+    if (this.els.dialogProgress) this.els.dialogProgress.textContent = '';
+  }
+
+  /** 对话框头像：伙伴与豆豆用像素画；守护者与旁白用印章式字形。 */
+  _drawDialogAvatar(info) {
+    const canvas = this.els.dialogAvatar;
+    const glyph = this.els.dialogGlyph;
+    const wrap = this.els.dialogAvatarWrap;
+    if (!canvas || !wrap) return;
+    const kind = info.kind || 'narrator';
+    const pixelDraw = kind === 'companion' || kind === 'dino';
+    wrap.classList.toggle('is-glyph', !pixelDraw);
+    if (!pixelDraw) {
+      if (glyph) glyph.textContent = info.glyph || '✦';
+      const ctx = canvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    if (kind === 'companion') {
+      drawCompanion(ctx, info.key, 32, 54, 0.65, 1, 2, { phase: 0 });
+    } else {
+      drawDino(ctx, 32, 60, { p: 2, facing: 1, state: 'idle', time: 0.4, evo: Number(this.save?.evo) || 1 });
+    }
   }
 
   // ================================================================== 结算
@@ -739,6 +843,7 @@ export class GameUI {
     panel.classList.toggle('is-lose', !won);
     panel.classList.toggle('is-finale', Boolean(won && isGenesis));
     panel.classList.toggle('has-next', Boolean(won && result.nextUnlocked && result.nextLevelId));
+    panel.classList.toggle('has-companion', Boolean(won && result.companion && result.companion.joined));
 
     this._resultNextLevel = won && result.nextUnlocked && result.nextLevelId ? result.nextLevelId : null;
 
@@ -753,8 +858,8 @@ export class GameUI {
         ? '小恐龙豆豆乘着气流穿过云海与漂浮群岛，在苍穹遗迹击败了苍穹巨鹏，穿过天空圣境之门，四力重新相连，还顺手找到了隐藏宝箱！'
         : '小恐龙豆豆乘着气流穿过云海与漂浮群岛，在苍穹遗迹击败了苍穹巨鹏，穿过天空圣境之门，四力重新相连，初生纪元的天空重现晴朗。';
       const genesisDesc = result.chestOpened
-        ? '小恐龙豆豆带着四位伙伴穿过寂静回廊与回响之径，在生命源核前击败了归寂之影 EON，穿过新生之门，让四力重归循环，还顺手找到了隐藏宝箱！'
-        : '小恐龙豆豆带着四位伙伴穿过寂静回廊与回响之径，在生命源核前击败了归寂之影 EON，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。';
+        ? '小恐龙豆豆带着同行的伙伴穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩让枯寂 · THE WITHERING 平息，穿过新生之门，让四力重归循环，还顺手找到了隐藏宝箱！'
+        : '小恐龙豆豆带着同行的伙伴穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩让枯寂 · THE WITHERING 平息，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。';
       this.els.resultKicker.textContent = isIce || isVolcano || isSky || isGenesis ? (isGenesis ? 'FINALE CLEAR' : 'STAGE CLEAR') : 'ADVENTURE COMPLETE';
       this.els.resultTitle.textContent = isGenesis ? '终章通关！' : isSky ? '天空通关！' : isVolcano ? '火山通关！' : isIce ? '洞穴通关！' : '冒险成功！';
       this.els.resultDesc.textContent = isGenesis
@@ -825,6 +930,25 @@ export class GameUI {
         unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">已通关</span>可重玩本关刷新星级与最佳成绩</div>';
       }
       this.els.resultUnlock.innerHTML = `${unlockMain}<div class="unlock-note">本次拾取 ${result.coins} 金币已计入钱包 · 当前钱包 ${result.wallet ?? 0}</div>${badgeHtml}`;
+      // 5.0 心声回响：新伙伴加入时，让它在结算单上说第一句话（小传 + 口头禅 + 同行说明）
+      if (this.els.resultCompanion) {
+        const comp = result.companion;
+        if (comp && comp.joined) {
+          this.els.resultCompanion.className = 'result-companion';
+          this.els.resultCompanion.dataset.companion = comp.id || '';
+          this.els.resultCompanion.innerHTML = `
+            <span class="result-companion-orb" style="--c:${comp.color || '#63cf5c'}" aria-hidden="true"></span>
+            <div class="result-companion-body">
+              <div class="result-companion-head"><span class="unlock-badge">新伙伴加入</span><strong>${comp.name} <small>${comp.en} · ${comp.title || ''}</small></strong><em>${comp.force || ''}</em></div>
+              <p class="result-companion-quote">“${comp.quote || ''}”</p>
+              <span class="result-companion-note">已加入队伍${comp.inParty ? '并安排同行' : '（可在「伙伴」手册调整同行）'} · 每次出发最多带 ${PARTY_LIMIT} 位伙伴同行</span>
+            </div>`;
+        } else {
+          this.els.resultCompanion.className = 'result-companion hidden';
+          this.els.resultCompanion.innerHTML = '';
+          delete this.els.resultCompanion.dataset.companion;
+        }
+      }
     } else {
       this.els.resultKicker.textContent = 'ADVENTURE FAILED';
       this.els.resultTitle.textContent = '游戏结束';
@@ -840,6 +964,10 @@ export class GameUI {
         <span>下一次一定能走得更远！</span>
       `;
       this.els.resultUnlock.innerHTML = `<div class="unlock-note">本次拾取的金币 +${result.walletGained ?? result.coins ?? 0} 已存入钱包（当前 ${this.save.wallet ?? 0}）</div>`;
+      if (this.els.resultCompanion) {
+        this.els.resultCompanion.className = 'result-companion hidden';
+        this.els.resultCompanion.innerHTML = '';
+      }
       this.els.btnResultRetry.textContent = '重新挑战';
       this.els.btnResultHome.textContent = '返回主菜单';
     }
@@ -879,12 +1007,23 @@ export class GameUI {
     if (!this.els.overlayEnding) return;
     this.els.overlayResult?.classList.add('hidden');
     this.els.stage.dataset.screen = 'ending';
+    const ownedList = joinedCompanionIds(this.save);
+    const owned = new Set(ownedList);
     if (this.els.endingCompanions) {
-      const owned = new Set(joinedCompanionIds(this.save));
       this.els.endingCompanions.innerHTML = COMPANIONS.map((c) => {
         const joined = owned.has(c.id);
-        return `<span class="ending-companion ${joined ? 'is-joined' : ''}" style="--c:${c.color}"><i>${c.name}</i><small>${c.en}</small></span>`;
+        return `<span class="ending-companion ${joined ? 'is-joined' : ''}" style="--c:${c.color}" title="${joined ? '已同行' : '未相遇'}"><i>${c.name}</i><small>${c.en}</small></span>`;
       }).join('');
+    }
+    // 5.0 心声回响：结局里补上每位同行伙伴的「后来」，以及整个初生纪元的落点
+    if (this.els.endingEpilogue) {
+      const items = COMPANIONS.filter((c) => owned.has(c.id))
+        .map(
+          (c) =>
+            `<div class="ending-epilogue-item" data-companion="${c.id}" style="--c:${c.color}"><span class="ending-epilogue-orb" aria-hidden="true"></span><p><b>${c.name}</b>${COMPANION_EPILOGUES[c.id] || ''}</p></div>`
+        )
+        .join('');
+      this.els.endingEpilogue.innerHTML = `${items}<p class="ending-final">${ENDING_FINAL_LINE}</p>`;
     }
     this.els.overlayEnding.classList.remove('hidden');
     this.audio.ending?.();
@@ -1097,6 +1236,14 @@ export class GameUI {
       els.overlaySettings.classList.remove('hidden');
     });
 
+    // 5.0 对话框：点击对话框（或「继续 ▸」）立即推进当前台词；不阻塞游戏世界
+    els.dialogBox?.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.audio.click();
+      this.game.advanceDialog?.();
+    });
+
     // HUD
     els.btnPause.addEventListener('click', () => {
       this._blurActive();
@@ -1257,6 +1404,7 @@ export class GameUI {
       evo: ['EVOLUTION', '进化'],
       codex: ['COLLECTION', '收藏'],
       companions: ['COMPANIONS', '伙伴'],
+      story: ['STORY BOOK', '故事'],
     }[tab] || ['WORLD MAP', '世界地图'];
     if (this.els.advKicker) this.els.advKicker.textContent = meta[0];
     if (this.els.advTitle) this.els.advTitle.textContent = meta[1];
@@ -1270,6 +1418,7 @@ export class GameUI {
     else if (tab === 'evo') this.els.advBody.innerHTML = this._advEvoHtml();
     else if (tab === 'codex') this.els.advBody.innerHTML = this._advCodexHtml();
     else if (tab === 'companions') this.els.advBody.innerHTML = this._advCompanionsHtml();
+    else if (tab === 'story') this.els.advBody.innerHTML = this._advStoryHtml();
     else this.els.advBody.innerHTML = this._advMapHtml();
     if (tab === 'evo') this._startEvoPreview();
     else this._stopEvoPreview();
@@ -1307,7 +1456,7 @@ export class GameUI {
     }).join('');
     return `
       <div class="world-route">${nodes}</div>
-      <p class="adv-foot">四力共鸣：通关一个世界即可点亮对应的自然共鸣，并解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。集齐四力后终章「生命源境」开启——带上同行的伙伴，去面对归寂之影 EON。</p>
+      <p class="adv-foot">四力共鸣：通关一个世界即可点亮对应的自然共鸣，并解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。集齐四力后终章「生命源境」开启——带上同行的伙伴，与四位守护者并肩，让枯寂平息、让归寂 EON 归位。</p>
     `;
   }
 
@@ -1475,34 +1624,110 @@ export class GameUI {
       </div>`;
   }
 
-  /** 4.0 伙伴手册：四位伙伴的来历、同行助力与加入状态。 */
+  /** 4.0 / 5.0 伙伴手册：四位伙伴的来历、小传、同行助力与「同行 / 待命」切换（最多 2 位同行）。 */
   _advCompanionsHtml() {
     const save = this.save;
     const list = getCompanionState(save);
     const joined = list.filter((c) => c.joined).length;
+    const party = getParty(save);
+    const partySet = new Set(party);
     const cards = list
       .map((c) => {
+        const inParty = partySet.has(c.id);
         const aidMeta = c.aid.key === 'jump' ? '常驻' : `冷却 ${c.aid.cooldown} 秒`;
+        const tag = !c.joined ? '未相遇' : inParty ? '同行中' : '待命';
+        const cls = !c.joined ? 'is-off' : inParty ? 'is-joined is-party' : 'is-joined is-resting';
+        const actionBtn = c.joined
+          ? `<button class="btn ${inParty ? 'btn-secondary' : 'btn-primary'} companion-party-btn" data-adv-action="toggle-party" data-companion="${c.id}" type="button" aria-pressed="${inParty}">${inParty ? '同行中 · 点此回营火' : '邀请同行'}</button>`
+          : '<button class="btn btn-ghost companion-party-btn" type="button" disabled>尚未相遇</button>';
         return `
-        <div class="companion-card ${c.joined ? 'is-joined' : 'is-off'}" data-companion="${c.id}" style="--c:${c.color};--c-glow:${c.glow}">
+        <div class="companion-card ${cls}" data-companion="${c.id}" data-party="${inParty ? 'true' : 'false'}" style="--c:${c.color};--c-glow:${c.glow}">
           <div class="companion-head">
             <span class="companion-orb" aria-hidden="true"></span>
             <div class="companion-name"><strong>${c.name}</strong><span>${c.en} · ${c.title}</span></div>
-            <span class="companion-tag">${c.joined ? '已同行' : '未相遇'}</span>
+            <span class="companion-tag">${tag}</span>
           </div>
           <p class="companion-desc">${c.joined ? c.desc : '在旅途中与它相遇之后，它会愿意陪你一起走向生命的源头。'}</p>
+          ${c.joined ? `<p class="companion-story">${c.story}</p><p class="companion-quote">“${c.quote}”</p>` : ''}
           <div class="companion-aid">
             <div class="companion-aid-head"><b>${c.aid.name}</b><span>${c.force} · ${aidMeta}</span></div>
             <p>${c.aid.desc}</p>
           </div>
-          <div class="companion-join ${c.joined ? 'is-done' : ''}">${c.joined ? '✓ 伙伴已加入队伍，将在终章同行' : c.join}</div>
+          <div class="companion-join ${c.joined ? 'is-done' : ''}">${c.joined ? '✓ 已加入队伍' : c.join}</div>
+          <div class="companion-party">${actionBtn}</div>
         </div>`;
       })
       .join('');
+    const names = partyNames(party);
     return `
-      <div class="companions-summary"><span class="unlock-badge">伙伴同行</span><strong>${joined} / ${list.length}</strong> 位伙伴已加入队伍 · 他们会在终章「生命源境」中跟随豆豆并给予助力</div>
+      <div class="companions-summary"><span class="unlock-badge">伙伴同行</span><div class="companions-summary-body"><strong>${joined} / ${list.length}</strong> 位伙伴已相遇 · 同行 <strong>${party.length} / ${PARTY_LIMIT}</strong>（${names || '暂无'}）<span>每次出发最多带 ${PARTY_LIMIT} 位伙伴同行；她们会在每个世界跟随、对话，并在终章「生命源境」中给予助力。</span></div></div>
       <div class="companions-grid">${cards}</div>
-      <p class="adv-foot">通关微光森林、冰雪洞穴、远古火山、苍穹之境后，苔苔、霜霜、焰焰、云云会依次加入队伍；云云的「风之托举」让豆豆在任意关卡都能三段跳。</p>
+      <p class="adv-foot">通关微光森林、冰雪洞穴、远古火山、苍穹之境后，苔苔、霜霜、焰焰、云云会依次加入队伍并自动安排同行；与云云同行时豆豆可三段跳。在「伙伴」页可随时更换同行的至多两只伙伴，伙伴的故事与对话可在「故事」页回看。</p>
+    `;
+  }
+
+  /** 5.0 故事册：世界篇章 + 守护者故事 + 对话回顾（世界旁白 / 区域见闻 / 伙伴对话 / 守护者三段故事）。 */
+  _advStoryHtml() {
+    const save = this.save;
+    const seen = new Set(Array.isArray(save.dialogSeen) ? save.dialogSeen : []);
+    const seenCount = countSeenDialogues(save);
+    const worldCards = WORLD_LORE.map((w) => {
+      const boss = w.boss;
+      const bossIds = ['intro', 'phase2', 'outro'].map((p) => `boss_${boss.code}_${p}`).filter((id) => ALL_DIALOGUE_IDS.includes(id));
+      const bossSeen = bossIds.filter((id) => seen.has(id)).length;
+      return `
+        <article class="lore-card" data-world="${w.id}" style="--c:${w.color};--c-glow:${w.glow}">
+          <header class="lore-head">
+            <span class="lore-chapter">${w.chapter}</span>
+            <strong class="lore-name">${w.name}</strong>
+            <em class="lore-en">${w.en} · ${w.force}</em>
+          </header>
+          <p class="lore-story">${w.story}</p>
+          <div class="lore-boss" data-boss="${boss.code}">
+            <div class="lore-boss-head"><span class="unlock-badge">守护者故事</span><strong>${boss.name}</strong><em>${boss.epithet}</em><span class="lore-boss-progress">对话 ${bossSeen}/3</span></div>
+            <p class="lore-boss-story">${boss.story}</p>
+            <blockquote class="lore-boss-quote">“${boss.quote}”</blockquote>
+          </div>
+        </article>`;
+    }).join('');
+    const archive = listDialogues()
+      .map((d) => {
+        const on = seen.has(d.id);
+        const linesHtml = on
+          ? d.lines
+              .map((l) => {
+                const sp = speakerOf(l.who);
+                return `<p class="dialog-line" data-who="${l.who}"><b style="color:${sp.color}">${sp.name}</b><span>${l.text}</span></p>`;
+              })
+              .join('')
+          : '<p class="dialog-locked">尚未触发——继续冒险，在旅途中收录这段对话。</p>';
+        return `
+        <details class="dialog-entry ${on ? 'is-unlocked' : 'is-locked'}" data-dialog="${d.id}">
+          <summary><span class="dialog-cat">${DIALOGUE_CATEGORIES[d.category] || '故事'}</span><strong>${d.title}</strong><em>${on ? '已收录' : '尚未触发'}</em></summary>
+          <div class="dialog-lines">${linesHtml}</div>
+        </details>`;
+      })
+      .join('');
+    return `
+      <div class="storybook-summary">
+        <span class="unlock-badge">故事册</span>
+        <div class="companions-summary-body"><strong>已收录对话 ${seenCount} / ${DIALOGUE_TOTAL}</strong><span>与伙伴交谈、倾听守护者、踏入新的区域时，故事会自动收录在这里，随时可以回看。</span></div>
+      </div>
+      <h3 class="evo-h">世界篇章 · WORLD LORE</h3>
+      <div class="lore-grid">${worldCards}</div>
+      <h3 class="evo-h">第五种力量 · THE FIFTH FORCE</h3>
+      <article class="eon-card" data-eon="eon" style="--c:${EON_LORE.color};--c-glow:${EON_LORE.glow}">
+        <header class="lore-head">
+          <span class="lore-chapter">归寂</span>
+          <strong class="lore-name">${EON_LORE.name}</strong>
+          <em class="lore-en">${EON_LORE.en}</em>
+        </header>
+        <p class="lore-story">${EON_LORE.story}</p>
+        <blockquote class="lore-boss-quote">“${EON_LORE.quote}”</blockquote>
+      </article>
+      <h3 class="evo-h">对话回顾 · DIALOGUES</h3>
+      <div class="dialog-archive">${archive}</div>
+      <p class="adv-foot">枯寂不是敌人，也不是谁制造出来的怪物——它是四位守护者放不下执念、四力失衡之后自然产生的回声。愿意倾听，是这场冒险真正的钥匙。</p>
     `;
   }
 
@@ -1594,6 +1819,24 @@ export class GameUI {
       }
       this._closeModal('adventure');
       this.game.newGame(id);
+      return;
+    }
+    // 5.0 心声回响：切换某位伙伴的「同行 / 待命」（每次出发最多 2 位同行）
+    if (action === 'toggle-party') {
+      const id = el.dataset.companion;
+      const res = togglePartyMember(save, id);
+      if (!res.ok) {
+        if (res.reason === 'full') this.toast(`最多只能带 ${PARTY_LIMIT} 位伙伴同行——先让一位回营火休息吧`, 'warn', 2400);
+        else if (res.reason === 'min') this.toast('至少留一位伙伴同行吧，路上好有个照应', 'info', 2300);
+        else this.toast('还没有与这位伙伴相遇', 'info', 2200);
+        return;
+      }
+      this.saveSystem.save(save);
+      this.audio.checkpoint?.();
+      const changed = COMPANIONS.find((c) => c.id === id);
+      const added = res.party.includes(id);
+      this.toast(added ? `${changed?.name || '伙伴'} 加入同行：${partyNames(res.party)}（${res.party.length}/${PARTY_LIMIT}）` : `${changed?.name || '伙伴'} 回营火休息：同行 ${partyNames(res.party)}（${res.party.length}/${PARTY_LIMIT}）`, 'success', 2300);
+      this._renderAdventure();
       return;
     }
     if (action === 'evolve') {

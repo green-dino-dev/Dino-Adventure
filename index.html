@@ -9,10 +9,10 @@
     <meta name="theme-color" content="#12372a" />
     <meta
       name="description"
-      content="Dino Adventure 4.0 · EON 归寂回响 —— 一款原创的像素奇幻史前世界横版冒险网页游戏。和小恐龙豆豆一起穿越远古翡翠森林、永冻冰川、烈焰火山、苍穹之境与生命源境，与四位伙伴同行，在归寂之影面前让四力重归循环。"
+      content="Dino Adventure 5.0 · 心声回响 —— 一款原创的像素奇幻史前世界横版冒险网页游戏。和小恐龙豆豆一起穿越微光森林、冰雪洞穴、远古火山、苍穹之境与生命源境，与最多两只同行伙伴边走边聊，帮四位守护者找回初心，与重新成为伙伴的他们一起面对失衡的回声「枯寂」，让四力与归寂 EON 重归循环。"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Dino Adventure · EON 归寂回响</title>
+    <title>Dino Adventure · 心声回响</title>
   </head>
   <body>
     <div id="viewport">
@@ -23,12 +23,12 @@
         <!-- ============================== 首页 ============================== -->
         <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
           <div class="menu-panel">
-            <div class="version-chip"><span class="chip-dot"></span>4.0 · EON 归寂回响</div>
+            <div class="version-chip"><span class="chip-dot"></span>5.0 · 心声回响</div>
             <h1 class="logo" aria-label="Dino Adventure">
               <span class="logo-line logo-dino">DINO</span>
               <span class="logo-line logo-adventure">ADVENTURE</span>
             </h1>
-            <p class="logo-cn">小恐龙的大冒险 · 归寂回响</p>
+            <p class="logo-cn">小恐龙的大冒险 · 心声回响</p>
             <p class="logo-tagline">EON — A Tiny Dinosaur, A Big Adventure.</p>
 
             <div class="menu-profile" aria-label="成长信息">
@@ -146,6 +146,25 @@
         <!-- ============================== 提示条 ============================== -->
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+        <!-- ============================== 心声回响 · 对话框（5.0，非阻塞） ============================== -->
+        <div id="dialog" class="dialog hidden" data-kind="narrator" aria-live="polite" aria-label="对话">
+          <div id="dialog-box" class="dialog-box" role="button" aria-label="对话框：按 E 或点击继续">
+            <div id="dialog-avatar-wrap" class="dialog-avatar-wrap" aria-hidden="true">
+              <canvas id="dialog-avatar" width="64" height="64"></canvas>
+              <span id="dialog-glyph" class="dialog-glyph">✦</span>
+            </div>
+            <div class="dialog-main">
+              <div class="dialog-head">
+                <strong id="dialog-name" class="dialog-name">旁白</strong>
+                <span id="dialog-role" class="dialog-role"></span>
+                <span id="dialog-progress" class="dialog-progress">1 / 2</span>
+              </div>
+              <p id="dialog-text" class="dialog-text"></p>
+              <span id="dialog-next" class="dialog-next">继续 ▸</span>
+            </div>
+          </div>
+        </div>
+
         <!-- ============================== 触屏控制 ============================== -->
         <div id="touch-controls" class="touch-controls hidden" aria-label="触屏操作按钮">
           <div class="touch-left">
@@ -176,10 +195,11 @@
             <h2 id="story-title">创世源核 · 四力与枯寂</h2>
             <div class="story-scroll">
               <p>在时间开始之前，宇宙的中心悬浮着一枚<b>创世源核</b>。它释放出四种平等的原初之力：<b>VERDANT 生命</b>、<b>GLACIA 寒冰</b>、<b>IGNIS 火焰</b>与<b>AETHER 天空</b>。四力没有高低，世界的繁荣来自它们的平衡与连接。</p>
-              <p>初醒、繁盛、分离……当四力之间的流动渐渐减弱，<b>枯寂（THE WITHERING）</b>降临了：森林停止生长，冰晶失去光芒，岩浆不再流动，浮空岛一片片碎裂，生态之间失去了联系。</p>
+              <p>初醒、繁盛、分离……四位守护者各自深爱着世界，却渐渐把「守护」攥成了执念：森林古树守护者 <b>ROOTGUARD</b> 不让任何一片叶子凋零，永冻冰川守护者 <b>FROST TITAN</b> 把时间冻在过去，烈焰火山守护者 <b>MAGMA BEAST</b> 一心追求更猛的火焰，苍穹守护者 <b>SKY SENTINEL</b> 要所有生命遵循同一秩序。四力之间的联系一点点瓦解，<b>枯寂（THE WITHERING）</b>便作为失衡的回声自然产生了：森林停止轮转，冰晶失去光芒，岩浆不再流动，浮空岛一片片碎裂。</p>
               <p>在翡翠森林的心脏，一颗生命之种悄悄苏醒。一只名叫<b>豆豆</b>的小恐龙——被称作「THE LITTLE ONE」——诞生了。它天生能感知生命之间的联系，并在旅途中觉醒对四力的<b>共鸣</b>：生命的萌芽、寒冰的记忆、火焰的勇气、天空的梦想。</p>
               <p>现在，豆豆将穿越 <b>VERDANTIA 远古翡翠森林</b>、<b>GLACIERA 永冻冰川</b>、<b>IGNISIA 烈焰火山</b>与 <b>AETHERIA 苍穹之境</b>，寻回失落的生命之种、冰封记忆、熔岩之心与天空之心，让四力重新连接。而在旅途的尽头，<b>生命源境</b>的寂静之门正等待被再次推开……</p>
-              <p>可很少有人知道，<b>归寂（EON）</b>——一切循环终末的寂静回响——正潜伏在生命源核的深处。一路上相遇的伙伴<b>苔苔、霜霜、焰焰、云云</b>会记住豆豆的每一次援手；当终章的门打开，他们会跟在豆豆身边，一起走向那场与归寂的最终对望。</p>
+              <p>而在循环的尽头，还有第五种力量——<b>归寂（EON）</b>：终结、沉静、遗忘、休眠，以及结束之后的新生。它从来不是邪恶，不是世界的错误，更不是枯寂的制造者；只是四力失衡的回声越来越响，连归寂也被卷了进去。一路上相遇的伙伴<b>苔苔、霜霜、焰焰、云云</b>会记住豆豆的每一次援手：每次出发，豆豆可以带上其中至多两位同行，一路交谈、并肩成长。</p>
+              <p>四位守护者都困在自己的执念里：怕生命消失、怕记忆消失、怕不再强大、怕世界混乱。当豆豆帮他们找回初心——爱不是占有而是成全，珍惜过去不意味着拒绝未来，真正的强大是愿意给予，和平是允许不同生命共同存在——他们终将重新成为豆豆的伙伴，与豆豆和四位伙伴一起面对枯寂，让四力重新连接，让归寂 EON 回到循环里该在的位置。</p>
             </div>
             <div class="story-chapters">
               <span><b>第一章</b> 远古翡翠森林</span>
@@ -219,6 +239,7 @@
             <div id="result-stats" class="result-stats"></div>
             <div id="result-score" class="result-score"></div>
             <div id="result-unlock" class="result-unlock"></div>
+            <div id="result-companion" class="result-companion hidden" aria-live="polite"></div>
             <div class="panel-actions panel-actions-row">
               <button id="btn-result-next" class="btn btn-primary hidden" type="button">继续冒险</button>
               <button id="btn-result-retry" class="btn btn-primary" type="button">重新挑战</button>
@@ -235,8 +256,9 @@
             <h2 id="ending-title" class="ending-title">爱，是生命最伟大的进化</h2>
             <p class="ending-en">LOVE IS THE GREATEST EVOLUTION.</p>
             <div id="ending-companions" class="ending-companions" aria-label="同行的伙伴"></div>
-            <p class="ending-text">归寂之影散去了。寂静回廊里重新回荡起四种力量的心跳——原来归寂从不是终点，它只是提醒生命：别忘了彼此相连。</p>
-            <p class="ending-text">豆豆回头看了看一路同行的苔苔、霜霜、焰焰和云云。它终于明白：四力让世界运转，而让生命值得延续的，是愿意并肩走向源头的那份心意。</p>
+            <p class="ending-text">枯寂散去了。寂静回廊里重新回荡起四种力量的心跳，归寂 EON 也回到了循环之中——原来归寂从不是终点，它只是提醒生命：结束之后，总有新的开始。</p>
+            <p class="ending-text">豆豆回头看了看一路同行的苔苔、霜霜、焰焰和云云，还有找回初心的四位守护者。它终于明白：四力让世界运转，而让生命值得延续的，是愿意并肩走向源头的那份心意。</p>
+            <div id="ending-epilogue" class="ending-epilogue" aria-label="伙伴的后来"></div>
             <p class="ending-now">现在，轮到你了。</p>
             <div class="panel-actions panel-actions-row">
               <button id="btn-ending-explore" class="btn btn-secondary" type="button"><span class="btn-main">重游终章</span><span class="btn-en">REPLAY</span></button>
@@ -265,6 +287,7 @@
               <button class="adv-tab" data-tab="evo" type="button" role="tab" aria-selected="false">进化</button>
               <button class="adv-tab" data-tab="codex" type="button" role="tab" aria-selected="false">收藏</button>
               <button class="adv-tab" data-tab="companions" type="button" role="tab" aria-selected="false">伙伴</button>
+              <button class="adv-tab" data-tab="story" type="button" role="tab" aria-selected="false">故事</button>
             </div>
             <div id="adv-body" class="adv-body"></div>
           </div>
@@ -300,6 +323,11 @@
                 <div class="help-desc">近距离横扫并带出冲击波，击败巡逻的史莱姆与蝙蝠，还能打落金币。</div>
               </div>
               <div class="help-item">
+                <div class="help-keys"><span class="key">E</span><span class="key-or">/</span><span class="key">点击对话框</span></div>
+                <div class="help-label">对话 · 心声</div>
+                <div class="help-desc">旅途中伙伴、守护者与世界见闻会以对话框出现：按 E 或点击对话框可立即读到下一句，不打断冒险；已收录的对话与故事可在手册「故事」页回看。</div>
+              </div>
+              <div class="help-item">
                 <div class="help-keys"><span class="key">K</span></div>
                 <div class="help-label">火焰吐息</div>
                 <div class="help-desc">向面朝方向发射火球，可以远程消耗敌人，也能融化冰雪洞穴里的冰块；进化 Lv.2 化作碧焰弹，Lv.3 化作冰火双色的霜焰弹。</div>
@@ -330,8 +358,9 @@
               <span>远古火山：地面裂缝泛红后地脉喷口会喷出烈焰；掉进熔岩池会烫伤并被弹回岸边；熔岩巨龙会跳砸、烈焰吐息、冲锋、熔岩弹幕与地脉喷发</span>
               <span>苍穹之境：跳上浮空岛，走进上升气流会被托着往上飞（可摘到高处的风之羽）；移动云台会带着你一起走；风灵蓄力后射出风刃，雷云蓄力后落雷会先在地面出现预警圈，走开就能躲过；掉下云海裂谷会扣 1 点生命并回到检查点</span>
               <span>苍穹巨鹏：俯冲（跳起躲开地面冲击）、羽刃（风刃扇形）、飓风冲锋（跳过或上高台）、雷击（离开预警圈）、旋风（远离旋转气柱），趁它硬直用尾击与火球反击</span>
-              <span>生命源境：残响之灵蓄力后会射出追踪残响弹；归寂之影 EON 会归寂坠击（跳上高台躲开冲击）、归寂回响（扇形弹幕）、归寂横扫（跳过，等它撞墙硬直）与侵蚀领域（快速离开紫色预警圈），二阶段招式更快更密</span>
-              <span>伙伴同行：通关森林 / 冰洞 / 火山 / 天空后，苔苔（定时治疗）、霜霜（定时庇护）、焰焰（定时余烬援护）、云云（三段跳）会在终章跟着豆豆一起战斗；可在「伙伴」手册查看</span>
+              <span>生命源境：残响之灵蓄力后会射出追踪残响弹；枯寂 · THE WITHERING 会归寂坠击（跳上高台躲开冲击）、归寂回响（扇形弹幕）、归寂横扫（跳过，等它撞墙硬直）与侵蚀领域（快速离开紫色预警圈），二阶段招式更快更密</span>
+              <span>伙伴同行：通关森林 / 冰洞 / 火山 / 天空后，苔苔、霜霜、焰焰、云云会依次加入队伍并自动安排同行；每次出发最多带两只（可在「伙伴」手册随时更换），同行伙伴会在每个世界跟随并和你说话，在终章「生命源境」还会给出治疗 / 庇护 / 余烬援护 / 三段跳等助力</span>
+              <span>守护者的心声：四位守护者都不是恶人，只是把执念攥得太紧，才让四力失衡、让枯寂作为回声出现——留意他们初醒、二阶段与和解时的对话；在手册「故事」页可以回看世界篇章、守护者故事与已收录的对话</span>
               <span>集齐 8 颗星星果实，别漏掉隐藏宝箱；五章全部通关即可完成「四力共鸣」「伙伴同行」与「归寂回响」的终章旅程</span>
             </div>
 
@@ -368,7 +397,7 @@
               <button id="btn-replay-cinematic" class="btn btn-secondary" type="button">重播开场动画</button>
               <button id="btn-reset-save" class="btn btn-danger-ghost" type="button">重置全部存档</button>
             </div>
-            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录、进行中的冒险与同行的伙伴。当前版本 4.0 · EON 归寂回响。</p>
+            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录、进行中的冒险、同行的伙伴与已收录的故事。当前版本 5.0 · 心声回响。</p>
           </div>
         </div>
 

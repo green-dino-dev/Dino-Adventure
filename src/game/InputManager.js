@@ -15,6 +15,7 @@ const KEY_MAP = {
   KeyJ: 'attack',
   KeyK: 'fire',
   KeyL: 'shield',
+  KeyE: 'dialog',
   Escape: 'pause',
 };
 

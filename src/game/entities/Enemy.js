@@ -133,7 +133,7 @@ export class Enemy {
         this.breathTick = 0;
         this.flap = 0;
       } else if (this.variant === 'eon') {
-        // 终章 Boss「归寂之影 EON」：悬浮在源核之心，四招循环（归寂坠击 → 归寂回响 → 归寂横扫 → 侵蚀领域），半血进入二阶段
+        // 终章 Boss「枯寂 · THE WITHERING」：悬浮在源核之心，四招循环（归寂坠击 → 归寂回响 → 归寂横扫 → 侵蚀领域），半血进入二阶段
         this.x = def.x;
         this.y = def.y;
         this.w = def.w ?? 124;
@@ -1123,7 +1123,7 @@ export class Enemy {
     }
   }
 
-  /** 终章 Boss「归寂之影 EON」：悬浮 / 坠击 / 横扫 / 弹幕 / 侵蚀领域的状态机。 */
+  /** 终章 Boss「枯寂 · THE WITHERING」：悬浮 / 坠击 / 横扫 / 弹幕 / 侵蚀领域的状态机。 */
   _updateEonBoss(dt, game) {
     const player = game.dino;
     const p2 = this.hp <= this.maxHp / 2;
@@ -2077,7 +2077,7 @@ export class Enemy {
     }
   }
 
-  /** 终章 Boss「归寂之影 EON」：源核的反面 —— 紫黑暗影披风 + 裂纹面具 + 胸前被撕裂的四色源核。 */
+  /** 终章 Boss「枯寂 · THE WITHERING」：失衡的回声 —— 紫黑暗影披风 + 裂纹面具 + 胸前被撕裂的四色源核。 */
   _drawEonBoss(ctx, time) {
     const cx = this.x + this.w / 2;
     const footY = this.y + this.h;
@@ -2226,7 +2226,7 @@ export class Enemy {
     R(42, -20 + armLift, 22, 9, C.trim);
     R(58, -12 + armLift, 6, 5, C.trimLight);
 
-    // 胸前的四色源核（EON 的核心是被撕裂的源核）
+    // 胸前的四色源核（枯寂的核心是被撕裂的源核）
     const corePulse = tele ? 1 : 0.6 + 0.22 * Math.sin(time * 4);
     ctx.save();
     ctx.globalAlpha = Math.min(1, 0.32 + corePulse * 0.5);

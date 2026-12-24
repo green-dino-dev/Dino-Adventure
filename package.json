@@ -1,8 +1,8 @@
 {
   "name": "dino-adventure",
   "private": true,
-  "version": "4.0.0",
-  "description": "Dino Adventure 4.0 EON 归寂回响 — 小恐龙的大冒险。一个用 Vite + Canvas 2D 制作的原创像素横版冒险游戏：五大世界（含终章「生命源境」）、归寂之影 EON、伙伴同行、开场动画、四力共鸣与结局「归寂回响」。",
+  "version": "5.0.0",
+  "description": "Dino Adventure 5.0 心声回响 — 小恐龙的大冒险。一个用 Vite + Canvas 2D 制作的原创像素横版冒险游戏：五大世界（含终章「生命源境」）、枯寂 · THE WITHERING、55 段非阻塞对话、伙伴同行（最多 2 位）、守护者故事、故事册、开场动画、四力共鸣与结局「归寂回响」。",
   "type": "module",
   "scripts": {
     "dev": "vite",

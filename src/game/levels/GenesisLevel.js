@@ -2,10 +2,10 @@
 // 与前面四章共用同一套物理、战斗、收集框架，通过关卡状态里的专属字段实现差异化：
 //   - 连续的石板回廊地面（无深坑），沿途布置悬空的「根须台」，需要跳跃 / 二段跳（三段跳）摘取星星果实
 //   - 残响之灵（echo，远程残响弹）与少量苔藓史莱姆把守回廊与回响之径
-//   - 终盘 Boss「归寂之影 EON」（variant:'eon'）：悬浮在源核之心，四招循环
+//   - 终盘 Boss「枯寂 · THE WITHERING」（variant:'eon'，四力失衡的回声）：悬浮在源核之心，四招循环
 //     归寂坠击（slam）→ 归寂回响（burst）→ 归寂横扫（strike）→ 侵蚀领域（field）；半血后进入二阶段提速
 //   - 侵蚀领域（level.erosions）：预警圈 → 喷涌的黑紫色侵蚀柱，跳起或离开即可躲避
-//   - 归寂屏障（barrier）→ 生命源境之门（gate）：击败 EON 后屏障消散，走向新生之门迎来结局
+//   - 归寂屏障（barrier）→ 生命源境之门（gate）：让枯寂平息后屏障消散，走向新生之门迎来结局
 //   - 四位伙伴（苔苔 / 霜霜 / 焰焰 / 云云）在终章跟随豆豆并提供同行助力（另见 Companions.js）
 // 三段节奏：寂静回廊（熟悉残响之灵与根须台）→ 回响之径（连续高台与精英残响）→ 源核之心（Boss 战 → 归寂屏障 → 新生之门）。
 
@@ -17,7 +17,7 @@ export const GENESIS_WORLD_WIDTH = 5600;
 export const GENESIS_REGIONS = Object.freeze([
   { id: 'hall', name: '寂静回廊', en: 'SILENT HALL', desc: '四力交汇之前的寂静之地，残响之灵在廊柱间游荡', start: 0, end: 1900 },
   { id: 'echo', name: '回响之径', en: 'ECHOING PATH', desc: '归寂的回响越来越近，沿着根须与光脉一路向前', start: 1900, end: 3900 },
-  { id: 'core', name: '源核之心', en: 'HEART OF GENESIS', desc: '生命源核就在前方：直面归寂之影 EON，让四力重归循环', start: 3900, end: GENESIS_WORLD_WIDTH },
+  { id: 'core', name: '源核之心', en: 'HEART OF GENESIS', desc: '生命源核就在前方：面对枯寂 · THE WITHERING，让四力重归循环', start: 3900, end: GENESIS_WORLD_WIDTH },
 ]);
 
 export function getGenesisRegionIndex(x) {
@@ -71,7 +71,7 @@ const FRUIT_POSITIONS = [
   { x: 5380, y: 402, where: '生命源境之门' },
 ];
 
-const BARRIER_DEF = { x: 4870, width: 30, top: 56, hint: '归寂屏障挡住了去路，先击败生命源核前的归寂之影！' };
+const BARRIER_DEF = { x: 4870, width: 30, top: 56, hint: '归寂屏障挡住了去路，先让生命源核前的枯寂平息下来！' };
 const GATE_DEF = { x: 5450, w: 132, triggerX: 5496 };
 const BOSS_TRIGGER_X = 3900;
 
@@ -134,7 +134,7 @@ function buildEnemies() {
     { id: 'echo_5', type: 'echo', cx: 2760, cy: 234, range: 340, cooldown: 2.0, hp: 4, drop: 3 },
     { id: 'echo_6', type: 'echo', cx: 3340, cy: 198, range: 340, cooldown: 2.0, hp: 4, drop: 3 },
     { id: 'echo_7', type: 'echo', cx: 3780, cy: 226, range: 330, cooldown: 1.9, hp: 4, drop: 3 },
-    // 终章 Boss：归寂之影 EON（踏入源核之心竞技场后苏醒）
+    // 终章 Boss：枯寂 · THE WITHERING（踏入源核之心竞技场后苏醒）
     {
       id: 'boss', type: 'boss', variant: 'eon',
       x: 4200, y: GROUND_TOP - 144, w: 124, h: 100, hp: 40,

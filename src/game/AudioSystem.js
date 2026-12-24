@@ -202,6 +202,14 @@ export class AudioSystem {
     this._tone({ freq: 620, to: 880, type: 'square', dur: 0.07, vol: 0.07 });
   }
 
+  /** 5.0 对话框：按说话者类型给一声音色柔和的提示音（伙伴清亮、守护者低沉、旁白空灵）。 */
+  dialogBlip(kind = 'dino', boss = false) {
+    if (kind === 'companion') this._tone({ freq: 720, to: 940, type: 'triangle', dur: 0.09, vol: 0.06 });
+    else if (kind === 'boss') this._tone({ freq: 150, to: 108, type: 'sawtooth', dur: 0.16, vol: 0.06 });
+    else if (kind === 'narrator') this._tone({ freq: 520, to: 660, type: 'sine', dur: 0.12, vol: 0.045 });
+    else this._tone({ freq: 560, to: 700, type: 'square', dur: 0.07, vol: 0.05 });
+  }
+
   jump() {
     this._tone({ freq: 310, to: 620, type: 'square', dur: 0.15, vol: 0.11 });
     this._tone({ freq: 620, to: 930, type: 'triangle', dur: 0.11, vol: 0.05, delay: 0.03 });
@@ -381,7 +389,7 @@ export class AudioSystem {
     this._noise({ dur: 0.22, vol: 0.04, filterType: 'bandpass', freq: 1800, to: 3200, q: 2 });
   }
 
-  /** 归寂之影苏醒：从深处传来的低沉长鸣 */
+  /** 枯寂苏醒：从深处传来的低沉长鸣 */
   eonWake() {
     this._tone({ freq: 110, to: 46, type: 'sawtooth', dur: 0.9, vol: 0.13, attack: 0.06 });
     this._tone({ freq: 164.81, to: 82.41, type: 'triangle', dur: 0.8, vol: 0.08, delay: 0.08 });

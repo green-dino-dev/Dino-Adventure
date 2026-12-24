@@ -1780,7 +1780,7 @@ try {
       lc.ice?.cls.includes('is-locked') && lc.ice?.text.includes('未解锁') && lc.ice?.text.includes('通关微光森林后解锁') &&
       lc.volcano?.cls.includes('is-locked') && lc.volcano?.text.includes('未解锁') && lc.volcano?.text.includes('通关冰雪洞穴后解锁') && lc.volcano?.text.includes('04:00') && lc.volcano?.btn === '未解锁' &&
       lc.sky?.cls.includes('is-locked') && lc.sky?.text.includes('未解锁') && lc.sky?.text.includes('通关远古火山后解锁') && lc.sky?.text.includes('05:00') && lc.sky?.btn === '未解锁' &&
-      lc.genesis?.cls.includes('is-locked') && lc.genesis?.text.includes('通关苍穹之境后解锁') && lc.genesis?.text.includes('06:00') && lc.genesis?.text.includes('归寂之影') && lc.genesis?.btn === '未解锁',
+      lc.genesis?.cls.includes('is-locked') && lc.genesis?.text.includes('通关苍穹之境后解锁') && lc.genesis?.text.includes('06:00') && lc.genesis?.text.includes('枯寂') && lc.genesis?.btn === '未解锁',
       JSON.stringify({ ice: lc.ice?.cls, volcano: lc.volcano?.cls, sky: lc.sky?.cls, genesis: lc.genesis?.cls, volcanoText: lc.volcano?.text })
     );
     await shot(ap, '27-adv-levels-fresh.png');
@@ -1849,7 +1849,7 @@ try {
       stats: document.querySelector('.codex-stats')?.innerText.replace(/\s+/g, ' ').trim() || '',
       txt: document.getElementById('adv-body')?.innerText.replace(/\s+/g, ' ') || '',
     }));
-    check('4.0 收藏页展示 11 枚徽章（含伙伴同行、归寂回响）与 13 条敌人图鉴（新增残响之灵、归寂之影 EON，未遭遇时显示 ？？？），初始均未解锁', codex0.badges === 11 && codex0.badgesOn === 0 && codex0.enemies === 13 && codex0.enemiesOn === 0 && codex0.stats.includes('0/11') && codex0.stats.includes('0/13') && codex0.stats.includes('四力共鸣') && codex0.stats.includes('0/4') && codex0.txt.includes('熔心征服者') && codex0.txt.includes('苍穹征服者') && codex0.txt.includes('四力共鸣') && codex0.txt.includes('伙伴同行') && codex0.txt.includes('归寂回响') && (codex0.txt.match(/？？？/g) || []).length === 13, JSON.stringify({ badges: codex0.badges, enemies: codex0.enemies, stats: codex0.stats }));
+    check('4.0 收藏页展示 11 枚徽章（含伙伴同行、归寂回响）与 13 条敌人图鉴（新增残响之灵、枯寂 · THE WITHERING，未遭遇时显示 ？？？），初始均未解锁', codex0.badges === 11 && codex0.badgesOn === 0 && codex0.enemies === 13 && codex0.enemiesOn === 0 && codex0.stats.includes('0/11') && codex0.stats.includes('0/13') && codex0.stats.includes('四力共鸣') && codex0.stats.includes('0/4') && codex0.txt.includes('熔心征服者') && codex0.txt.includes('苍穹征服者') && codex0.txt.includes('四力共鸣') && codex0.txt.includes('伙伴同行') && codex0.txt.includes('归寂回响') && (codex0.txt.match(/？？？/g) || []).length === 13, JSON.stringify({ badges: codex0.badges, enemies: codex0.enemies, stats: codex0.stats }));
     await shot(ap, '29-adv-codex-fresh.png');
 
     // Esc 关闭手册
@@ -1870,7 +1870,7 @@ try {
         panel: p.top >= s.top - 1 && p.bottom <= s.bottom + 1 && p.left >= s.left - 1 && p.right <= s.right + 1,
       };
     });
-    check('2.1 操作说明包含滑翔与能量护盾（L 键）且面板不溢出舞台', help21.items === 8 && help21.txt.includes('滑翔') && help21.txt.includes('能量护盾') && /(^|\s)L(\s|$)/.test(help21.txt) && help21.panel, JSON.stringify({ items: help21.items, panel: help21.panel }));
+    check('2.1 / 5.0 操作说明包含滑翔、能量护盾（L 键）与对话推进（E 键）且面板不溢出舞台', help21.items === 9 && help21.txt.includes('滑翔') && help21.txt.includes('能量护盾') && /(^|\s)L(\s|$)/.test(help21.txt) && /(^|\s)E(\s|$)/.test(help21.txt) && help21.txt.includes('对话框') && help21.panel, JSON.stringify({ items: help21.items, panel: help21.panel }));
     await shot(ap, '30-help-2.1.png');
     await ap.keyboard.press('Escape');
     await ap.waitForSelector('#overlay-help', { state: 'hidden' });
@@ -2430,7 +2430,7 @@ try {
       const p = document.querySelector('.panel-adv').getBoundingClientRect();
       return { panelIn: p.left >= -1 && p.top >= -1 && p.right <= vw + 1 && p.bottom <= vh + 1, nodes: document.querySelectorAll('.world-node').length, tabs: document.querySelectorAll('.adv-tab').length };
     });
-    check('4.0 手机横屏世界地图可用：面板在视口内、五个世界节点与五个手册页签（含伙伴）全部渲染', mMap.panelIn && mMap.nodes === 5 && mMap.tabs === 5, JSON.stringify(mMap));
+    check('5.0 手机横屏世界地图可用：面板在视口内、五个世界节点与六个手册页签（含伙伴、故事）全部渲染', mMap.panelIn && mMap.nodes === 5 && mMap.tabs === 6, JSON.stringify(mMap));
     await shot(dp, '41-adv-map-mobile.png');
     await dp.tap('.adv-tab[data-tab="evo"]');
     await dp.waitForTimeout(400);
@@ -3502,6 +3502,7 @@ try {
       starsOn: document.querySelectorAll('#result-stars .star.is-on').length,
       detail: document.querySelector('#result-stars .stars-detail')?.innerText.replace(/\s+/g, ' ').trim() || '',
       panelIn: (() => { const s = document.getElementById('stage').getBoundingClientRect(); const p = document.getElementById('result-panel').getBoundingClientRect(); return p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1; })(),
+      compBlock: (() => { const el = document.getElementById('result-companion'); return { hidden: el.classList.contains('hidden'), text: el.innerText.replace(/\s+/g, ' ').trim(), comp: el.dataset.companion || '' }; })(),
     }));
     await shot(ps, '62-sky-result.png');
     check(
@@ -3523,6 +3524,12 @@ try {
       skyResUi.unlock.includes('新关卡解锁') && skyResUi.unlock.includes('终章') && skyResUi.unlock.includes('生命源境') && skyResUi.unlock.includes('已开放') && !skyResUi.unlock.includes('后续大型更新') &&
       skyResUi.unlock.includes('苍穹征服者') && skyResUi.unlock.includes('四力共鸣') && skyResUi.unlock.includes('伙伴同行') && skyResUi.score.includes('本关得分') && skyResUi.score.includes('金币奖励 +') && skyResUi.score.includes('通关 +120') && skyResUi.score.includes('首通 +30'),
       JSON.stringify({ badges: skyBadges, next: sr.nextLevelId, nextHidden: skyResUi.nextHidden, companion: sr.companion, unlock: skyResUi.unlock })
+    );
+
+    check(
+      '5.0 新伙伴加入结算：云云加入队伍并自动安排同行，结算单上出现「新伙伴加入」卡片（名字、称号、口头禅与最多同行 2 位说明）',
+      skyResUi.compBlock.hidden === false && skyResUi.compBlock.comp === 'aeri' && skyResUi.compBlock.text.includes('新伙伴加入') && skyResUi.compBlock.text.includes('云云') && skyResUi.compBlock.text.includes('云端小雀') && skyResUi.compBlock.text.includes('风说，往上飞吧，别怕！') && skyResUi.compBlock.text.includes('最多带 2 位伙伴同行') && sr.companion?.inParty === true && sr.party?.length === 2 && sr.party.includes('aeri') && sr.companionOwned?.length === 4,
+      JSON.stringify({ block: skyResUi.compBlock, party: sr.party, companion: sr.companion && { id: sr.companion.id, inParty: sr.companion.inParty, quote: sr.companion.quote }, owned: sr.companionOwned })
     );
 
     const savedSky = await readSave(ps);
@@ -3562,8 +3569,8 @@ try {
     const evoAfterSky = await ps.evaluate(() => Array.from(document.querySelectorAll('.resonance-chip')).map((el) => ({ id: el.dataset.resonance, lit: el.classList.contains('is-lit'), text: el.innerText.replace(/\s+/g, ' ').trim() })));
     const mapNodesSky = Object.fromEntries(mapAfterSky.nodes.map((n) => [n.w, n]));
     check(
-      '4.0 四章通关后世界地图四关全部显示已通关，终章「生命源境」成为当前目标（is-open / 当前目标 / 点击出发），文案说明四力共鸣与带上伙伴挑战归寂之影',
-      mapAfterSky.nodes.length === 5 && ['forest', 'ice', 'volcano', 'sky'].every((id) => mapNodesSky[id]?.cls.includes('is-cleared') && mapNodesSky[id]?.text.includes('已通关')) && mapNodesSky.genesis?.cls.includes('is-open') && mapNodesSky.genesis?.text.includes('当前目标') && mapNodesSky.genesis?.text.includes('点击出发') && !mapAfterSky.foot.includes('后续大型更新') && mapAfterSky.foot.includes('四力共鸣') && mapAfterSky.foot.includes('生命源境') && mapAfterSky.foot.includes('归寂之影'),
+      '5.0 四章通关后世界地图四关全部显示已通关，终章「生命源境」成为当前目标（is-open / 当前目标 / 点击出发），文案说明四力共鸣与带上伙伴让枯寂平息、让归寂 EON 归位',
+      mapAfterSky.nodes.length === 5 && ['forest', 'ice', 'volcano', 'sky'].every((id) => mapNodesSky[id]?.cls.includes('is-cleared') && mapNodesSky[id]?.text.includes('已通关')) && mapNodesSky.genesis?.cls.includes('is-open') && mapNodesSky.genesis?.text.includes('当前目标') && mapNodesSky.genesis?.text.includes('点击出发') && !mapAfterSky.foot.includes('后续大型更新') && mapAfterSky.foot.includes('四力共鸣') && mapAfterSky.foot.includes('生命源境') && mapAfterSky.foot.includes('枯寂') && mapAfterSky.foot.includes('归寂 EON'),
       JSON.stringify({ cls: Object.fromEntries(Object.entries(mapNodesSky).map(([k, v]) => [k, v.cls])), foot: mapAfterSky.foot })
     );
     check(
@@ -3577,7 +3584,7 @@ try {
     await waitFn(ps, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'genesis', null, 3500);
     await ps.waitForTimeout(320);
     const finaleStart = await snap(ps);
-    check('4.0 四章全部通关后点击「开始冒险」进入终章「生命源境」：归寂之影沉睡、四位伙伴自动同行、风之托举三段跳生效（可三段跳）', finaleStart.levelId === 'genesis' && finaleStart.levelTheme === 'genesis' && finaleStart.bossState === 'sleep' && finaleStart.bossVariant === 'eon' && finaleStart.bossHp === 40 && finaleStart.companions.length === 4 && finaleStart.maxJumps === 3 && finaleStart.enemiesAlive.length === 10, JSON.stringify({ id: finaleStart.levelId, boss: finaleStart.bossState, companions: finaleStart.companions, maxJumps: finaleStart.maxJumps, enemies: finaleStart.enemiesAlive.length }));
+    check('5.0 四章全部通关后点击「开始冒险」进入终章「生命源境」：枯寂沉睡、出战伙伴为最近加入的焰焰与云云（最多 2 位同行）、与云云同行风之托举三段跳生效', finaleStart.levelId === 'genesis' && finaleStart.levelTheme === 'genesis' && finaleStart.bossState === 'sleep' && finaleStart.bossVariant === 'eon' && finaleStart.bossHp === 40 && finaleStart.companions.length === 2 && finaleStart.companions.includes('ember') && finaleStart.companions.includes('aeri') && finaleStart.companionOwned.length === 4 && finaleStart.maxJumps === 3 && finaleStart.enemiesAlive.length === 10, JSON.stringify({ id: finaleStart.levelId, boss: finaleStart.bossState, companions: finaleStart.companions, maxJumps: finaleStart.maxJumps, enemies: finaleStart.enemiesAlive.length }));
     await sctx.close();
 
     // ---------- (C) 续玩存档兼容：天空关卡进行中存档可继续；脏数据钳制与未知关卡回退
@@ -3682,8 +3689,8 @@ try {
     await gctx.close();
   });
 
-  // ================================================================ 8g. 4.0 终章「生命源境」、归寂之影 EON 与伙伴同行
-  await step('8g. 4.0 终章「生命源境」、归寂之影与伙伴同行', async () => {
+  // ================================================================ 8g. 4.0 终章「生命源境」、枯寂 · THE WITHERING 与伙伴同行
+  await step('8g. 4.0 终章「生命源境」、枯寂与伙伴同行', async () => {
     // ---------- (A) 全新存档：终章入口保持锁定，点击只提示解锁条件；伙伴手册 4 位均未相遇
     const nctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const np = await nctx.newPage();
@@ -3774,14 +3781,16 @@ try {
       newShown: document.querySelector('#btn-level-genesis .tag-new')?.style.display !== 'none',
       rec: document.getElementById('home-record').innerText.replace(/\s+/g, ' ').trim(),
       companions: (window.__DINO__.save.companions || []).slice(),
+      party: (window.__DINO__.save.party || []).slice(),
+      dialogSeen: (window.__DINO__.save.dialogSeen || []).slice(),
       endingSeen: Boolean(window.__DINO__.save.endingSeen),
       genesisRec: window.__DINO__.save.levels?.genesis,
       panelIn: (() => { const s = document.getElementById('stage').getBoundingClientRect(); const p = document.querySelector('.menu-panel').getBoundingClientRect(); return p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1; })(),
     }));
     check(
-      '4.0 3.0 老存档兼容：缺少 companions / endingSeen / levels.genesis 字段时启动即自动补齐（通关四界 → 四位伙伴同行、endingSeen=false、终章记录 cleared=false）',
-      homeFull.companions.length === 4 && ['moss', 'frost', 'ember', 'aeri'].every((id) => homeFull.companions.includes(id)) && homeFull.endingSeen === false && homeFull.genesisRec?.cleared === false && homeFull.genesisRec?.best === null,
-      JSON.stringify({ companions: homeFull.companions, endingSeen: homeFull.endingSeen, genesis: homeFull.genesisRec })
+      '5.0 4.0 及更早老存档兼容：缺少 companions / party / dialogSeen / endingSeen / levels.genesis 字段时启动即自动补齐（四位伙伴加入、出战队伍默认取最近加入的焰焰与云云、已收录对话为空、endingSeen=false、终章记录 cleared=false）',
+      homeFull.companions.length === 4 && ['moss', 'frost', 'ember', 'aeri'].every((id) => homeFull.companions.includes(id)) && homeFull.party.length === 2 && homeFull.party[0] === 'ember' && homeFull.party[1] === 'aeri' && Array.isArray(homeFull.dialogSeen) && homeFull.dialogSeen.length === 0 && homeFull.endingSeen === false && homeFull.genesisRec?.cleared === false && homeFull.genesisRec?.best === null,
+      JSON.stringify({ companions: homeFull.companions, party: homeFull.party, dialogSeen: homeFull.dialogSeen, endingSeen: homeFull.endingSeen, genesis: homeFull.genesisRec })
     );
     check(
       '4.0 四章通关后首页终章入口解锁（GENESIS / 无锁标 / 显示 NEW），四章纪录与终章入口完整落在舞台内',
@@ -3801,38 +3810,47 @@ try {
     }));
     const mf = Object.fromEntries(mapFull.nodes.map((n) => [n.w, n]));
     check(
-      '4.0 世界地图新增「伙伴」页签（共 5 个页签），四章通关后终章「生命源境」为当前目标（is-open / 当前目标 / 点击出发）',
-      advTabs.length === 5 && advTabs.includes('companions') && mapFull.title === '世界地图' && mapFull.nodes.length === 5 &&
+      '5.0 世界地图新增「故事」页签（共 6 个页签：世界地图 / 关卡选择 / 进化 / 收藏 / 伙伴 / 故事），四章通关后终章「生命源境」为当前目标（is-open / 当前目标 / 点击出发）',
+      advTabs.length === 6 && advTabs.includes('companions') && advTabs.includes('story') && mapFull.title === '世界地图' && mapFull.nodes.length === 5 &&
       ['forest', 'ice', 'volcano', 'sky'].every((id) => mf[id]?.cls.includes('is-cleared')) &&
       mf.genesis?.cls.includes('is-open') && mf.genesis?.text.includes('当前目标') && mf.genesis?.text.includes('点击出发') &&
-      mapFull.foot.includes('归寂之影') && mapFull.foot.includes('伙伴'),
+      mapFull.foot.includes('枯寂') && mapFull.foot.includes('归寂 EON') && mapFull.foot.includes('伙伴'),
       JSON.stringify({ tabs: advTabs, genesis: mf.genesis?.cls, foot: mapFull.foot })
     );
     await pg.click('.adv-tab[data-tab="companions"]');
     await pg.waitForTimeout(320);
     const advComp = await pg.evaluate(() => {
       const s = document.getElementById('stage').getBoundingClientRect();
+      const body = document.getElementById('adv-body');
+      const br = body.getBoundingClientRect();
       const g = document.querySelector('.companions-grid').getBoundingClientRect();
       return {
+        bodyScrollable: body.scrollHeight > body.clientHeight,
+        gridW: g.left >= s.left - 1 && g.right <= s.right + 1 && br.left <= g.left + 1 && g.right <= br.right + 1,
         kicker: document.getElementById('adv-kicker')?.textContent.trim() || '',
         title: document.getElementById('adv-title').textContent.trim(),
         activeTab: document.querySelector('.adv-tab.is-active')?.dataset.tab || '',
         summary: document.querySelector('.companions-summary')?.innerText.replace(/\s+/g, ' ').trim() || '',
         foot: document.querySelector('#overlay-adventure .adv-foot')?.innerText.replace(/\s+/g, ' ').trim() || '',
         gridIn: g.left >= s.left - 1 && g.right <= s.right + 1 && g.top >= s.top - 1 && g.bottom <= s.bottom + 1,
-        cards: Array.from(document.querySelectorAll('.companion-card')).map((c) => ({ id: c.dataset.companion, cls: c.className, tag: c.querySelector('.companion-tag')?.textContent.trim() || '', aid: c.querySelector('.companion-aid')?.innerText.replace(/\s+/g, ' ').trim() || '', join: c.querySelector('.companion-join')?.textContent.trim() || '', text: c.innerText.replace(/\s+/g, ' ').trim() })),
+        cards: Array.from(document.querySelectorAll('.companion-card')).map((c) => ({ id: c.dataset.companion, cls: c.className, tag: c.querySelector('.companion-tag')?.textContent.trim() || '', aid: c.querySelector('.companion-aid')?.innerText.replace(/\s+/g, ' ').trim() || '', join: c.querySelector('.companion-join')?.textContent.trim() || '', story: c.querySelector('.companion-story')?.textContent.trim() || '', quote: c.querySelector('.companion-quote')?.textContent.trim() || '', partyAttr: c.dataset.party || '', btn: c.querySelector('.companion-party-btn')?.textContent.trim() || '', text: c.innerText.replace(/\s+/g, ' ').trim() })),
       };
     });
     await shot(pg, '65-adv-companions.png');
     const compCard = Object.fromEntries(advComp.cards.map((c) => [c.id, c]));
     check(
-      '4.0 伙伴手册：标题「伙伴 / COMPANIONS」，4 位伙伴全部「已同行」（is-joined），汇总 4 / 4，各自展示同行助力与冷却（生命之叶 24 秒 / 霜晶庇护 20 秒 / 余烬援护 10 秒 / 风之托举 常驻）',
-      advComp.kicker === 'COMPANIONS' && advComp.title === '伙伴' && advComp.activeTab === 'companions' && advComp.summary.includes('4 / 4') && advComp.gridIn &&
-      advComp.cards.length === 4 && ['moss', 'frost', 'ember', 'aeri'].every((id) => compCard[id]?.cls.includes('is-joined') && compCard[id]?.tag === '已同行' && compCard[id]?.join.includes('已加入队伍')) &&
+      '5.0 伙伴手册：标题「伙伴 / COMPANIONS」，4 位伙伴全部已相遇，汇总 4 / 4 · 同行 2 / 2（焰焰、云云），展示小传与口头禅；焰焰 / 云云为「同行中」、苔苔 / 霜霜为「待命」，各自展示同行助力与冷却（生命之叶 24 秒 / 霜晶庇护 20 秒 / 余烬援护 10 秒 / 风之托举 常驻）',
+      advComp.kicker === 'COMPANIONS' && advComp.title === '伙伴' && advComp.activeTab === 'companions' && advComp.summary.includes('4 / 4') && advComp.summary.includes('同行 2 / 2') && advComp.summary.includes('焰焰、云云') && advComp.gridW && advComp.bodyScrollable &&
+      advComp.cards.length === 4 && ['moss', 'frost', 'ember', 'aeri'].every((id) => compCard[id]?.cls.includes('is-joined') && compCard[id]?.join.includes('已加入队伍')) &&
+      compCard.moss?.cls.includes('is-resting') && compCard.moss?.tag === '待命' && compCard.moss?.partyAttr === 'false' && compCard.moss?.btn === '邀请同行' &&
+      compCard.frost?.cls.includes('is-resting') && compCard.frost?.tag === '待命' && compCard.frost?.partyAttr === 'false' && compCard.frost?.btn === '邀请同行' &&
+      compCard.ember?.cls.includes('is-party') && compCard.ember?.tag === '同行中' && compCard.ember?.partyAttr === 'true' && compCard.ember?.btn === '同行中 · 点此回营火' &&
+      compCard.aeri?.cls.includes('is-party') && compCard.aeri?.tag === '同行中' && compCard.aeri?.partyAttr === 'true' && compCard.aeri?.btn === '同行中 · 点此回营火' &&
       compCard.moss?.aid.includes('生命之叶') && compCard.moss?.aid.includes('冷却 24 秒') && compCard.frost?.aid.includes('霜晶庇护') && compCard.frost?.aid.includes('冷却 20 秒') &&
       compCard.ember?.aid.includes('余烬援护') && compCard.ember?.aid.includes('冷却 10 秒') && compCard.aeri?.aid.includes('风之托举') && compCard.aeri?.aid.includes('常驻') &&
-      advComp.cards.every((c) => ['苔苔', '霜霜', '焰焰', '云云'].includes(c.text.split(' ')[0])) && advComp.foot.includes('三段跳'),
-      JSON.stringify({ title: advComp.title, summary: advComp.summary, cards: advComp.cards.map((c) => [c.id, c.tag]), gridIn: advComp.gridIn })
+      ['moss', 'frost', 'ember', 'aeri'].every((id) => compCard[id]?.story.length > 30 && compCard[id]?.quote.startsWith('“') && compCard[id]?.quote.endsWith('”')) &&
+      advComp.cards.every((c) => ['苔苔', '霜霜', '焰焰', '云云'].includes(c.text.split(' ')[0])) && advComp.foot.includes('三段跳') && advComp.foot.includes('故事'),
+      JSON.stringify({ title: advComp.title, summary: advComp.summary, cards: advComp.cards.map((c) => [c.id, c.tag, c.btn, c.partyAttr]), gridW: advComp.gridW, scrollable: advComp.bodyScrollable })
     );
     await pg.click('.adv-tab[data-tab="levels"]');
     await pg.waitForTimeout(260);
@@ -3841,8 +3859,8 @@ try {
     }));
     const lf = Object.fromEntries(levelsFull.cards.map((c) => [c.level, c]));
     check(
-      '4.0 关卡选择：终章「生命源境」卡可挑战（is-open / 可挑战 / 进入关卡），显示 5-1、06:00 限时与归寂之影 EON',
-      levelsFull.cards.length === 5 && lf.genesis?.cls.includes('is-open') && lf.genesis?.btn === '进入关卡' && lf.genesis?.text.includes('可挑战') && lf.genesis?.text.includes('06:00') && lf.genesis?.text.includes('归寂之影') && lf.genesis?.text.includes('5-1'),
+      '5.0 关卡选择：终章「生命源境」卡可挑战（is-open / 可挑战 / 进入关卡），显示 5-1、06:00 限时与枯寂 · THE WITHERING',
+      levelsFull.cards.length === 5 && lf.genesis?.cls.includes('is-open') && lf.genesis?.btn === '进入关卡' && lf.genesis?.text.includes('可挑战') && lf.genesis?.text.includes('06:00') && lf.genesis?.text.includes('枯寂') && lf.genesis?.text.includes('THE WITHERING') && lf.genesis?.text.includes('5-1'),
       JSON.stringify({ n: levelsFull.cards.length, genesis: lf.genesis && { cls: lf.genesis.cls, btn: lf.genesis.btn } })
     );
 
@@ -3864,9 +3882,9 @@ try {
       JSON.stringify({ id: g0.levelId, theme: g0.levelTheme, w: g0.worldWidth, zone: g0.zoneName, hp: g0.hp, maxHp: g0.maxHp, fruits: g0.fruitsOnMap })
     );
     check(
-      '4.0 终章开局：归寂之影 EON 沉睡（40 生命，血条隐藏）、四位伙伴全部同行、风之托举三段跳生效，关卡共 10 个敌人（2 苔藓史莱姆 + 7 残响之灵 + 归寂之影）',
+      '5.0 终章开局：枯寂 · THE WITHERING 沉睡（40 生命，血条隐藏）、出战伙伴为最近加入的焰焰与云云（2 / 2，不再四只同屏）、与云云同行三段跳生效，关卡共 10 个敌人（2 苔藓史莱姆 + 7 残响之灵 + 枯寂）',
       g0.bossState === 'sleep' && g0.bossVariant === 'eon' && g0.bossHp === 40 && g0.bossAwake === false && g0.bossDefeated === false &&
-      g0.companions.length === 4 && ['moss', 'frost', 'ember', 'aeri'].every((id) => g0.companions.includes(id)) && g0.companionOwned.length === 4 && g0.maxJumps === 3 &&
+      g0.companions.length === 2 && g0.companions[0] === 'ember' && g0.companions[1] === 'aeri' && g0.companionOwned.length === 4 && g0.partyOwned.length === 2 && g0.maxJumps === 3 &&
       g0.enemiesAlive.length === 10 && g0.enemiesAlive.filter((e) => e.type === 'echo').length === 7 && g0.enemiesAlive.filter((e) => e.type === 'slime').length === 2 && g0.enemiesAlive.filter((e) => e.type === 'boss').length === 1 &&
       gHud.level === '生命源境' && gHud.zone === '寂静回廊' && gHud.bossBarHidden === true,
       JSON.stringify({ boss: g0.bossState, hp: g0.bossHp, companions: g0.companions, maxJumps: g0.maxJumps, enemies: g0.enemiesAlive.length, hud: gHud })
@@ -3906,7 +3924,17 @@ try {
       JSON.stringify(echoKill)
     );
 
-    // 伙伴助力：苔苔「生命之叶」/ 霜霜「霜晶庇护」/ 焰焰「余烬援护」
+    // 伙伴助力：苔苔「生命之叶」/ 霜霜「霜晶庇护」/ 焰焰「余烬援护」（5.0 起只有出战伙伴会给予助力，先按组切换出战队伍）
+    const aidParty = await pg.evaluate(() => {
+      const d = window.__DINO__.debug;
+      const first = d.setParty(['moss', 'frost']);
+      return { first };
+    });
+    check(
+      '5.0 伙伴助力只来自出战伙伴：切换出战为苔苔 + 霜霜后 activeCompanions 为 moss / frost（最多 2 位）',
+      aidParty.first.length === 2 && aidParty.first.includes('moss') && aidParty.first.includes('frost'),
+      JSON.stringify(aidParty)
+    );
     const aidHeal = await pg.evaluate(() => {
       const g = window.__DINO__;
       const d = g.debug;
@@ -3938,6 +3966,7 @@ try {
     const emberAid = await pg.evaluate(async () => {
       const g = window.__DINO__;
       const d = g.debug;
+      d.setParty(['ember', 'aeri']);
       d.teleport(1100);
       await new Promise((r) => setTimeout(r, 220));
       const sumHp = () => g.level.enemies.filter((e) => e.alive && e.type !== 'boss').reduce((a, e) => a + e.hp, 0);
@@ -3955,7 +3984,7 @@ try {
       JSON.stringify(emberAid)
     );
 
-    // 进入源核之心竞技场：归寂之影苏醒；测试期间保持满血，避免被弹幕意外击倒
+    // 进入源核之心竞技场：枯寂苏醒；测试期间保持满血，避免被弹幕意外击倒
     await pg.evaluate(() => {
       window.__genKeepAlive = window.setInterval(() => {
         try { const g = window.__DINO__; if (g && g.state === 'playing' && g.levelId === 'genesis') g.debug.setHp(g.maxHp); } catch {}
@@ -3975,11 +4004,24 @@ try {
       toast: document.getElementById('toast').textContent,
     }));
     check(
-      '4.0 踏入源核之心竞技场：区域切换为「源核之心」，归寂之影 EON 苏醒（40 生命，Boss 血条与名称显示）并提示看准四招前摇',
+      '5.0 踏入源核之心竞技场：区域切换为「源核之心」，枯寂 · THE WITHERING 苏醒（40 生命，Boss 血条与名称显示）并提示看准四招前摇',
       boss0.zoneIndex === 2 && boss0.zoneName === '源核之心' && boss0.bossAwake === true && boss0.bossState === 'active' && boss0.bossVariant === 'eon' && boss0.bossHp === 40 &&
-      bossHud.barHidden === false && bossHud.name === '归寂之影 · EON' && bossHud.hpText === '40 / 40' &&
-      bossHud.toast.includes('归寂之影 EON 苏醒了') && bossHud.toast.includes('归寂坠击') && bossHud.toast.includes('归寂回响') && bossHud.toast.includes('归寂横扫') && bossHud.toast.includes('侵蚀领域'),
+      bossHud.barHidden === false && bossHud.name === '枯寂 · THE WITHERING' && bossHud.hpText === '40 / 40' &&
+      bossHud.toast.includes('枯寂苏醒了') && bossHud.toast.includes('归寂坠击') && bossHud.toast.includes('归寂回响') && bossHud.toast.includes('归寂横扫') && bossHud.toast.includes('侵蚀领域'),
       JSON.stringify({ zone: boss0.zoneName, bossHp: boss0.bossHp, hud: bossHud })
+    );
+    // 5.0 守护者的心声：踏入竞技场时枯寂「初醒」对话与区域见闻一起入队，立即播完后收录
+    const bossWakeDlg = await pg.evaluate(() => {
+      const g = window.__DINO__;
+      const before = g.debug.snapshot();
+      const flushed = g.debug.flushDialog();
+      const after = g.debug.snapshot();
+      return { active: before.dialog?.id || '', queued: before.dialogQueued, flushed, seen: after.dialogSeen, ann: after.bossPhase2Announced };
+    });
+    check(
+      '5.0 枯寂「初醒」：踏入源核之心时 boss_eon_intro 与区域见闻 lore_genesis_core 入队并收录（枯寂是四力失衡后自然产生的回声，不是敌人）',
+      (bossWakeDlg.flushed.includes('boss_eon_intro') || bossWakeDlg.seen.includes('boss_eon_intro')) && bossWakeDlg.seen.includes('boss_eon_intro') && bossWakeDlg.seen.includes('lore_genesis_core') && bossWakeDlg.ann === false,
+      JSON.stringify({ active: bossWakeDlg.active, queued: bossWakeDlg.queued, flushed: bossWakeDlg.flushed, seenN: bossWakeDlg.seen.length })
     );
 
     // 一阶段：等待「归寂坠击 → 归寂回响」完整施放（前摇 → 俯冲 → 落地冲击波；扇形残响弹）
@@ -3999,7 +4041,7 @@ try {
     }));
     await shot(pg, '66-genesis-boss.png');
     check(
-      '4.0 归寂之影一阶段招式：归寂坠击（前摇 → 俯冲 → 落地冲击波）与归寂回响（扇形残响弹）依次施放，弹幕类型为 eon',
+      '4.0 枯寂一阶段招式：归寂坠击（前摇 → 俯冲 → 落地冲击波）与归寂回响（扇形残响弹）依次施放，弹幕类型为 eon',
       ['telegraph:slam', 'dive', 'slam', 'telegraph:burst', 'burst'].every((e) => burstInfo.ev.includes(e)) && burstInfo.kinds.includes('eon') && burstInfo.state === 'playing',
       JSON.stringify({ ev: burstInfo.ev, kinds: burstInfo.kinds })
     );
@@ -4010,9 +4052,23 @@ try {
     const p2s = await snap(pg);
     const boss2 = p2s.enemiesAlive.find((e) => e.id === 'boss');
     check(
-      '4.0 归寂之影二阶段：生命降至一半（≤ 20 / 40）后进入 phase2',
+      '4.0 枯寂二阶段：生命降至一半（≤ 20 / 40）后进入 phase2',
       p2s.bossHp <= 20 && p2s.bossHp >= 18 && boss2?.phase2 === true && p2s.bossState === 'active' && p2s.state === 'playing',
       JSON.stringify({ bossHp: p2s.bossHp, phase2: boss2?.phase2, state: p2s.state })
+    );
+    const p2Dlg = await pg.evaluate(() => {
+      const g = window.__DINO__;
+      const before = g.debug.snapshot();
+      const flushed = g.debug.flushDialog();
+      const after = g.debug.snapshot();
+      return { ann: before.bossPhase2Announced, active: before.dialog?.id || '', queued: before.dialogQueued, flushed, seen: after.dialogSeen };
+    });
+    check(
+      '5.0 枯寂「执念」与伙伴鼓励：进入二阶段时 boss_eon_phase2 入队收录，出战的焰焰与云云各说一句鼓励（cheer_eon_ember / cheer_eon_aeri，不重复收录；未出战的苔苔与霜霜不说话）',
+      p2Dlg.ann === true && p2Dlg.flushed.includes('boss_eon_phase2') && p2Dlg.seen.includes('boss_eon_phase2') &&
+      p2Dlg.flushed.includes('cheer_eon_ember') && p2Dlg.flushed.includes('cheer_eon_aeri') &&
+      !p2Dlg.seen.includes('cheer_eon_ember') && !p2Dlg.seen.includes('cheer_eon_aeri') && !p2Dlg.seen.includes('cheer_eon_moss') && !p2Dlg.seen.includes('cheer_eon_frost') && !p2Dlg.flushed.includes('cheer_eon_moss'),
+      JSON.stringify({ ann: p2Dlg.ann, active: p2Dlg.active, queued: p2Dlg.queued, flushed: p2Dlg.flushed, hasPhase2: p2Dlg.seen.includes('boss_eon_phase2') })
     );
 
     // 二阶段持续作战：等待「侵蚀领域」施放（场地出现侵蚀预警圈）
@@ -4034,7 +4090,7 @@ try {
     }));
     await shot(pg, '67-genesis-phase2-field.png');
     check(
-      '4.0 归寂之影二阶段「侵蚀领域」：前摇提示后在豆豆脚下与场地两侧降下侵蚀预警圈（warn），时段内持续作战未中断',
+      '4.0 枯寂二阶段「侵蚀领域」：前摇提示后在豆豆脚下与场地两侧降下侵蚀预警圈（warn），时段内持续作战未中断',
       fieldInfo.ev.includes('telegraph:field') && fieldInfo.ev.includes('field') && fieldInfo.erosions.length >= 3 && fieldInfo.erosions.every((e) => e.state === 'warn' || e.state === 'active') && fieldInfo.state === 'playing' && !fieldInfo.timeout,
       JSON.stringify({ n: fieldInfo.erosions.length, e: fieldInfo.erosions.map((x) => [x.x, x.state]), ev: fieldInfo.ev.slice(-12) })
     );
@@ -4082,17 +4138,17 @@ try {
       JSON.stringify(ero)
     );
 
-    // 未击败归寂之影前：归寂屏障挡住去路
+    // 未击败枯寂前：归寂屏障挡住去路
     await tp(pg, 4900);
     await pg.waitForTimeout(420);
     const barr = await pg.evaluate(() => ({ open: window.__DINO__.debug.snapshot().barrierOpen, gateOpen: window.__DINO__.debug.snapshot().gateOpen, toast: document.getElementById('toast').textContent, state: window.__DINO__.state, x: Math.round(window.__DINO__.dino.x) }));
     check(
-      '4.0 归寂屏障：未击败归寂之影时挡住去路（位置被挡回），提示「归寂屏障挡住了去路，先击败生命源核前的归寂之影！」，大门未开启',
-      barr.open === false && barr.gateOpen === false && barr.toast.includes('归寂屏障挡住了去路') && barr.toast.includes('归寂之影') && barr.state === 'playing' && barr.x <= 4844,
+      '5.0 归寂屏障：枯寂平息前挡住去路（位置被挡回），提示「归寂屏障挡住了去路，先让生命源核前的枯寂平息下来！」，大门未开启',
+      barr.open === false && barr.gateOpen === false && barr.toast.includes('归寂屏障挡住了去路') && barr.toast.includes('枯寂') && barr.state === 'playing' && barr.x <= 4844,
       JSON.stringify(barr)
     );
 
-    // 击败归寂之影：屏障解除、新生之门开启、图鉴收录 boss_eon、生命 +1
+    // 击败枯寂：屏障解除、新生之门开启、图鉴收录 boss_eon、生命 +1
     const killInfo = await pg.evaluate(() => {
       const g = window.__DINO__;
       clearInterval(window.__genKeepAlive);
@@ -4107,11 +4163,23 @@ try {
     const deadToast = await text(pg, '#toast');
     const gDead = await snap(pg);
     check(
-      '4.0 击败归寂之影 EON：Boss 倒下、归寂屏障消散、新生之门开启、图鉴收录 boss_eon（归寂之影），生命 +1（4 → 5），提示向右穿过新生之门',
+      '5.0 让枯寂平息：Boss 散去、归寂屏障消散、新生之门开启、图鉴收录 boss_eon（枯寂 · THE WITHERING），生命 +1（4 → 5），提示向右穿过新生之门',
       killInfo.bossDefeated === true && killInfo.barrierOpen === true && killInfo.gateOpen === true && killInfo.codex.includes('boss_eon') && killInfo.hpAfter === 5 && killInfo.state === 'playing' &&
       gDead.bossDefeated === true && gDead.barrierOpen === true && gDead.gateOpen === true && gDead.codex.includes('boss_eon') && gDead.state === 'playing' &&
-      deadToast.includes('归寂之影散去了') && deadToast.includes('归寂屏障消散') && deadToast.includes('新生之门'),
+      deadToast.includes('枯寂散去了') && deadToast.includes('归寂屏障消散') && deadToast.includes('新生之门'),
       JSON.stringify({ killInfo, deadToast, gDead: { d: gDead.bossDefeated, b: gDead.barrierOpen, g: gDead.gateOpen, state: gDead.state } })
+    );
+    const outroDlg = await pg.evaluate(() => {
+      const g = window.__DINO__;
+      const before = g.debug.snapshot();
+      const flushed = g.debug.flushDialog();
+      const after = g.debug.snapshot();
+      return { active: before.dialog?.id || '', queued: before.dialogQueued, flushed, seen: after.dialogSeen };
+    });
+    check(
+      '5.0 枯寂「退回循环」：平息后对话 boss_eon_outro 入队收录（「……四力……又连上了……那我……也该……回去了……」），连同初醒与执念三段齐备',
+      (outroDlg.flushed.includes('boss_eon_outro') || outroDlg.seen.includes('boss_eon_outro')) && outroDlg.seen.includes('boss_eon_outro') && outroDlg.seen.includes('boss_eon_intro') && outroDlg.seen.includes('boss_eon_phase2'),
+      JSON.stringify({ active: outroDlg.active, queued: outroDlg.queued, flushed: outroDlg.flushed, seenN: outroDlg.seen.length })
     );
     await shot(pg, '68-genesis-barrier-open.png');
 
@@ -4166,6 +4234,9 @@ try {
         texts: Array.from(ov.querySelectorAll('.ending-text')).map((el) => el.textContent.trim()),
         now: ov.querySelector('.ending-now')?.textContent.trim() || '',
         chips: Array.from(ov.querySelectorAll('.ending-companion')).map((c) => ({ cls: c.className, text: c.innerText.replace(/\s+/g, ' ').trim() })),
+        epilogue: Array.from(ov.querySelectorAll('.ending-epilogue-item')).map((it) => { const r = it.getBoundingClientRect(); return { id: it.dataset.companion || '', text: it.innerText.replace(/\s+/g, ' ').trim(), inPanel: r.top >= p.top - 1 && r.bottom <= p.bottom + 1 && r.left >= p.left - 1 && r.right <= p.right + 1 }; }),
+        finalLine: ov.querySelector('.ending-final')?.textContent.trim() || '',
+        epiInPanel: (() => { const e = ov.querySelector('.ending-epilogue'); if (!e) return false; const r = e.getBoundingClientRect(); return r.top >= p.top - 1 && r.bottom <= p.bottom + 1 && r.left >= p.left - 1 && r.right <= p.right + 1; })(),
         btns: Array.from(ov.querySelectorAll('.panel-actions .btn')).map((b) => ({ id: b.id, text: b.innerText.replace(/\s+/g, ' ').trim() })),
         panelIn: p.left >= st.left - 1 && p.right <= st.right + 1 && p.top >= st.top - 1 && p.bottom <= st.bottom + 1,
         endingSeen: Boolean(g.save.endingSeen),
@@ -4178,20 +4249,21 @@ try {
     await shot(pg, '69-genesis-ending.png');
     const resUi = await pg.evaluate(() => window.__genResultUi);
     const walletAfterGen = gEnd.wallet;
+    const genStarsOnNow = await pg.evaluate(() => document.querySelectorAll('#result-stars .star.is-on').length);
     check(
-      '4.0 终章通关结算：标题「终章通关！」、FINALE CLEAR，文案点明击败归寂之影 EON 与生命最伟大的进化，不再出现「继续冒险」',
+      '5.0 终章通关结算：标题「终章通关！」、FINALE CLEAR，文案点明与四位守护者并肩让枯寂平息、四力重归循环与生命最伟大的进化，不再出现「继续冒险」',
       gEnd.state === 'result' && genRes.won === true && genRes.levelId === 'genesis' && genRes.isFinale === true && genRes.nextLevelId === null && genRes.nextUnlocked === false &&
-      Boolean(resUi) && resUi.finale === true && resUi.kicker === 'FINALE CLEAR' && resUi.title.includes('终章通关') && resUi.desc.includes('归寂之影 EON') && resUi.desc.includes('四力重归循环') && (resUi.desc.includes('生命完成了最伟大的进化') || resUi.desc.includes('还顺手找到了隐藏宝箱')) &&
+      Boolean(resUi) && resUi.finale === true && resUi.kicker === 'FINALE CLEAR' && resUi.title.includes('终章通关') && resUi.desc.includes('枯寂') && resUi.desc.includes('THE WITHERING') && resUi.desc.includes('四力重归循环') && (resUi.desc.includes('生命完成了最伟大的进化') || resUi.desc.includes('还顺手找到了隐藏宝箱')) &&
       resUi.score.includes('本关得分') && resUi.nextHidden === true && resUi.panelIn === true,
       JSON.stringify({ res: resUi && { kicker: resUi.kicker, title: resUi.title, nextHidden: resUi.nextHidden, finale: resUi.finale, panelIn: resUi.panelIn }, isFinale: genRes.isFinale, next: [genRes.nextLevelId, genRes.nextUnlocked] })
     );
     check(
-      '4.0 终章通关奖励：解锁徽章「归寂回响（genesis_clear）」，显示「五章通关」与五关名称，四位伙伴全部同行，奖励金币写入钱包',
+      '5.0 终章通关奖励：解锁徽章「归寂回响（genesis_clear）」，显示「五章通关」与五关名称，出战队伍为最近加入的焰焰与云云（最多 2 位同行，已相遇 4 位），奖励金币写入钱包',
       (genRes.badgesEarned || []).includes('genesis_clear') && (genRes.badgesEarned || []).includes('speed_runner') &&
       Boolean(resUi) && resUi.unlock.includes('五章通关') && ['微光森林', '冰雪洞穴', '远古火山', '苍穹之境', '生命源境'].every((n) => resUi.unlock.includes(n)) && resUi.unlock.includes('归寂回响') && resUi.unlock.includes('生命完成了最伟大的进化') &&
-      genRes.companions?.length === 4 && genRes.companion === null && genRes.clearBonus === 180 && genRes.rewardTotal === (genRes.coins || 0) + 180 + genRes.starBonus + genRes.firstClearBonus && genRes.wallet === walletBeforeGen + genRes.rewardTotal && walletAfterGen === genRes.wallet &&
-      genRes.stars === (genRes.fruits >= 8 ? 3 : genRes.time <= 360 ? 2 : 1) && resUi.detail.includes('通关') && resUi.detail.includes('限时 06:00 内') && resUi.starsOn === genRes.stars,
-      JSON.stringify({ badges: genRes.badgesEarned, unlock: resUi?.unlock, bonus: genRes.clearBonus, total: genRes.rewardTotal, stars: genRes.stars, detail: resUi?.detail })
+      genRes.companions?.length === 2 && genRes.companions.includes('ember') && genRes.companions.includes('aeri') && genRes.companionOwned?.length === 4 && genRes.companion === null && genRes.clearBonus === 180 && genRes.rewardTotal === (genRes.coins || 0) + 180 + genRes.starBonus + genRes.firstClearBonus && genRes.wallet === walletBeforeGen + genRes.rewardTotal && walletAfterGen === genRes.wallet &&
+      genRes.stars === (genRes.fruits >= 8 ? 3 : genRes.time <= 360 ? 2 : 1) && resUi.detail.includes('通关') && resUi.detail.includes('限时 06:00 内') && genStarsOnNow === genRes.stars,
+      JSON.stringify({ badges: genRes.badgesEarned, unlock: resUi?.unlock, bonus: genRes.clearBonus, total: genRes.rewardTotal, coins: genRes.coins, starBonus: genRes.starBonus, first: genRes.firstClearBonus, stars: genRes.stars, starsOn: resUi?.starsOn, starsOnNow: genStarsOnNow, fruits: genRes.fruits, time: Math.round(genRes.time || 0), detail: resUi?.detail, wallet: genRes.wallet, walletBeforeGen, walletAfterGen, companions: genRes.companions, companionOwned: genRes.companionOwned, companion: genRes.companion ? 'has' : null })
     );
     check(
       '4.0 终章结局画面「归寂回响」：结算之后呈现结局（标题「爱，是生命最伟大的进化」/ LOVE IS THE GREATEST EVOLUTION.），四位伙伴以「已同行」芯片列队，含「现在，轮到你了。」与两个按钮',
@@ -4206,6 +4278,15 @@ try {
       JSON.stringify({ vis: endingInfo.visible, screen: endingInfo.screen, title: endingInfo.title, chips: endingInfo.chips.map((c) => c.text), btns: endingInfo.btns, panelIn: endingInfo.panelIn, seen: endingInfo.endingSeen, focus: endingInfo.focus })
     );
 
+    check(
+      '5.0 结局「心声回响」补完：四位伙伴各自的「后来」以尾声卡片完整落在结局面板内（苔苔 / 霜霜 / 焰焰 / 云云），并以最终落点「枯寂退去，归寂归位——结束之后，总有新的开始」收束',
+      endingInfo.epilogue.length === 4 && ['moss', 'frost', 'ember', 'aeri'].every((id) => endingInfo.epilogue.some((e) => e.id === id)) &&
+      endingInfo.epilogue.every((e) => e.inPanel && e.text.length > 20) &&
+      ['苔苔', '霜霜', '焰焰', '云云'].every((n) => endingInfo.epilogue.some((e) => e.text.includes(n))) &&
+      endingInfo.epiInPanel === true && endingInfo.finalLine.includes('枯寂退去，归寂归位') && endingInfo.finalLine.includes('结束之后，总有新的开始') && endingInfo.finalLine.includes('生命需要生长，也需要凋零'),
+      JSON.stringify({ epi: endingInfo.epilogue.map((e) => [e.id, e.text.slice(0, 16), e.inPanel]), final: endingInfo.finalLine, epiInPanel: endingInfo.epiInPanel })
+    );
+
     // 「重游终章」：关闭结局（记录 endingSeen）并重新开始终章
     await pg.click('#btn-ending-explore');
     await waitFn(pg, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'genesis', null, 4000);
@@ -4213,8 +4294,8 @@ try {
     const replay = await snap(pg);
     const replaySaved = await readSave(pg);
     check(
-      '4.0 结局「重游终章」：关闭结局并记录 endingSeen=true（立即写入存档），以全新进度重开终章（检查点 0、归寂之影沉睡、四位伙伴同行、三段跳生效）',
-      replay.state === 'playing' && replay.levelId === 'genesis' && replay.checkpointIndex === 0 && replay.bossState === 'sleep' && replay.bossDefeated === false && replay.companions.length === 4 && replay.maxJumps === 3 && replay.hp === replay.maxHp && replay.endingSeen === true &&
+      '5.0 结局「重游终章」：关闭结局并记录 endingSeen=true（立即写入存档），以全新进度重开终章（检查点 0、枯寂沉睡、出战队伍为焰焰与云云、三段跳生效）',
+      replay.state === 'playing' && replay.levelId === 'genesis' && replay.checkpointIndex === 0 && replay.bossState === 'sleep' && replay.bossDefeated === false && replay.companions.length === 2 && replay.companions.includes('ember') && replay.companions.includes('aeri') && replay.maxJumps === 3 && replay.hp === replay.maxHp && replay.endingSeen === true &&
       replaySaved?.endingSeen === true && replaySaved?.levels?.genesis?.cleared === true && replaySaved.levels.genesis.best?.score === genRes.score && replaySaved?.companions?.length === 4,
       JSON.stringify({ state: replay.state, cp: replay.checkpointIndex, boss: replay.bossState, companions: replay.companions, maxJumps: replay.maxJumps, seen: replay.endingSeen, savedSeen: replaySaved?.endingSeen, savedGen: replaySaved?.levels?.genesis, savedComp: replaySaved?.companions })
     );
@@ -4273,11 +4354,412 @@ try {
     await pg.waitForTimeout(360);
     const reenter = await snap(pg);
     check(
-      '4.0 通关后仍可从首页终章入口重玩「生命源境」：四伙伴同行、归寂之影 40 生命重新沉睡、星星果实与金币重置',
-      reenter.levelId === 'genesis' && reenter.bossState === 'sleep' && reenter.bossHp === 40 && reenter.companions.length === 4 && reenter.fruitsOnMap === 8 && reenter.coins === 0 && reenter.checkpointIndex === 0,
+      '5.0 通关后仍可从首页终章入口重玩「生命源境」：出战队伍为焰焰与云云（2 位同行）、枯寂 40 生命重新沉睡、星星果实与金币重置',
+      reenter.levelId === 'genesis' && reenter.bossState === 'sleep' && reenter.bossHp === 40 && reenter.companions.length === 2 && reenter.companions.includes('ember') && reenter.companions.includes('aeri') && reenter.fruitsOnMap === 8 && reenter.coins === 0 && reenter.checkpointIndex === 0,
       JSON.stringify({ id: reenter.levelId, boss: reenter.bossState, hp: reenter.bossHp, fruits: reenter.fruitsOnMap, coins: reenter.coins })
     );
     await gctx3.close();
+  });
+
+  // ================================================================ 8h. 5.0 心声回响
+  await step('8h. 5.0 心声回响：伙伴对话、出战上限、守护者故事与故事册', async () => {
+    const hNow = Date.now();
+    const hBest = (score, time, fruits = 8) => ({ score, time, coins: 24, fruits, fruitTotal: 8, completedAt: hNow });
+    const fullSave = {
+      version: 1,
+      settings: { sfx: 0.6, music: 0.3, muted: false },
+      stats: { totalCoins: 420, wins: 4, runsStarted: 4 },
+      completed: false,
+      best: hBest(2400, 84),
+      levels: {
+        forest: { cleared: true, stars: 3, best: hBest(2400, 84) },
+        ice: { cleared: true, stars: 3, best: hBest(2700, 100) },
+        volcano: { cleared: true, stars: 3, best: hBest(3100, 160) },
+        sky: { cleared: true, stars: 3, best: hBest(3500, 220) },
+      },
+      companions: ['moss', 'frost', 'ember', 'aeri'],
+      storySeen: true,
+      openingSeen: true,
+      endingSeen: true,
+      wallet: 640,
+      evo: 3,
+      upgrades: { vitality: 1, dash: 1, breath: 1 },
+      collection: { badges: ['first_clear', 'boss_slayer', 'world_traveler', 'volcano_clear', 'sky_clear', 'four_forces', 'all_companions'], enemies: ['slime', 'boss_moss', 'boss_frost', 'boss_lava', 'boss_sky'] },
+      run: null,
+    };
+    const hctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await hctx.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, fullSave);
+    const pg = await hctx.newPage();
+    watch(pg);
+    await gotoRetry(pg, BASE, { waitUntil: 'networkidle' });
+    await waitFn(pg, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await pg.waitForTimeout(460);
+
+    // ---------- (A) 伙伴手册：出战上限 2 位、切换同行 / 待命与持久化
+    await pg.click('#btn-map');
+    await pg.waitForSelector('#overlay-adventure', { state: 'visible' });
+    await pg.waitForTimeout(240);
+    await pg.click('.adv-tab[data-tab="companions"]');
+    await pg.waitForTimeout(300);
+    const readComp = () => pg.evaluate(() => ({
+      summary: document.querySelector('.companions-summary')?.innerText.replace(/\s+/g, ' ').trim() || '',
+      cards: Array.from(document.querySelectorAll('.companion-card')).map((c) => ({ id: c.dataset.companion, party: c.dataset.party || '', cls: c.className, tag: c.querySelector('.companion-tag')?.textContent.trim() || '', btn: c.querySelector('.companion-party-btn')?.textContent.trim() || '', pressed: c.querySelector('.companion-party-btn')?.getAttribute('aria-pressed') || '' })),
+      party: (window.__DINO__.save.party || []).slice(),
+      toast: document.getElementById('toast').textContent,
+    }));
+    const partyDefault = await readComp();
+    check(
+      '5.0 出战上限：四位伙伴全部相遇时默认出战最近加入的两位（焰焰、云云，同行 2 / 2），手册汇总写明「每次出发最多带 2 位伙伴同行」，卡片状态（同行中 / 待命）与按钮一致',
+      partyDefault.summary.includes('4 / 4') && partyDefault.summary.includes('同行 2 / 2') && partyDefault.summary.includes('焰焰、云云') && partyDefault.summary.includes('最多带 2 位伙伴同行') &&
+      partyDefault.party.length === 2 && partyDefault.party[0] === 'ember' && partyDefault.party[1] === 'aeri' &&
+      partyDefault.cards.length === 4 &&
+      ['moss', 'frost'].every((id) => { const c = partyDefault.cards.find((x) => x.id === id); return c && c.party === 'false' && c.cls.includes('is-resting') && c.tag === '待命' && c.btn === '邀请同行' && c.pressed === 'false'; }) &&
+      ['ember', 'aeri'].every((id) => { const c = partyDefault.cards.find((x) => x.id === id); return c && c.party === 'true' && c.cls.includes('is-party') && c.tag === '同行中' && c.btn.includes('同行中') && c.pressed === 'true'; }),
+      JSON.stringify({ summary: partyDefault.summary, party: partyDefault.party, cards: partyDefault.cards.map((c) => [c.id, c.tag, c.btn]) })
+    );
+
+    await pg.click('.companion-card[data-companion="moss"] .companion-party-btn');
+    await pg.waitForTimeout(220);
+    const fullTry = await readComp();
+    check(
+      '5.0 出战上限：满员（2 / 2）时邀请苔苔同行被婉拒——提示「最多只能带 2 位伙伴同行——先让一位回营火休息吧」，出战队伍保持焰焰与云云',
+      fullTry.toast.includes('最多只能带 2 位伙伴同行') && fullTry.toast.includes('先让一位回营火休息吧') && fullTry.party.length === 2 && fullTry.party[0] === 'ember' && fullTry.party[1] === 'aeri' &&
+      fullTry.cards.find((c) => c.id === 'moss')?.party === 'false' && fullTry.summary.includes('焰焰、云云'),
+      JSON.stringify({ toast: fullTry.toast, party: fullTry.party, moss: fullTry.cards.find((c) => c.id === 'moss') })
+    );
+
+    await pg.click('.companion-card[data-companion="ember"] .companion-party-btn');
+    await pg.waitForTimeout(280);
+    const emberHome = await readComp();
+    check(
+      '5.0 伙伴回营火：焰焰回营火休息后出战队伍变为云云（1 / 2），提示「焰焰 回营火休息：同行 云云（1/2）」，焰焰卡片转为待命、云云保持同行中',
+      emberHome.toast.includes('焰焰 回营火休息') && emberHome.toast.includes('同行 云云（1/2）') && emberHome.party.length === 1 && emberHome.party[0] === 'aeri' &&
+      emberHome.summary.includes('同行 1 / 2') && emberHome.summary.includes('云云') &&
+      emberHome.cards.find((c) => c.id === 'ember')?.party === 'false' && emberHome.cards.find((c) => c.id === 'ember')?.btn === '邀请同行' &&
+      emberHome.cards.find((c) => c.id === 'aeri')?.party === 'true',
+      JSON.stringify({ toast: emberHome.toast, party: emberHome.party, summary: emberHome.summary })
+    );
+    const emberSaved = await readSave(pg);
+    check(
+      '5.0 出战队伍持久化：切换后 save.party 立即写入 localStorage（["aeri"]）',
+      Array.isArray(emberSaved?.party) && emberSaved.party.length === 1 && emberSaved.party[0] === 'aeri',
+      JSON.stringify({ party: emberSaved?.party })
+    );
+
+    await pg.click('.companion-card[data-companion="aeri"] .companion-party-btn');
+    await pg.waitForTimeout(220);
+    const lastTry = await readComp();
+    check(
+      '5.0 出战下限：只剩最后一位同行伙伴时不能让她回营火——提示「至少留一位伙伴同行吧，路上好有个照应」，出战队伍保持云云',
+      lastTry.toast.includes('至少留一位伙伴同行吧') && lastTry.party.length === 1 && lastTry.party[0] === 'aeri' && lastTry.cards.find((c) => c.id === 'aeri')?.party === 'true',
+      JSON.stringify({ toast: lastTry.toast, party: lastTry.party })
+    );
+
+    await pg.click('.companion-card[data-companion="frost"] .companion-party-btn');
+    await pg.waitForTimeout(280);
+    const frostIn = await readComp();
+    check(
+      '5.0 伙伴加入同行：霜霜接受邀请后出战队伍变为云云、霜霜（2 / 2），提示「霜霜 加入同行：云云、霜霜（2/2）」',
+      frostIn.toast.includes('霜霜 加入同行') && frostIn.toast.includes('云云、霜霜（2/2）') && frostIn.party.length === 2 && frostIn.party[0] === 'aeri' && frostIn.party[1] === 'frost' &&
+      frostIn.summary.includes('同行 2 / 2') && frostIn.summary.includes('云云、霜霜') && frostIn.cards.find((c) => c.id === 'frost')?.tag === '同行中',
+      JSON.stringify({ toast: frostIn.toast, party: frostIn.party, summary: frostIn.summary })
+    );
+    await shot(pg, '72-companions-party.png');
+
+    // ---------- (B) 伙伴对话与对话框（微光森林，同行：云云 + 霜霜）
+    await pg.keyboard.press('Escape');
+    await pg.waitForSelector('#overlay-adventure', { state: 'hidden' });
+    await pg.click('#btn-level-forest');
+    await waitFn(pg, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'forest', null, 4000);
+    await pg.waitForTimeout(280);
+    const readDialog = () => pg.evaluate(() => {
+      const g = window.__DINO__;
+      const w = document.getElementById('dialog');
+      const box = document.getElementById('dialog-box');
+      const st = document.getElementById('stage').getBoundingClientRect();
+      const r = w.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      const d = g.debug.dialog();
+      const s = g.debug.snapshot();
+      return {
+        hidden: w.classList.contains('hidden'),
+        kind: w.dataset.kind || '', speaker: w.dataset.speaker || '', dialogId: w.dataset.dialogId || '', category: w.dataset.category || '',
+        name: document.getElementById('dialog-name')?.textContent.trim() || '',
+        role: document.getElementById('dialog-role')?.textContent.trim() || '',
+        text: document.getElementById('dialog-text')?.textContent.trim() || '',
+        progress: document.getElementById('dialog-progress')?.textContent.trim() || '',
+        next: document.getElementById('dialog-next')?.textContent.trim() || '',
+        glyph: document.getElementById('dialog-glyph')?.textContent.trim() || '',
+        glyphMode: document.getElementById('dialog-avatar-wrap')?.classList.contains('is-glyph') || false,
+        inStage: r.left >= st.left - 1 && r.right <= st.right + 1 && r.top >= st.top - 1 && r.bottom <= st.bottom + 1,
+        boxInStage: b.left >= st.left - 1 && b.right <= st.right + 1 && b.top >= st.top - 1 && b.bottom <= st.bottom + 1,
+        active: d.active, queued: d.queued, seen: d.seen, seenCount: d.seenCount, total: d.total,
+        companions: s.companions, maxJumps: s.maxJumps,
+      };
+    });
+    const dlg1 = await readDialog();
+    check(
+      '5.0 踏入世界旁白：进入微光森林时对话框出现并显示 world_forest 第 1 句（旁白 / 印章字形 ✦ / 1 / 2 / 「继续 ▸」），队列中接着是出战伙伴云云与霜霜的专属对话，对话框完整落在舞台内',
+      dlg1.hidden === false && dlg1.kind === 'narrator' && dlg1.speaker === 'narrator' && dlg1.dialogId === 'world_forest' && dlg1.category === 'story' && dlg1.name === '旁白' && dlg1.progress === '1 / 2' && dlg1.next.includes('继续') && dlg1.text.includes('微光森林') && dlg1.glyph === '✦' && dlg1.glyphMode === true && dlg1.inStage === true && dlg1.boxInStage === true &&
+      dlg1.active?.id === 'world_forest' && dlg1.queued.length === 2 && dlg1.queued[0] === 'travel_forest_aeri' && dlg1.queued[1] === 'travel_forest_frost' &&
+      dlg1.companions.length === 2 && dlg1.companions[0] === 'aeri' && dlg1.companions[1] === 'frost' && dlg1.maxJumps === 3,
+      JSON.stringify({ id: dlg1.dialogId, name: dlg1.name, progress: dlg1.progress, queued: dlg1.queued, companions: dlg1.companions, maxJumps: dlg1.maxJumps, inStage: dlg1.inStage })
+    );
+
+    await pg.keyboard.press('e');
+    await pg.waitForTimeout(150);
+    const dlg2 = await readDialog();
+    check(
+      '5.0 按 E 推进对话：world_forest 从第 1 句推进到第 2 句（2 / 2，按钮变为「好的 ✓」，台词变为「一只小恐龙睁开了眼睛…」）',
+      dlg2.hidden === false && dlg2.dialogId === 'world_forest' && dlg2.progress === '2 / 2' && dlg2.next.includes('好的') && dlg2.text.includes('一只小恐龙睁开了眼睛') && dlg2.active?.index === 1,
+      JSON.stringify({ id: dlg2.dialogId, progress: dlg2.progress, next: dlg2.next, text: dlg2.text.slice(0, 20) })
+    );
+
+    await pg.keyboard.press('e');
+    await pg.waitForTimeout(180);
+    const dlg3 = await readDialog();
+    check(
+      '5.0 伙伴对话·云云（微光森林）：world_forest 结束后自动接上 travel_forest_aeri，对话框切换为云云（data-kind="companion" / 像素头像 / 1 / 3），台词「森林里的风好软呀…」',
+      dlg3.hidden === false && dlg3.dialogId === 'travel_forest_aeri' && dlg3.kind === 'companion' && dlg3.speaker === 'aeri' && dlg3.category === 'companion' && dlg3.name === '云云' && dlg3.role.includes('云端小雀') && dlg3.progress === '1 / 3' && dlg3.next.includes('继续') && dlg3.glyphMode === false && dlg3.text.includes('森林里的风好软呀') && dlg3.text.includes('青草的味道') && dlg3.inStage === true,
+      JSON.stringify({ id: dlg3.dialogId, kind: dlg3.kind, name: dlg3.name, role: dlg3.role, progress: dlg3.progress, glyphMode: dlg3.glyphMode, text: dlg3.text.slice(0, 22) })
+    );
+    await shot(pg, '73-dialog-companion-aeri.png');
+
+    await pg.click('#dialog-box');
+    await pg.waitForTimeout(180);
+    const dlg4 = await readDialog();
+    check(
+      '5.0 点击对话框推进：点击 #dialog-box 后云云对话进入第 2 句（2 / 3），说话者切换为豆豆（data-kind="dino" / 豆豆 / 像素画头像），台词「云云，你飞那么高…」',
+      dlg4.dialogId === 'travel_forest_aeri' && dlg4.progress === '2 / 3' && dlg4.kind === 'dino' && dlg4.speaker === 'dino' && dlg4.name === '豆豆' && dlg4.text.includes('云云，你飞那么高') && dlg4.glyphMode === false && dlg4.active?.who === 'dino',
+      JSON.stringify({ id: dlg4.dialogId, progress: dlg4.progress, kind: dlg4.kind, name: dlg4.name, text: dlg4.text.slice(0, 18) })
+    );
+
+    await pg.evaluate(() => window.__DINO__.pause());
+    await pg.waitForTimeout(240);
+    const pausedDlg = await pg.evaluate(() => ({ hidden: document.getElementById('dialog').classList.contains('hidden'), state: window.__DINO__.state, pauseShown: !document.getElementById('overlay-pause').classList.contains('hidden') }));
+    await pg.evaluate(() => window.__DINO__.resume());
+    await pg.waitForTimeout(240);
+    const resumedDlg = await readDialog();
+    check(
+      '5.0 暂停与对话：暂停时对话框隐藏（不盖在暂停面板上），继续游戏后同一句台词（travel_forest_aeri 第 2 句）原样恢复',
+      pausedDlg.state === 'paused' && pausedDlg.pauseShown === true && pausedDlg.hidden === true && resumedDlg.hidden === false && resumedDlg.dialogId === 'travel_forest_aeri' && resumedDlg.progress === '2 / 3' && resumedDlg.text.includes('云云，你飞那么高'),
+      JSON.stringify({ paused: pausedDlg, resumed: { id: resumedDlg.dialogId, progress: resumedDlg.progress } })
+    );
+
+    const afterFlush = await pg.evaluate(() => {
+      const g = window.__DINO__;
+      const flushed = g.debug.flushDialog();
+      const d = g.debug.dialog();
+      return { flushed, seen: d.seen, seenCount: d.seenCount, total: d.total, hidden: document.getElementById('dialog').classList.contains('hidden'), save: JSON.parse(localStorage.getItem('dino-adventure-save-v1') || 'null')?.dialogSeen || [] };
+    });
+    check(
+      '5.0 对话收录：走完的开场对话记入存档 dialogSeen（world_forest / travel_forest_aeri / travel_forest_frost），未出战的苔苔与焰焰不会触发（没有 travel_forest_moss / travel_forest_ember），收录 3 / 55 并立即写入 localStorage',
+      afterFlush.seen.includes('world_forest') && afterFlush.seen.includes('travel_forest_aeri') && afterFlush.seen.includes('travel_forest_frost') && !afterFlush.seen.includes('travel_forest_moss') && !afterFlush.seen.includes('travel_forest_ember') &&
+      afterFlush.seenCount === 3 && afterFlush.total === 55 && afterFlush.hidden === true &&
+      afterFlush.save.length === 3 && afterFlush.save.includes('travel_forest_frost'),
+      JSON.stringify({ flushed: afterFlush.flushed, seen: afterFlush.seen, seenCount: afterFlush.seenCount, save: afterFlush.save })
+    );
+
+    // 自动推进：无需任何输入，区域见闻按阅读时间自动结束并收录
+    const auto1 = await pg.evaluate(() => {
+      const g = window.__DINO__;
+      g.debug.setHp(6);
+      g.debug.startDialog('lore_ice_frostfield');
+      const d = g.debug.dialog();
+      return { active: d.active, hidden: document.getElementById('dialog').classList.contains('hidden') };
+    });
+    await pg.waitForTimeout(900);
+    const auto2 = await pg.evaluate(() => window.__DINO__.debug.dialog());
+    await waitFn(pg, () => !window.__DINO__.debug.dialog().active, null, 6000);
+    const auto3 = await pg.evaluate(() => ({ d: window.__DINO__.debug.dialog(), hidden: document.getElementById('dialog').classList.contains('hidden') }));
+    check(
+      '5.0 对话自动推进：区域见闻 lore_ice_frostfield 无需任何输入，剩余阅读时间随时间递减（约 4.25 秒后自动结束并收录），结束后对话框自动隐藏',
+      auto1.active?.id === 'lore_ice_frostfield' && auto1.hidden === false && auto1.active?.total === 1 && auto2.active?.id === 'lore_ice_frostfield' && auto2.active.remaining < auto1.active.remaining - 0.4 &&
+      auto3.d.active === null && auto3.hidden === true && auto3.d.seen.includes('lore_ice_frostfield') && auto3.d.seenCount === 4,
+      JSON.stringify({ r1: auto1.active?.remaining, r2: auto2.active?.remaining, after: auto3.d.active, seenCount: auto3.d.seenCount, hidden: auto3.hidden })
+    );
+
+    // 出战队伍即时生效：云云决定三段跳；超过 2 位 / 未拥有的伙伴会被整理
+    const partyFx = await pg.evaluate(() => {
+      const g = window.__DINO__;
+      const d = g.debug;
+      const out = {};
+      out.a = d.setParty(['aeri']); out.jumpA = d.snapshot().maxJumps; out.compA = d.snapshot().companions;
+      out.b = d.setParty(['moss']); out.jumpB = d.snapshot().maxJumps; out.compB = d.snapshot().companions; out.timerB = Object.keys(d.snapshot().companionTimer).sort();
+      out.c = d.setParty(['moss', 'aeri']); out.jumpC = d.snapshot().maxJumps;
+      out.d = d.setParty(['moss', 'frost', 'ember', 'aeri']); out.lenD = d.snapshot().companions.length;
+      out.e = d.setParty(['ghost']); out.partyE = d.party(); out.lenE = d.snapshot().companions.length;
+      return out;
+    });
+    check(
+      '5.0 出战队伍即时生效：仅云云出战时三段跳（maxJumps 3）；换成苔苔出战时恢复二段跳（maxJumps 2）且离队伙伴的助力计时器被清理；云云 + 苔苔同行时又回到三段跳；一次提交超过 2 位只保留 2 位，全部不合法时回退到默认队伍（当前出战为空）',
+      partyFx.jumpA === 3 && partyFx.compA.length === 1 && partyFx.compA[0] === 'aeri' && partyFx.jumpB === 2 && partyFx.compB.length === 1 && partyFx.compB[0] === 'moss' && partyFx.timerB.length === 1 && partyFx.timerB[0] === 'moss' &&
+      partyFx.jumpC === 3 && partyFx.c.length === 2 && partyFx.lenD === 2 && partyFx.e.length === 0 && partyFx.partyE.length === 2 && partyFx.lenE === 0 && partyFx.timerB.includes('moss'),
+      JSON.stringify(partyFx)
+    );
+
+    // 只带一只伙伴（苔苔）重新出发：已收录的对话不再重复，只触发苔苔的专属对话
+    await pg.evaluate(() => { const g = window.__DINO__; g.pause(); g.returnToHome(); });
+    await waitFn(pg, () => window.__DINO__.state === 'menu', null, 3000);
+    await pg.waitForTimeout(340);
+    await pg.evaluate(() => window.__DINO__.debug.setParty(['moss']));
+    await pg.click('#btn-level-forest');
+    await waitFn(pg, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'forest', null, 4000);
+    await pg.waitForTimeout(300);
+    const dlgMoss = await readDialog();
+    check(
+      '5.0 只带一只伙伴出发：再次踏入微光森林时已收录的 world_forest 与云云 / 霜霜的对话不再重复弹出，只触发新同行苔苔的 travel_forest_moss（苔苔 / 1 / 2），且云云不在队伍时只有二段跳',
+      dlgMoss.hidden === false && dlgMoss.dialogId === 'travel_forest_moss' && dlgMoss.kind === 'companion' && dlgMoss.speaker === 'moss' && dlgMoss.name === '苔苔' && dlgMoss.role.includes('叶背小苔龟') && dlgMoss.progress === '1 / 2' && dlgMoss.text.includes('原来这就是豆豆出生的地方呀') &&
+      dlgMoss.queued.length === 0 && dlgMoss.companions.length === 1 && dlgMoss.companions[0] === 'moss' && dlgMoss.maxJumps === 2,
+      JSON.stringify({ id: dlgMoss.dialogId, name: dlgMoss.name, progress: dlgMoss.progress, queued: dlgMoss.queued, companions: dlgMoss.companions, maxJumps: dlgMoss.maxJumps })
+    );
+    await shot(pg, '74-dialog-companion-moss.png');
+
+    // ---------- (C) 守护者的故事：初醒 / 执念 / 和解（以苔藓巨像为例验证对话框样式与台词）
+    await pg.evaluate(() => { const g = window.__DINO__; g.debug.flushDialog(); g.debug.startDialog('boss_moss_intro'); });
+    await pg.waitForTimeout(220);
+    const bossDlg1 = await readDialog();
+    check(
+      '5.0 守护者对话·苔藓巨像「初醒」：手动触发 boss_moss_intro 后对话框为守护者样式（data-category="boss" / 印章字形 / 1 / 6），第 1 句由旁白念出「石门轰隆作响，一座披着青苔的巨像缓缓睁开了眼睛——它的根须缠满了整片遗迹……」',
+      bossDlg1.hidden === false && bossDlg1.dialogId === 'boss_moss_intro' && bossDlg1.category === 'boss' && bossDlg1.progress === '1 / 6' && bossDlg1.kind === 'narrator' && bossDlg1.glyphMode === true && bossDlg1.text.includes('石门轰隆作响') && bossDlg1.text.includes('不让凋零的花') && bossDlg1.inStage === true,
+      JSON.stringify({ id: bossDlg1.dialogId, kind: bossDlg1.kind, progress: bossDlg1.progress, text: bossDlg1.text.slice(0, 18) })
+    );
+    await pg.keyboard.press('e');
+    await pg.waitForTimeout(180);
+    const bossDlg2 = await readDialog();
+    check(
+      '5.0 守护者说话：按 E 进入第 2 句，说话者切换为苔藓巨像（data-kind="boss" / data-speaker="boss_moss" / 名字「遗迹守卫 · 苔藓巨像」/ 身份「ROOTGUARD · 森林古树守护者」/ 头像字形「岩」），台词「……别过来……它们……都还……开着……」',
+      bossDlg2.dialogId === 'boss_moss_intro' && bossDlg2.progress === '2 / 6' && bossDlg2.kind === 'boss' && bossDlg2.speaker === 'boss_moss' && bossDlg2.name === '遗迹守卫 · 苔藓巨像' && bossDlg2.role === 'ROOTGUARD · 森林古树守护者' && bossDlg2.glyph === '岩' && bossDlg2.glyphMode === true && bossDlg2.text === '……别过来……它们……都还……开着……',
+      JSON.stringify({ kind: bossDlg2.kind, speaker: bossDlg2.speaker, name: bossDlg2.name, role: bossDlg2.role, glyph: bossDlg2.glyph, text: bossDlg2.text })
+    );
+    await shot(pg, '75-dialog-boss-moss.png');
+
+    // ---------- (D) 故事册：世界篇章 + 守护者故事 + 55 段对话回顾
+    await pg.evaluate(() => { const g = window.__DINO__; g.pause(); g.returnToHome(); });
+    await waitFn(pg, () => window.__DINO__.state === 'menu', null, 3000);
+    await pg.waitForTimeout(340);
+    await pg.click('#btn-map');
+    await pg.waitForSelector('#overlay-adventure', { state: 'visible' });
+    await pg.waitForTimeout(240);
+    await pg.click('.adv-tab[data-tab="story"]');
+    await pg.waitForTimeout(340);
+    const readStory = () => pg.evaluate(() => {
+      const st = document.getElementById('stage').getBoundingClientRect();
+      const body = document.getElementById('adv-body');
+      const br = body.getBoundingClientRect();
+      const cards = Array.from(document.querySelectorAll('.lore-card'));
+      const entries = Array.from(document.querySelectorAll('.dialog-entry'));
+      const eonEl = document.querySelector('.eon-card');
+      return {
+        seen: (window.__DINO__.debug.dialog().seen || []).length,
+        eonCard: eonEl ? { name: eonEl.querySelector('.lore-name')?.textContent.trim() || '', en: eonEl.querySelector('.lore-en')?.textContent.trim() || '', storyLen: (eonEl.querySelector('.lore-story')?.textContent.trim() || '').length, quote: eonEl.querySelector('.lore-boss-quote')?.textContent.trim() || '' } : null,
+        kicker: document.getElementById('adv-kicker')?.textContent.trim() || '',
+        title: document.getElementById('adv-title').textContent.trim(),
+        activeTab: document.querySelector('.adv-tab.is-active')?.dataset.tab || '',
+        summary: document.querySelector('.storybook-summary')?.innerText.replace(/\s+/g, ' ').trim() || '',
+        foot: document.querySelector('#overlay-adventure .adv-foot')?.innerText.replace(/\s+/g, ' ').trim() || '',
+        bodyIn: br.left >= st.left - 1 && br.right <= st.right + 1 && br.top >= st.top - 1 && br.bottom <= st.bottom + 1,
+        scrollable: body.scrollHeight > body.clientHeight,
+        cards: cards.map((c) => ({ world: c.dataset.world || '', chapter: c.querySelector('.lore-chapter')?.textContent.trim() || '', name: c.querySelector('.lore-name')?.textContent.trim() || '', en: c.querySelector('.lore-en')?.textContent.trim() || '', storyLen: (c.querySelector('.lore-story')?.textContent.trim() || '').length, boss: c.querySelector('.lore-boss')?.dataset.boss || '', bossName: c.querySelector('.lore-boss-head strong')?.textContent.trim() || '', bossEpithet: c.querySelector('.lore-boss-head em')?.textContent.trim() || '', bossStoryLen: (c.querySelector('.lore-boss-story')?.textContent.trim() || '').length, bossQuote: c.querySelector('.lore-boss-quote')?.textContent.trim() || '', bossProgress: c.querySelector('.lore-boss-progress')?.textContent.trim() || '' })),
+        entries: entries.map((e) => ({ id: e.dataset.dialog || '', unlocked: e.classList.contains('is-unlocked'), locked: e.classList.contains('is-locked'), cat: e.querySelector('.dialog-cat')?.textContent.trim() || '', title: e.querySelector('summary strong')?.textContent.trim() || '', state: e.querySelector('summary em')?.textContent.trim() || '', lockedText: e.querySelector('.dialog-locked')?.textContent.trim() || '', lines: Array.from(e.querySelectorAll('.dialog-line')).map((l) => ({ who: l.dataset.who || '', name: l.querySelector('b')?.textContent.trim() || '', text: l.querySelector('span')?.textContent.trim() || '' })) })),
+      };
+    });
+    const storyFresh = await readStory();
+    check(
+      '5.0 故事册（新存档）：第 6 个页签「故事 / STORY BOOK」汇总「已收录对话 N / 55」（与已收录数量一致），5 张世界篇章卡片（微光森林 / 冰雪洞穴 / 远古火山 / 苍穹之境 / 生命源境）各带守护者故事与 0/3 进度，另有第五种力量「EON · 归寂之力」卡片，未收录的对话显示「尚未触发」，页脚点明「枯寂不是敌人」',
+      storyFresh.title === '故事' && storyFresh.kicker.includes('STORY') && storyFresh.activeTab === 'story' && storyFresh.summary.includes(`已收录对话 ${storyFresh.seen} / 55`) && storyFresh.bodyIn === true && storyFresh.scrollable === true &&
+      storyFresh.cards.length === 5 && ['forest', 'ice', 'volcano', 'sky', 'genesis'].every((w) => storyFresh.cards.some((c) => c.world === w)) &&
+      ['微光森林', '冰雪洞穴', '远古火山', '苍穹之境', '生命源境'].every((n) => storyFresh.cards.some((c) => c.name === n && c.chapter.length >= 2 && c.en.length > 3 && c.storyLen > 40)) &&
+      ['moss', 'frost', 'lava', 'sky', 'eon'].every((b) => storyFresh.cards.some((c) => c.boss === b && c.bossName.length > 2 && c.bossEpithet.length > 3 && c.bossStoryLen > 40 && c.bossQuote.startsWith('“') && c.bossProgress === '对话 0/3')) &&
+      Boolean(storyFresh.eonCard) && storyFresh.eonCard.name.includes('EON') && storyFresh.eonCard.en.includes('FIFTH FORCE') && storyFresh.eonCard.storyLen > 80 && storyFresh.eonCard.quote.startsWith('“') &&
+      storyFresh.entries.length === 55 && storyFresh.entries.filter((e) => e.unlocked).length === storyFresh.seen && storyFresh.entries.filter((e) => e.locked).length === 55 - storyFresh.seen &&
+      storyFresh.entries.filter((e) => e.locked).every((e) => !e.unlocked && e.state === '尚未触发' && e.lockedText.includes('尚未触发')) &&
+      storyFresh.foot.includes('枯寂不是敌人') && storyFresh.foot.includes('愿意倾听'),
+      JSON.stringify({ title: storyFresh.title, kicker: storyFresh.kicker, summary: storyFresh.summary, seen: storyFresh.seen, cards: storyFresh.cards.map((c) => [c.world, c.boss, c.bossProgress, c.bossStoryLen]), eon: storyFresh.eonCard && [storyFresh.eonCard.name, storyFresh.eonCard.storyLen], entries: storyFresh.entries.length, bodyIn: storyFresh.bodyIn })
+    );
+    await shot(pg, '76-storybook-fresh.png');
+
+    const markAll = await pg.evaluate(() => {
+      const g = window.__DINO__;
+      const ids = Array.from(document.querySelectorAll('.dialog-entry')).map((e) => e.dataset.dialog).filter(Boolean);
+      return { n: g.debug.markDialogSeen(ids), ids: ids.length };
+    });
+    await pg.click('.adv-tab[data-tab="map"]');
+    await pg.waitForTimeout(200);
+    await pg.click('.adv-tab[data-tab="story"]');
+    await pg.waitForTimeout(360);
+    const storyFull = await readStory();
+    const catCount = storyFull.entries.reduce((a, e) => { a[e.cat] = (a[e.cat] || 0) + 1; return a; }, {});
+    const eonOutro = storyFull.entries.find((e) => e.id === 'boss_eon_outro');
+    const mossIntro = storyFull.entries.find((e) => e.id === 'boss_moss_intro');
+    const travelEmber = storyFull.entries.find((e) => e.id === 'travel_volcano_ember');
+    const bossWhos = new Set(storyFull.entries.filter((e) => e.cat === '守护者').flatMap((e) => e.lines.map((l) => l.who)));
+    check(
+      '5.0 故事册（全部收录）：已收录对话 55 / 55，55 段对话全部解锁（世界 5 / 见闻 15 / 伙伴 20 / 守护者 15），五位 Boss 进度全部 3/3，回看台词带说话者（boss_eon_outro「……四力……又连上了……」、boss_moss_intro 6 句、travel_volcano_ember 焰焰「这里我可熟了」）',
+      markAll.ids === 55 && markAll.n === 55 && storyFull.summary.includes('已收录对话 55 / 55') && storyFull.entries.length === 55 && storyFull.entries.every((e) => e.unlocked && !e.locked && e.state === '已收录' && e.lockedText === '' && e.lines.length >= 1 && e.lines.every((l) => l.who && l.name && l.text)) &&
+      catCount['世界'] === 5 && catCount['见闻'] === 15 && catCount['伙伴'] === 20 && catCount['守护者'] === 15 &&
+      storyFull.cards.every((c) => c.bossProgress === '对话 3/3') &&
+      ['boss_moss', 'boss_frost', 'boss_lava', 'boss_sky', 'boss_eon', 'dino', 'narrator'].every((w) => bossWhos.has(w)) &&
+      Boolean(eonOutro) && eonOutro.cat === '守护者' && eonOutro.lines.length === 5 && eonOutro.lines[1].who === 'boss_eon' && eonOutro.lines[1].name === '枯寂 · THE WITHERING' && eonOutro.lines[1].text.includes('四力……又连上了') && eonOutro.lines[2].who === 'dino' && eonOutro.lines[2].name === '豆豆' &&
+      Boolean(mossIntro) && mossIntro.lines.length === 6 && mossIntro.lines[1].who === 'boss_moss' && mossIntro.lines[1].name === '遗迹守卫 · 苔藓巨像' && mossIntro.lines[1].text.includes('别过来') &&
+      Boolean(travelEmber) && travelEmber.lines.length === 3 && travelEmber.lines[0].who === 'ember' && travelEmber.lines[0].name === '焰焰' && travelEmber.lines[0].text.includes('这里我可熟了'),
+      JSON.stringify({ mark: markAll, summary: storyFull.summary, cats: catCount, unlocked: storyFull.entries.filter((e) => e.unlocked).length, bosses: storyFull.cards.map((c) => [c.boss, c.bossProgress]), eon: eonOutro && eonOutro.lines.map((l) => l.who) })
+    );
+    await shot(pg, '77-storybook-full.png');
+    await hctx.close();
+
+    // ---------- (E) 脏存档清洗：party / companions / dialogSeen 的非法数据被整理，且已收录对话不重复弹出
+    const dirtySave = {
+      ...fullSave,
+      levels: {
+        ...fullSave.levels,
+        ice: { cleared: false, stars: 0, best: null },
+        volcano: { cleared: false, stars: 0, best: null },
+        sky: { cleared: false, stars: 0, best: null },
+      },
+      companions: ['moss', 'frost', 'moss', 'not-a-companion', 42],
+      party: ['moss', 'ghost', 'moss', 'frost', 'ember'],
+      dialogSeen: ['world_forest', 'boss_moss_intro', 'world_forest', 'bad id!', 'UPPER', 'x', 123, null, '<script>', 'a'.repeat(45)],
+    };
+    const dctx2 = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await dctx2.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, dirtySave);
+    const pgD = await dctx2.newPage();
+    watch(pgD);
+    await gotoRetry(pgD, BASE, { waitUntil: 'networkidle' });
+    await waitFn(pgD, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await pgD.waitForTimeout(420);
+    const dirtyClean = await pgD.evaluate(() => ({
+      companions: window.__DINO__.save.companions,
+      party: window.__DINO__.save.party,
+      dialogSeen: window.__DINO__.save.dialogSeen,
+    }));
+    check(
+      '5.0 脏存档清洗：companions 去重并剔除非法项（moss / frost），party 只保留已拥有伙伴、去重并截断到 2 位（moss / frost），dialogSeen 去重并过滤非法 id（只留 world_forest / boss_moss_intro）',
+      dirtyClean.companions.length === 2 && dirtyClean.companions[0] === 'moss' && dirtyClean.companions[1] === 'frost' &&
+      dirtyClean.party.length === 2 && dirtyClean.party[0] === 'moss' && dirtyClean.party[1] === 'frost' &&
+      dirtyClean.dialogSeen.length === 2 && dirtyClean.dialogSeen[0] === 'world_forest' && dirtyClean.dialogSeen[1] === 'boss_moss_intro',
+      JSON.stringify(dirtyClean)
+    );
+    await pgD.click('#btn-level-forest');
+    await waitFn(pgD, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'forest', null, 4000);
+    await pgD.waitForTimeout(300);
+    const dirtyDlg = await pgD.evaluate(() => {
+      const g = window.__DINO__;
+      const d = g.debug.dialog();
+      const s = g.debug.snapshot();
+      return { active: d.active, queued: d.queued, seen: d.seen, hidden: document.getElementById('dialog').classList.contains('hidden'), companions: s.companions, maxJumps: s.maxJumps };
+    });
+    check(
+      '5.0 清洗后的存档出战：以 moss / frost 同行进入微光森林时，已收录的 world_forest 不再弹出，直接播放新同行的 travel_forest_moss（队列接着 travel_forest_frost），云云不在队伍时只有二段跳',
+      dirtyDlg.hidden === false && dirtyDlg.active?.id === 'travel_forest_moss' && dirtyDlg.queued.length === 1 && dirtyDlg.queued[0] === 'travel_forest_frost' && dirtyDlg.seen.length === 2 &&
+      dirtyDlg.companions.length === 2 && dirtyDlg.companions[0] === 'moss' && dirtyDlg.companions[1] === 'frost' && dirtyDlg.maxJumps === 2,
+      JSON.stringify({ active: dirtyDlg.active?.id, queued: dirtyDlg.queued, seen: dirtyDlg.seen, companions: dirtyDlg.companions, maxJumps: dirtyDlg.maxJumps })
+    );
+    await dctx2.close();
   });
 
   // ================================================================ 9. 运行期错误汇总

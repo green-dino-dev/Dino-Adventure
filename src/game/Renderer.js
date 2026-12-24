@@ -338,8 +338,9 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 6b) 终章同行的伙伴：跟在豆豆身边（地面伙伴站在脚下地面，云云在上方飞行）
-    if (genesis && g.activeCompanions && g.activeCompanions.length && g.dino) {
+    // 6b) 5.0 同行的伙伴：在所有世界中都会跟在豆豆身边（地面伙伴站在脚下地面，云云在上方飞行）
+    //     出战上限为 2 只（save.party / g.activeCompanions），画面更清爽。
+    if (g.activeCompanions && g.activeCompanions.length && g.dino) {
       const d = g.dino;
       const dir = d.facing >= 0 ? 1 : -1;
       const footX = d.x + d.width / 2;

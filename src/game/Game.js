@@ -25,11 +25,22 @@ import {
 import {
   COMPANION_IDS,
   COMPANION_SLOTS,
+  PARTY_LIMIT,
+  addCompanionToParty,
   companionForWorld,
   getCompanionDef,
+  getParty,
   hasCompanion,
   joinedCompanionIds,
+  setParty as setPartyInSave,
 } from './Companions.js';
+import {
+  ALL_DIALOGUE_IDS,
+  DIALOGUE_TOTAL,
+  getDialogue,
+  lineDuration,
+  speakerOf,
+} from './Dialogues.js';
 import { Dinosaur } from './entities/Dinosaur.js';
 import { Enemy } from './entities/Enemy.js';
 import { Projectile } from './entities/Projectile.js';
@@ -52,7 +63,7 @@ const VOLCANO_DUST_COLORS = ['#6b4a44', '#4a2a2a', '#c98a5a'];
 const WIND_COLORS = ['#d8fbff', '#7fe3ff', '#ffffff', '#ffe9a8'];
 const SKY_DUST_COLORS = ['#eef8ff', '#cfe8fb', '#ffffff'];
 const THUNDER_COLORS = ['#fff8c4', '#ffe27a', '#c9c2ff', '#ffffff'];
-// 4.0 终章「生命源境」：归寂之影的暗金紫黑、残响之灵的淡紫与伙伴助力的四色粒子
+// 4.0 终章「生命源境」：枯寂（THE WITHERING）的暗金紫黑、残响之灵的淡紫与伙伴助力的四色粒子
 const VOID_COLORS = ['#c9a0ff', '#ffd166', '#8a63d6', '#ffffff'];
 const ECHO_COLORS = ['#b79be8', '#ffd166', '#e8dcff', '#5a3a8c'];
 const EROSION_COLORS = ['#c9a0ff', '#6b3fb0', '#2a1a44', '#ffe6a8'];
@@ -137,6 +148,9 @@ export class Game {
     this.companionTimers = {};
     this.companionBolts = [];
     this.maxJumps = 2;
+    // 5.0 心声回响：对话队列（非阻塞，自动推进；玩家可按 E / 点击对话框继续）
+    this.dialog = { queue: [], active: null, index: 0, time: 0, duration: 0 };
+    this.bossPhase2Announced = false;
 
     this.dyingTimer = 0;
     this.victoryTimer = 0;
@@ -163,12 +177,17 @@ export class Game {
     if (this.state === 'playing') {
       if (this.input.consumePressed('pause')) {
         this.pause();
-      } else if (this.hitStop > 0) {
-        // 命中顿帧：短暂放慢世界时间，但不吞掉任何输入（输入仍在 updatePlaying 中处理）
-        this.hitStop = Math.max(0, this.hitStop - dt);
-        this.updatePlaying(dt * 0.18);
       } else {
-        this.updatePlaying(dt);
+        // 5.0 心声回响：对话非阻塞地叠加在冒险中；按 E（或点击对话框）可立即推进当前台词
+        if (this.dialog.active && this.input.consumePressed('dialog')) this.advanceDialog();
+        this._updateDialog(dt);
+        if (this.hitStop > 0) {
+          // 命中顿帧：短暂放慢世界时间，但不吞掉任何输入（输入仍在 updatePlaying 中处理）
+          this.hitStop = Math.max(0, this.hitStop - dt);
+          this.updatePlaying(dt * 0.18);
+        } else {
+          this.updatePlaying(dt);
+        }
       }
     } else if (this.state === 'paused') {
       if (this.input.consumePressed('pause')) this.resume();
@@ -264,8 +283,11 @@ export class Game {
       if (!this.save.companions.includes(comp.id) && isLevelCleared(this.save, worldId)) {
         this.save.companions.push(comp.id);
         added.push(comp.id);
+        addCompanionToParty(this.save, comp.id);
       }
     }
+    // 5.0：确保出战队伍始终合法（最多 2 位已拥有伙伴；缺失时回退到最近加入的两位）
+    this.save.party = getParty(this.save);
     return added;
   }
 
@@ -439,8 +461,9 @@ export class Game {
     this.autosaveTimer = 1.2;
     this.lastBarrierHintAt = -99;
 
-    // 4.0 终章「生命源境」：同行的伙伴（仅终章跟随）、伙伴助力计时、余烬弹与侵蚀领域
-    this.activeCompanions = def.id === 'genesis' ? joinedCompanionIds(this.save) : [];
+    // 5.0 心声回响：出战伙伴（save.party，最多 2 位）在所有世界跟随豆豆；
+    // 同行助力（治疗 / 庇护 / 余烬援护 / 三段跳）在终章「生命源境」与云云同行时生效。
+    this.activeCompanions = getParty(this.save);
     this.companionTimers = {};
     for (const cid of this.activeCompanions) {
       const aid = getCompanionDef(cid)?.aid;
@@ -448,9 +471,14 @@ export class Game {
     }
     this.companionBolts = [];
     this._eonEvents = [];
-    // 云云的「风之托举」：已同行的伙伴中有云云时，豆豆可以三段跳
-    this.maxJumps = 2 + (hasCompanion(this.save, 'aeri') ? 1 : 0);
+    // 云云的「风之托举」：与云云同行时，豆豆可以三段跳
+    this.maxJumps = 2 + (this.activeCompanions.includes('aeri') ? 1 : 0);
     if (this.level.erosions) this.level.erosions = [];
+    // Boss 阶段播报：从存档恢复时若已过半血则视为已播报，避免重复触发
+    const bossAtStart = this.level.enemies.find((e) => e.id === 'boss');
+    this.bossPhase2Announced = Boolean(bossAtStart && bossAtStart.phase2);
+    // 清空上一局残留的对话队列
+    this.resetDialogue();
 
     this.camera.bounds = { width: def.worldWidth, height: WORLD.height };
     this.camera.snapTo(this.dino);
@@ -461,9 +489,212 @@ export class Game {
     if (isContinue) {
       this.ui?.toast('已恢复上次的冒险进度，继续出发吧！', 'success', 2200);
     }
+    // 5.0：踏入世界 / 带上伙伴时的开场对话（每个世界、每位伙伴的对话只自动触发一次）
+    this._queueLevelIntroDialogues();
 
     this._syncRun();
     this.persist();
+  }
+
+  // ================================================================== 5.0 心声回响：对话系统
+
+  /** 清空对话队列并收起对话框。 */
+  resetDialogue() {
+    if (!this.dialog) this.dialog = { queue: [], active: null, index: 0, time: 0, duration: 0 };
+    this.dialog.queue = [];
+    this.dialog.active = null;
+    this.dialog.index = 0;
+    this.dialog.time = 0;
+    this.dialog.duration = 0;
+    this.ui?.hideDialog?.();
+  }
+
+  _dialogSeenSet() {
+    if (!Array.isArray(this.save.dialogSeen)) this.save.dialogSeen = [];
+    return new Set(this.save.dialogSeen);
+  }
+
+  _hasSeenDialogue(id) {
+    return Array.isArray(this.save.dialogSeen) && this.save.dialogSeen.includes(id);
+  }
+
+  _markDialogueSeen(id) {
+    if (!id) return;
+    if (!Array.isArray(this.save.dialogSeen)) this.save.dialogSeen = [];
+    if (!this.save.dialogSeen.includes(id)) {
+      this.save.dialogSeen.push(id);
+      this.saveSystem.save(this.save);
+    }
+  }
+
+  /**
+   * 把一段对话加入队列。id 可以是 Dialogues.js 里的对话 id，也可以直接传入 { id, title, category, lines }。
+   * 同一时间只显示一段对话中的一行；队列依次播放，不阻塞游戏世界。
+   */
+  queueDialog(defOrId) {
+    const def = typeof defOrId === 'string' ? getDialogue(defOrId) : defOrId;
+    if (!def || !Array.isArray(def.lines) || !def.lines.length) return false;
+    const d = this.dialog;
+    if (d.active && d.active.id && def.id && d.active.id === def.id) return false;
+    if (d.queue.some((q) => q.id && def.id && q.id === def.id && q.onlyOnce !== false)) return false;
+    d.queue.push(def);
+    if (!d.active) this._advanceDialogQueue();
+    return true;
+  }
+
+  /** 只在「尚未收录」时自动触发（已收录的对话可在故事册里回看）。 */
+  _queueDialogIfNew(id) {
+    if (this._hasSeenDialogue(id) || !getDialogue(id)) return false;
+    return this.queueDialog(id);
+  }
+
+  /** 伙伴在 Boss 二阶段的鼓励台词：每次战斗都可以听到，但不重复收录。 */
+  _queueCheerLine(companionId, bossCode) {
+    const def = getCompanionDef(companionId);
+    if (!def || !def.cheer) return false;
+    return this.queueDialog({
+      id: `cheer_${bossCode}_${companionId}`,
+      category: 'companion',
+      title: `${def.name} · 鼓励`,
+      lines: [{ who: companionId, text: def.cheer }],
+      onlyOnce: false,
+      transient: true,
+    });
+  }
+
+  _advanceDialogQueue() {
+    const d = this.dialog;
+    if (d.active) return;
+    const next = d.queue.shift();
+    if (!next) {
+      this.ui?.hideDialog?.();
+      return;
+    }
+    d.active = next;
+    d.index = 0;
+    d.time = 0;
+    this._showCurrentDialogLine();
+  }
+
+  _showCurrentDialogLine() {
+    const d = this.dialog;
+    const def = d.active;
+    if (!def) return;
+    const line = def.lines[d.index];
+    if (!line) {
+      this._finishActiveDialog();
+      return;
+    }
+    d.time = 0;
+    d.duration = lineDuration(line.text);
+    const speaker = speakerOf(line.who);
+    this.ui?.showDialogLine?.({
+      ...speaker,
+      text: line.text,
+      index: d.index,
+      total: def.lines.length,
+      dialogId: def.id || '',
+      title: def.title || '',
+      category: def.category || 'story',
+    });
+    this.audio.dialogBlip?.(speaker.kind);
+  }
+
+  /** 玩家主动推进：还有下一句就显示下一句，否则结束当前对话、播放队列里的下一段。 */
+  advanceDialog() {
+    const d = this.dialog;
+    if (!d.active) {
+      if (d.queue.length) {
+        this._advanceDialogQueue();
+        return true;
+      }
+      return false;
+    }
+    if (d.index < d.active.lines.length - 1) {
+      d.index += 1;
+      this._showCurrentDialogLine();
+    } else {
+      this._finishActiveDialog();
+    }
+    return true;
+  }
+
+  _finishActiveDialog() {
+    const d = this.dialog;
+    const def = d.active;
+    d.active = null;
+    d.index = 0;
+    d.time = 0;
+    d.duration = 0;
+    if (def && !def.transient && def.id && getDialogue(def.id)) this._markDialogueSeen(def.id);
+    if (d.queue.length) this._advanceDialogQueue();
+    else this.ui?.hideDialog?.();
+  }
+
+  _updateDialog(dt) {
+    const d = this.dialog;
+    if (!d) return;
+    if (d.active) {
+      d.time += dt;
+      if (d.time >= d.duration) this.advanceDialog();
+    } else if (d.queue.length) {
+      this._advanceDialogQueue();
+    }
+  }
+
+  /** 踏入世界时：旁白 + 每位同行伙伴在该世界的专属对话（均已收录的不会重复弹出）。 */
+  _queueLevelIntroDialogues() {
+    if (!this.level) return;
+    this._queueDialogIfNew(`world_${this.levelId}`);
+    for (const cid of this.activeCompanions || []) {
+      this._queueDialogIfNew(`travel_${this.levelId}_${cid}`);
+    }
+  }
+
+  /** 玩家 / 测试：立即播完全部排队的对话（全部记入已收录，不触发音效）。 */
+  flushDialogues() {
+    const d = this.dialog;
+    const done = [];
+    let guard = 0;
+    while ((d.active || d.queue.length) && guard < 120) {
+      guard += 1;
+      if (d.active) {
+        done.push(d.active.id || 'line');
+        const def = d.active;
+        d.active = null;
+        d.index = 0;
+        d.time = 0;
+        if (def && !def.transient && def.id && getDialogue(def.id)) this._markDialogueSeen(def.id);
+        if (!d.queue.length) continue;
+      }
+      this._advanceDialogQueue();
+    }
+    d.active = null;
+    d.queue.length = 0;
+    this.ui?.hideDialog?.();
+    return done;
+  }
+
+  /** 5.0：切换出战伙伴并立即生效（测试与界面共用；界面会先写入 save 再调用 refreshParty）。 */
+  applyParty(ids) {
+    const next = setPartyInSave(this.save, ids);
+    this.companionTimers = this.companionTimers || {};
+    const prev = new Set(this.activeCompanions || []);
+    this.activeCompanions = [...next];
+    // 离队伙伴的助力冷却不再保留，避免回营火的伙伴继续占用计时器
+    for (const cid of Object.keys(this.companionTimers)) {
+      if (!this.activeCompanions.includes(cid)) delete this.companionTimers[cid];
+    }
+    for (const cid of this.activeCompanions) {
+      if (!prev.has(cid) || this.companionTimers[cid] === undefined) {
+        const aid = getCompanionDef(cid)?.aid;
+        this.companionTimers[cid] = aid && aid.cooldown > 0 ? aid.cooldown : 0;
+      }
+    }
+    this.maxJumps = 2 + (this.activeCompanions.includes('aeri') ? 1 : 0);
+    this.saveSystem.save(this.save);
+    this._updateHud();
+    return [...this.activeCompanions];
   }
 
   pause() {
@@ -472,6 +703,7 @@ export class Game {
     this.audio.pauseMusic();
     this._syncRun();
     this.persist();
+    this.ui?.hideDialog?.();
     this.ui?.showPause();
   }
 
@@ -480,6 +712,7 @@ export class Game {
     this.state = 'playing';
     this.audio.resumeMusic();
     this.ui?.hidePause();
+    if (this.dialog && this.dialog.active) this._showCurrentDialogLine();
     this.audio.uiClick?.();
   }
 
@@ -512,6 +745,7 @@ export class Game {
     this.activeCompanions = [];
     this.companionTimers = {};
     this._eonEvents = [];
+    this.resetDialogue();
     this.audio.stopMusic();
     if (this.audio.ctx) this.audio.startMusic('menu');
     this.ui?.enterMenu();
@@ -586,9 +820,14 @@ export class Game {
     for (const enemy of level.enemies) {
       if (enemy.alive) enemy.update(dt, this);
     }
+    // 5.0：守护者生命降到一半进入二阶段时，说出「执念」台词（每个 Boss 每场战斗一次）
+    if (this.state === 'playing' && boss && boss.alive && boss.state === 'active' && boss.phase2 && !this.bossPhase2Announced) {
+      this.bossPhase2Announced = true;
+      this._onBossPhase2(boss);
+    }
     if (this.state === 'playing') this._checkEnemyContacts();
     if (this.state === 'playing') this._updateEnemyProjectiles(dt);
-    // 终章：侵蚀领域（归寂之影）与伙伴余烬弹
+    // 终章：侵蚀领域（枯寂）与伙伴余烬弹
     if (this.state === 'playing') this._updateEonFields(dt);
     if (this.state === 'playing') this._updateCompanionBolts(dt);
     if (this.state !== 'playing') {
@@ -931,7 +1170,7 @@ export class Game {
       enemy.centerX,
       enemy.y - 14,
       enemy.isBoss
-        ? (enemy.variant === 'lava' ? '巨龙倒下！' : enemy.variant === 'sky' ? '巨鹏坠落！' : enemy.variant === 'eon' ? '归寂之影散去！' : '守卫倒下！')
+        ? (enemy.variant === 'lava' ? '巨龙倒下！' : enemy.variant === 'sky' ? '巨鹏坠落！' : enemy.variant === 'eon' ? '枯寂散去！' : '守卫倒下！')
         : '击败！',
       '#ffe27a',
       enemy.isBoss ? 24 : 16
@@ -985,7 +1224,7 @@ export class Game {
         : skyBoss
           ? '苍穹巨鹏苏醒了！看准前摇：俯冲 / 羽刃 / 飓风冲锋 / 雷击 / 旋风，趁硬直用尾击与火球反击！'
           : eonBoss
-            ? '归寂之影 EON 苏醒了！看准前摇：归寂坠击 / 归寂回响 / 归寂横扫 / 侵蚀领域，趁硬直用尾击与火球反击！'
+            ? '枯寂苏醒了！看准前摇：归寂坠击 / 归寂回响 / 归寂横扫 / 侵蚀领域，趁硬直用尾击与火球反击！'
             : iceBoss
               ? '冰霜巨兽苏醒了！看准前摇：跳砸 / 冲锋 / 弹幕，趁硬直用尾击与火球反击！'
               : '遗迹守卫苏醒了！躲开落点，用尾击与火球反击！',
@@ -996,7 +1235,7 @@ export class Game {
     this.spawnDust(boss.x + 24, GROUND_TOP, 8, 1);
     this.spawnDust(boss.x + boss.w - 24, GROUND_TOP, 8, -1);
     if (eonBoss) {
-      // 归寂之影苏醒：一圈暗紫归寂涟漪扩散
+      // 枯寂苏醒：一圈暗紫归寂涟漪扩散
       this.shockwaves.push({ x: boss.centerX, y: boss.y + boss.h / 2, age: 0, life: 0.6, maxRadius: 150, color: '#c9a0ff' });
       this.spawnBurst(boss.centerX, boss.y + boss.h / 2, 26, VOID_COLORS, 220, {
         gravity: -20,
@@ -1018,6 +1257,22 @@ export class Game {
         glow: true,
       });
     }
+    // 5.0 心声回响：守护者「初醒」的自白——它不是恶，只是把自己的执念攥得太紧、忘了为何而守
+    this.bossPhase2Announced = false;
+    this._queueDialogIfNew(`boss_${boss.variant || 'moss'}_intro`);
+    this._syncRun();
+    this.persist();
+  }
+
+  /** 5.0：守护者（或枯寂）生命降到一半，进入二阶段——说出「执念」，同行伙伴回以鼓励。 */
+  _onBossPhase2(boss) {
+    const code = boss.variant || 'moss';
+    const color = code === 'lava' ? '#ffd166' : code === 'sky' ? '#bfeaff' : code === 'eon' ? '#e6d6ff' : code === 'frost' ? '#bfeaff' : '#f0dcff';
+    const cry = code === 'lava' ? '巨龙震怒！' : code === 'sky' ? '巨鹏振翅！' : code === 'eon' ? '归寂更深了…' : code === 'frost' ? '风雪骤起！' : '巨像暴走！';
+    this.camera.addShake(boss.variant === 'eon' || boss.variant === 'lava' ? 10 : 8, 0.4);
+    this.addFloatingText(boss.centerX, boss.y - 20, cry, color, 24);
+    this._queueDialogIfNew(`boss_${code}_phase2`);
+    for (const cid of this.activeCompanions || []) this._queueCheerLine(cid, code);
     this._syncRun();
     this.persist();
   }
@@ -1070,7 +1325,7 @@ export class Game {
       this.ui?.toast('苍穹巨鹏倒下了！风暴屏障解除，向右穿过天空圣境之门！', 'success', 3400);
     } else if (eonBoss) {
       if (this.hp < this.maxHp) this.hp += 1;
-      this.ui?.toast('归寂之影散去了！归寂屏障消散，向右穿过新生之门！', 'success', 3600);
+      this.ui?.toast('枯寂散去了！归寂屏障消散，向右穿过新生之门！', 'success', 3600);
     } else if (iceBoss) {
       if (this.hp < this.maxHp) this.hp += 1;
       this.ui?.toast('冰霜巨兽倒下了！晶柱结界解除，向右穿过霜之门！', 'success', 3200);
@@ -1081,6 +1336,8 @@ export class Game {
       this.ui?.toast('遗迹守卫被击败！藤蔓屏障消失了，向右前往森林之门！', 'success', 3400);
     }
 
+    // 5.0 心声回响：守护者「和解」——卸下执念、重归平静（非阻塞对话框；终章为枯寂退回循环）
+    this._queueDialogIfNew(`boss_${boss.variant || 'moss'}_outro`);
     this._syncRun();
     this.persist();
   }
@@ -1124,7 +1381,7 @@ export class Game {
         floor: GROUND_TOP,
       });
     } else if (boss.variant === 'eon') {
-      // 归寂之影坠击落地：地面炸开暗紫涟漪
+      // 枯寂坠击落地：地面炸开暗紫涟漪
       this.spawnBurst(boss.centerX, GROUND_TOP - 6, 22, VOID_COLORS, 235, {
         gravity: 300,
         lifeMin: 0.28,
@@ -1850,7 +2107,7 @@ export class Game {
     }
   }
 
-  // ================================================================== 终章「生命源境」：归寂之影 EON / 残响之灵 / 侵蚀领域 / 伙伴同行
+  // ================================================================== 终章「生命源境」：枯寂 · THE WITHERING / 残响之灵 / 侵蚀领域 / 伙伴同行
 
   /** 记录终章事件（供调试快照与测试观察 Boss 招式与伙伴助力）。 */
   _eonEvent(name) {
@@ -2596,6 +2853,7 @@ export class Game {
     this.state = 'dying';
     this.dyingTimer = 0.95;
     this.audio.stopMusic();
+    this.resetDialogue();
     const d = this.dino;
     d.victoryPose = false;
     d.dashTimer = 0;
@@ -2636,6 +2894,7 @@ export class Game {
     if (this.state !== 'playing') return;
     this.state = 'victory';
     this.victoryTimer = 1.75;
+    this.resetDialogue();
     this.confettiTimer = 0.1;
     this.audio.stopMusic();
     this.audio.victory();
@@ -2701,7 +2960,8 @@ export class Game {
       this.save.collection.enemies = Array.from(seen);
     }
 
-    // 4.0：首次通关某个世界后，该世界的伙伴加入队伍（森林→苔苔、冰洞→霜霜、火山→焰焰、天空→云云）
+    // 4.0 / 5.0：首次通关某个世界后，该世界的伙伴加入队伍（森林→苔苔、冰洞→霜霜、火山→焰焰、天空→云云）；
+    // 新伙伴会自动排进出战队伍（最多 2 位同行：未满直接加入，已满则接替最早加入的那一位）。
     const newCompanion = companionForWorld(levelId);
     let companionJoined = false;
     if (newCompanion) {
@@ -2709,9 +2969,13 @@ export class Game {
       if (!this.save.companions.includes(newCompanion.id)) {
         this.save.companions.push(newCompanion.id);
         companionJoined = true;
+        addCompanionToParty(this.save, newCompanion.id);
       }
     }
-    const companions = COMPANION_IDS.filter((id) => this.save.companions.includes(id));
+    this.save.party = getParty(this.save);
+    const party = [...this.save.party];
+    // 5.0：companions 表示本次出战伙伴（最多 2 位），companionOwned 才是全部已相遇伙伴
+    const companions = [...party];
     const isFinale = levelId === 'genesis';
     if (isFinale) this.save.endingSeen = false;
 
@@ -2750,10 +3014,25 @@ export class Game {
       nextUnlocked: rewards.nextUnlocked,
       damageTaken: this.damageTaken,
       bossDefeated: this.bossDefeated,
-      // 4.0 终章与伙伴同行
+      // 4.0 终章与伙伴同行；5.0 起 companions 表示本次出战伙伴（最多 2 位），companionOwned 表示已相遇的全部伙伴
       isFinale,
       companions,
-      companion: newCompanion ? { id: newCompanion.id, name: newCompanion.name, en: newCompanion.en, joined: companionJoined } : null,
+      party,
+      companionOwned: COMPANION_IDS.filter((id) => this.save.companions.includes(id)),
+      companion: newCompanion
+        ? {
+            id: newCompanion.id,
+            name: newCompanion.name,
+            en: newCompanion.en,
+            title: newCompanion.title,
+            force: newCompanion.force,
+            color: newCompanion.color,
+            joined: companionJoined,
+            inParty: party.includes(newCompanion.id),
+            story: newCompanion.story,
+            quote: newCompanion.quote,
+          }
+        : null,
     };
 
     this.run = null;
@@ -3263,6 +3542,8 @@ export class Game {
     if (zone !== this.zoneIndex) {
       this.zoneIndex = zone;
       this.ui?.showZoneBanner(regions[zone], false);
+      // 5.0 心声回响：第一次踏入某个区域时，旁白会讲一段关于这里的世界观见闻（只触发一次）
+      if (regions[zone]?.id) this._queueDialogIfNew(`lore_${this.levelId}_${regions[zone].id}`);
       this._syncRun();
       this.persist();
     }
@@ -3611,6 +3892,50 @@ export class Game {
         this.companionTimers[id] = Math.max(0, Number(seconds) || 0);
         return true;
       },
+      /** 5.0：查看 / 设置出战伙伴（最多 2 位；立即生效，用于同伴对话与助力验证）。 */
+      party: () => getParty(this.save),
+      setParty: (ids) => this.applyParty(ids),
+      /** 5.0：当前对话框状态（active / queued / 已收录列表）。 */
+      dialog: () => {
+        const d = this.dialog;
+        const def = d && d.active;
+        const line = def ? def.lines[d.index] : null;
+        const seen = Array.isArray(this.save.dialogSeen) ? this.save.dialogSeen : [];
+        return {
+          active: def
+            ? {
+                id: def.id || '',
+                title: def.title || '',
+                category: def.category || 'story',
+                index: d.index,
+                total: def.lines.length,
+                who: line?.who || '',
+                name: line ? speakerOf(line.who).name : '',
+                kind: line ? speakerOf(line.who).kind : '',
+                text: line?.text || '',
+                remaining: Math.max(0, Math.round((d.duration - d.time) * 100) / 100),
+              }
+            : null,
+          queued: d ? d.queue.map((q) => q.id || '').filter(Boolean) : [],
+          seen: [...seen],
+          seenCount: ALL_DIALOGUE_IDS.filter((id) => seen.includes(id)).length,
+          total: DIALOGUE_TOTAL,
+        };
+      },
+      /** 5.0：立即推进一句（等同按 E / 点击对话框）。 */
+      advanceDialog: () => this.advanceDialog(),
+      /** 5.0：立即播完全部排队对话并全部收录（测试用于跳过叙事、继续流程）。 */
+      flushDialog: () => this.flushDialogues(),
+      /** 5.0：手动触发一段对话（用于回放 / 测试）。 */
+      startDialog: (id) => this.queueDialog(id),
+      /** 5.0：直接设置已收录对话（测试用）。 */
+      markDialogSeen: (ids) => {
+        if (!Array.isArray(this.save.dialogSeen)) this.save.dialogSeen = [];
+        for (const id of Array.isArray(ids) ? ids : [ids]) {
+          if (getDialogue(id) && !this.save.dialogSeen.includes(id)) this.save.dialogSeen.push(id);
+        }
+        return this.save.dialogSeen.length;
+      },
       /** 4.0：推进侵蚀领域计时（用于验证预警 → 喷发 → 消散）。 */
       erosionTick: (seconds = 1) => {
         if (!this.level || !this.level.erosions) return false;
@@ -3715,7 +4040,22 @@ export class Game {
           companionTimer: { ...(this.companionTimers || {}) },
           companionBolts: this.companionBolts ? this.companionBolts.length : 0,
           companionOwned: Array.isArray(this.save.companions) ? [...this.save.companions] : [],
+          partyOwned: getParty(this.save),
           maxJumps: this.maxJumps || 2,
+          dialog: this.dialog && this.dialog.active
+            ? {
+                id: this.dialog.active.id || '',
+                title: this.dialog.active.title || '',
+                category: this.dialog.active.category || 'story',
+                index: this.dialog.index,
+                total: this.dialog.active.lines.length,
+                who: this.dialog.active.lines[this.dialog.index]?.who || '',
+                text: this.dialog.active.lines[this.dialog.index]?.text || '',
+              }
+            : null,
+          dialogQueued: this.dialog ? this.dialog.queue.map((q) => q.id || '').filter(Boolean) : [],
+          dialogSeen: Array.isArray(this.save.dialogSeen) ? [...this.save.dialogSeen] : [],
+          bossPhase2Announced: Boolean(this.bossPhase2Announced),
           erosions: level?.erosions
             ? level.erosions.map((f) => ({ x: Math.round(f.x), w: f.w, state: f.state, timer: Math.round(f.timer * 100) / 100, hit: Boolean(f.hit) }))
             : [],

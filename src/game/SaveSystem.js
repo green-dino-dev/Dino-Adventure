@@ -37,6 +37,9 @@ export function createDefaultSave() {
     openingSeen: false,
     // 4.0：伙伴同行（苔苔 / 霜霜 / 焰焰 / 云云，通关对应世界后加入）与终章结局是否已观看
     companions: [],
+    // 5.0：出战伙伴（最多 2 位同行）与已收录的对话 / 故事（心声回响）
+    party: [],
+    dialogSeen: [],
     endingSeen: false,
     // 2.1 成长系统：金币钱包、进化等级、金币升级、收藏徽章与敌人图鉴
     wallet: 0,
@@ -187,6 +190,13 @@ export function sanitizeSave(raw) {
     levels.forest.cleared = true;
     if (levels.forest.stars < 1) levels.forest.stars = 1;
   }
+  // 4.0 伙伴：按固定顺序去重清洗
+  const companions = COMPANION_IDS.filter((id) => stringList(raw.companions, 8).includes(id));
+  // 5.0 出战伙伴：最多 2 位且必须已拥有；老存档（无 party 字段或为空）默认取最近加入的两位
+  const rawParty = stringList(raw.party, 4).filter((id) => companions.includes(id)).slice(0, 2);
+  const party = rawParty.length ? rawParty : companions.slice(-2);
+  // 5.0 已收录对话（心声回响）
+  const dialogSeen = stringList(raw.dialogSeen, 120).filter((id) => /^[a-z0-9_]{3,32}$/.test(id));
   return {
     version: 1,
     settings: sanitizeSettings(raw.settings),
@@ -209,7 +219,9 @@ export function sanitizeSave(raw) {
         ? Boolean(raw.storySeen || raw.best || raw.completed || raw.run || (raw.stats && (raw.stats.runsStarted || raw.stats.wins)))
         : Boolean(raw.openingSeen),
     // 4.0 伙伴与结局：老存档（3.0 及更早）没有这两个字段时安全补全为默认值
-    companions: stringList(raw.companions, 8).filter((id) => COMPANION_IDS.includes(id)),
+    companions,
+    party,
+    dialogSeen,
     endingSeen: Boolean(raw.endingSeen),
     run: sanitizeRun(raw.run),
   };

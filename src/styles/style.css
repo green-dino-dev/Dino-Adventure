@@ -4499,3 +4499,693 @@ body.is-touch .skill {
     font-size: 14px;
   }
 }
+
+/* ==========================================================================
+   5.0 · 心声回响：对话框、伙伴同行选择、故事册与结局补完
+   ========================================================================== */
+
+/* -------------------------------------------------------------------------- 对话框（非阻塞） */
+.dialog {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  z-index: 44;
+  width: min(620px, 72%);
+  transform: translateX(-50%);
+  pointer-events: none;
+  color: #fff6dc;
+}
+
+.dialog.hidden {
+  display: none;
+}
+
+.dialog-box {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 12px 8px 10px;
+  border: 2.5px solid var(--d-color, #ffd166);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(18, 40, 28, 0.95), rgba(10, 26, 19, 0.96));
+  box-shadow: 0 5px 0 rgba(5, 16, 11, 0.75), 0 0 22px color-mix(in srgb, var(--d-color, #ffd166) 34%, transparent);
+  cursor: pointer;
+  pointer-events: auto;
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.dialog-box.is-in {
+  animation: dialogIn 0.18s ease both;
+}
+
+@keyframes dialogIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.dialog-avatar-wrap {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border: 2px solid var(--d-color, #ffd166);
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 32%, color-mix(in srgb, var(--d-color, #ffd166) 34%, #10251a), #0b1c14);
+}
+
+.dialog-avatar-wrap canvas {
+  display: block;
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+
+.dialog-glyph {
+  display: none;
+  color: var(--d-glow, #fff0b8);
+  font-size: 22px;
+  font-weight: 900;
+  text-shadow: 0 0 10px var(--d-color, #ffd166);
+}
+
+.dialog-avatar-wrap.is-glyph canvas {
+  display: none;
+}
+
+.dialog-avatar-wrap.is-glyph .dialog-glyph {
+  display: block;
+}
+
+.dialog-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dialog-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.dialog-name {
+  color: var(--d-color, #ffd166);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.dialog-role {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(233, 245, 216, 0.62);
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dialog-progress {
+  flex: none;
+  color: rgba(255, 246, 216, 0.62);
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.dialog-text {
+  min-height: 20px;
+  margin: 3px 0 1px;
+  color: #fff6dc;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.dialog[data-kind="boss"] .dialog-text {
+  color: #f1e6ff;
+}
+
+.dialog[data-kind="narrator"] .dialog-text {
+  color: #fdf3d6;
+  font-weight: 600;
+}
+
+.dialog-next {
+  display: inline-block;
+  color: #ffe27a;
+  font-size: 10px;
+  font-weight: 900;
+  opacity: 0.9;
+  animation: dialogNextPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes dialogNextPulse {
+  0%, 100% { transform: translateY(0); opacity: 0.55; }
+  50% { transform: translateY(2px); opacity: 1; }
+}
+
+/* 触屏：对话框放到顶部 HUD 下方，避免遮挡底部虚拟按键 */
+body.is-touch .dialog {
+  top: 108px;
+  bottom: auto;
+  width: min(500px, 58%);
+}
+
+body.is-touch .dialog-box {
+  padding: 6px 10px 6px 8px;
+  gap: 8px;
+}
+
+body.is-touch .dialog-avatar-wrap,
+body.is-touch .dialog-avatar-wrap canvas {
+  width: 40px;
+  height: 40px;
+}
+
+body.is-touch .dialog-text {
+  font-size: 12px;
+  line-height: 1.42;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-box.is-in,
+  .dialog-next {
+    animation: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- 结算：新伙伴加入 */
+.panel-result.has-companion {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.panel-result.has-companion h2 {
+  font-size: 37px;
+  margin-bottom: 2px;
+}
+
+.panel-result.has-companion .panel-desc {
+  margin-bottom: 8px;
+}
+
+.panel-result.has-companion .panel-actions {
+  margin-top: 8px;
+}
+
+.result-companion {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 2px solid var(--c, #63cf5c);
+  border-left-width: 6px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fffef6, #f3eedc);
+  text-align: left;
+}
+
+.result-companion.hidden {
+  display: none;
+}
+
+.result-companion-orb {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border: 2px solid #2b1a0e;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #ffffff 0 18%, var(--c, #63cf5c) 22% 68%, #4a3a22 70% 100%);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
+}
+
+.result-companion-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.result-companion-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.result-companion-head strong {
+  color: #2b3f2c;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.result-companion-head small {
+  color: #8b6c43;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.result-companion-head em {
+  color: #1d5b3a;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.result-companion-quote {
+  margin: 2px 0 1px;
+  color: #5d4a30;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.38;
+}
+
+.result-companion-note {
+  color: #8a7550;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+/* -------------------------------------------------------------------------- 伙伴手册：同行 / 待命 */
+.companions-summary-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.companions-summary-body span {
+  display: block;
+  margin-top: 2px;
+  color: #7d6748;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.companion-card.is-resting {
+  border-color: #c9b58e;
+  background: linear-gradient(180deg, #fdfbf4, #f1ebdc);
+  box-shadow: 0 3px 0 rgba(80, 60, 30, 0.14);
+}
+
+.companion-card.is-resting::before {
+  background: #c9b58e;
+}
+
+.companion-card.is-resting .companion-orb {
+  filter: saturate(0.55) brightness(0.96);
+  box-shadow: none;
+}
+
+.companion-card.is-resting .companion-tag {
+  background: #e6d6b4;
+  color: #6b5130;
+}
+
+.companion-card.is-party {
+  box-shadow: 0 3px 0 rgba(80, 60, 30, 0.24), 0 0 0 2px color-mix(in srgb, var(--c, #63cf5c) 28%, transparent);
+}
+
+.companion-tag {
+  letter-spacing: 0.3px;
+}
+
+.companion-story {
+  margin: 4px 0 3px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.62);
+  color: #5b4a34;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.companion-quote {
+  margin: 0 0 5px;
+  padding-left: 7px;
+  border-left: 3px solid var(--c, #63cf5c);
+  color: #3c4a36;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.companion-party {
+  margin-top: 6px;
+}
+
+.companion-party-btn {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+
+/* -------------------------------------------------------------------------- 故事册（手册 · 故事页签） */
+.storybook-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border: 2px solid #dcc28b;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fffef6, #f6eedb);
+  color: #5d4a30;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.storybook-summary strong {
+  color: #2b3f2c;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.lore-grid {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.lore-card {
+  position: relative;
+  padding: 8px 10px 8px 14px;
+  border: 2px solid var(--c, #63cf5c);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffef8, #f4f0e2);
+  box-shadow: 0 3px 0 rgba(80, 60, 30, 0.18);
+  overflow: hidden;
+}
+
+.lore-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--c, #63cf5c);
+}
+
+/* 5.0 故事册：第五种力量「归寂 EON」卡片（紫金调，与四位守护者的世界卡片区分） */
+.eon-card {
+  position: relative;
+  margin-bottom: 8px;
+  padding: 8px 10px 8px 14px;
+  border: 2px solid var(--c, #c9a0ff);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fbf7ff, #efe8f8);
+  box-shadow: 0 3px 0 rgba(70, 50, 110, 0.2);
+  overflow: hidden;
+}
+
+.eon-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--c, #c9a0ff);
+}
+
+.eon-card .lore-chapter {
+  background: var(--c, #c9a0ff);
+  color: #231636;
+}
+
+.eon-card .lore-story {
+  margin-bottom: 5px;
+}
+
+.lore-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.lore-chapter {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--c, #63cf5c);
+  color: #14261a;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.lore-name {
+  color: #2b3f2c;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.lore-en {
+  color: #8b6c43;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.lore-story {
+  margin: 0 0 5px;
+  color: #5f5140;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.lore-boss {
+  padding: 6px 8px;
+  border: 1.5px dashed rgba(160, 130, 80, 0.55);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.66);
+}
+
+.lore-boss-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.lore-boss-head strong {
+  color: #2b3f2c;
+  font-size: 11.5px;
+  font-weight: 900;
+}
+
+.lore-boss-head em {
+  color: #8e5a2a;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.lore-boss-progress {
+  margin-left: auto;
+  color: #9a7a3c;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.lore-boss-story {
+  margin: 0 0 3px;
+  color: #5f5140;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.46;
+}
+
+.lore-boss-quote {
+  margin: 0;
+  padding-left: 7px;
+  border-left: 3px solid var(--c, #63cf5c);
+  color: #3c4a36;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.dialog-archive {
+  display: grid;
+  gap: 5px;
+}
+
+.dialog-entry {
+  padding: 4px 8px;
+  border: 1.5px solid #dcc28b;
+  border-radius: 9px;
+  background: rgba(255, 253, 245, 0.82);
+}
+
+.dialog-entry.is-locked {
+  opacity: 0.74;
+}
+
+.dialog-entry summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #3c4a36;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+
+.dialog-entry summary::-webkit-details-marker {
+  display: none;
+}
+
+.dialog-cat {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e9d9b4;
+  color: #6b4e24;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.dialog-entry.is-unlocked .dialog-cat {
+  background: #bfe6c2;
+  color: #1d5b3a;
+}
+
+.dialog-entry summary strong {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dialog-entry summary em {
+  flex: none;
+  color: #9a7a3c;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.dialog-entry.is-unlocked summary em {
+  color: #1d6b45;
+}
+
+.dialog-lines {
+  display: grid;
+  gap: 4px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed #d9c39a;
+}
+
+.dialog-line {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  color: #4c4536;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.46;
+}
+
+.dialog-line b {
+  flex: none;
+  font-weight: 900;
+}
+
+.dialog-locked {
+  margin: 5px 0 0;
+  color: #9a8a6c;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* -------------------------------------------------------------------------- 终章结局：伙伴的后来 */
+.ending-epilogue {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  max-width: 640px;
+  margin: 2px auto 4px;
+  text-align: left;
+}
+
+.ending-epilogue-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 7px;
+  border: 1.5px solid color-mix(in srgb, var(--c, #ffd166) 55%, transparent);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ending-epilogue-orb {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--c, #ffd166);
+  box-shadow: 0 0 6px var(--c, #ffd166);
+}
+
+.ending-epilogue-item p {
+  margin: 0;
+  color: #e2d6ff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.42;
+}
+
+.ending-epilogue-item b {
+  margin-right: 4px;
+  color: var(--c, #ffd166);
+  font-weight: 900;
+}
+
+.ending-final {
+  grid-column: 1 / -1;
+  margin: 3px 0 0;
+  color: #fff3c4;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .ending-epilogue {
+    gap: 2px 8px;
+    margin-bottom: 2px;
+  }
+  .ending-epilogue-item {
+    padding: 2px 5px;
+  }
+  .ending-epilogue-item p,
+  .ending-final {
+    font-size: 9px;
+    line-height: 1.34;
+  }
+  .result-companion {
+    padding: 4px 8px;
+  }
+}
