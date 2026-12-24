@@ -7,9 +7,9 @@
 ## 1. 交付摘要
 
 - **版本**：Dino Adventure 5.0.0「心声回响」（`package.json` `5.0.0`）。
-- **功能提交**：`9a6f656`；**文档提交**：`{{H2}}`；**Actions run**：`{{RUN}}`（{{TIME}}）。
-- **公网地址**：<https://green-dino-dev.github.io/Dino-Adventure/>（{{ONLINE}}）。
-- **测试**：本地生产构建预览 **391 / 391** 连续三轮全绿（第 4、5、6 轮）；公网线上回归 **{{ONLINE_PASS}} / {{ONLINE_TOTAL}}**；0 未捕获异常 / 0 `console.error` / 0 子资源失败。
+- **功能提交**：`9a6f656`；**文档提交**：`a61fbc9`；**Actions run**：`51547435592`（2026-12-24 16:39（北京时间））。
+- **公网地址**：<https://green-dino-dev.github.io/Dino-Adventure/>（线上资源 sha256 与本地一致，线上回归 391 / 391 通过）。
+- **测试**：本地生产构建预览 **391 / 391** 连续三轮全绿（第 4、5、6 轮）；公网线上回归 **391 / 391**；0 未捕获异常 / 0 `console.error` / 0 子资源失败。
 - **构建产物**：`dist/index.html` 33.04 kB、`dist/assets/index-C2Jx-Vs8.css` 70.97 kB、`dist/assets/index-CUOwZHy3.js` 431.03 kB（线上哈希与本地一致）。
 
 ## 2. 用户需求对照
@@ -35,7 +35,7 @@
 2. 本地生产构建预览（`http://127.0.0.1:4173/`）连续三轮 `npm run test:smoke` 全绿（第 4、5、6 轮，均为 391 / 391）。
 3. 功能提交 → 文档回填占位 → 文档提交 → `git push origin main`（`HTTP/1.1`，网络不稳时重试）。
 4. `gh run list` 确认 Actions run 成功；线上资源 sha256 与 `dist/` 一致。
-5. 公网地址线上回归（`DINO_PROXY`）；回填 `9a6f656 {{H2}} {{RUN}} {{TIME}} {{ONLINE}}` 并再次提交推送；确认文档无残留占位符。
+5. 公网地址线上回归（`DINO_PROXY`）；回填 `9a6f656 a61fbc9 51547435592 2026-12-24 16:39（北京时间） 线上资源 sha256 与本地一致，线上回归 391 / 391 通过` 并再次提交推送；确认文档无残留占位符。
 
 ## 5. 已知风险 / 后续
 

@@ -43,7 +43,7 @@
 GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
 
 - 托管：**GitHub Pages**，由 GitHub Actions 在每次推送 `main` 后自动执行 `npm ci`、`npm run build` 并发布 `dist/`。
-- 当前状态：**5.0.0「心声回响」已部署上线**（2026-12-24；功能提交 `9a6f656`，文档提交 `{{H2}}`，Actions run `{{RUN}}`；本地与公网线上回归均 **391 / 391 通过**；五大世界闭环 + 55 段对话 + 伙伴出战上限 2 位 + 守护者三段故事 + 故事册 + 结局尾声；枯寂与归寂 EON 按正典修订）。
+- 当前状态：**5.0.0「心声回响」已部署上线**（2026-12-24；功能提交 `9a6f656`，文档提交 `a61fbc9`，Actions run `51547435592`；本地与公网线上回归均 **391 / 391 通过**；五大世界闭环 + 55 段对话 + 伙伴出战上限 2 位 + 守护者三段故事 + 故事册 + 结局尾声；枯寂与归寂 EON 按正典修订）。
 - 如果本机因热点网络访问 `github.io` / `github.com` 不稳定，可先 `npm run preview` 在 `http://127.0.0.1:4173/` 游玩（与线上版本一致），或换一个网络后再打开公开网址。
 
 ---
@@ -89,7 +89,7 @@ GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
 | 本地开发服务器 | ✅ `npm run dev` → `http://127.0.0.1:5173/` |
 | 本地预览服务器 | ✅ `npm run preview` → `http://127.0.0.1:4173/`（测试生产构建） |
 | 本地浏览器自动化测试 | ✅ **391 / 391 项断言通过**（5.0：在 4.0 的 364 项基础上更新 8g 终章流程与旧文案口径，并新增 8h「5.0 心声回响」；连续两轮一致；详见 `docs/5.0/QA_REPORT.md`） |
-| 公网线上回归测试 | ✅ **{{ONLINE_PASS}} / {{ONLINE_TOTAL}} 项断言通过**（GitHub Pages 公开网址，对应 5.0 提交 `9a6f656`；详见 `docs/5.0/QA_REPORT.md`） |
+| 公网线上回归测试 | ✅ **391 / 391 项断言通过**（GitHub Pages 公开网址，对应 5.0 提交 `9a6f656`；详见 `docs/5.0/QA_REPORT.md`） |
 | 5.0 文档 | ✅ `WORLD_BIBLE.md`（5.0 正典：§0 / §1.1 / §2 / §3 重写并新增 §3.4 执念与初心、§4.1–4.5 守护者全称、§6.1 / §6.4、§7 全篇重写并新增 §7.7、§8 / §9 / §10 / §11 / §12）、`GAME_DESIGN_DOCUMENT.md`（5.0 增补）、`PROJECT_STATUS.md`、`CHANGELOG.md`；`docs/5.0/`：`PROJECT_AUDIT.md`、`DESIGN_RESEARCH.md`、`ART_DIRECTION.md`、`GAME_DESIGN.md`、`TECHNICAL_PLAN.md`、`QA_REPORT.md`、`DELIVERY_REPORT.md`；截图 `docs/screenshots/5.0/`（7 张）；4.0 / 3.0 档案保留在 `docs/4.0/`、`docs/3.0/` |
 | GitHub 仓库 | ✅ 已推送并公开：<https://github.com/green-dino-dev/Dino-Adventure>（`main` 分支） |
 | 公网网址 | ✅ <https://green-dino-dev.github.io/Dino-Adventure/> |
@@ -622,7 +622,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 | 被测服务器 | 结果 | 说明 |
 | --- | --- | --- |
 | 生产构建预览 `http://127.0.0.1:4173/`（`npm run build && npm run preview`） | **391 / 391 通过**（最终测试文件连续两轮全绿：第 4、5 轮） | 5.0 本地验收：构建产物 `assets/index-CUOwZHy3.js`（431.03 kB）/ `assets/index-C2Jx-Vs8.css`（70.97 kB）/ `index.html`（33.04 kB）；第 1～3 轮暴露的问题全部定位为**测试口径 / 夹具 / 旧文案断言**（8g 伙伴手册网格口径、助力需先设出战伙伴、`lastResult.companions` 改为本次出战 2 位、结局尾声与守护者台词新文案、`boss_moss_intro` 1 / 6 与 2 / 6、`partyFx` 计时器清理、故事册动态收录数、脏存档夹具的未通关世界、屏障提示新文案），已逐项修正并重新构建；第 4、5 轮全量通过（明细见 `docs/5.0/QA_REPORT.md` §4–§5） |
-| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages，5.0 功能提交 `9a6f656`，Actions run `{{RUN}}`） | **{{ONLINE_PASS}} / {{ONLINE_TOTAL}} 通过**（失败 0，23 个测试页面） | 5.0 线上验收：线上 HTML / JS / CSS 哈希与本地构建一致；{{ONLINENOTE}}（详见 `docs/5.0/QA_REPORT.md` §7） |
+| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages，5.0 功能提交 `9a6f656`，Actions run `51547435592`） | **391 / 391 通过**（失败 0，23 个测试页面） | 5.0 线上验收：线上 HTML / JS / CSS 哈希与本地构建一致；线上回归一次通过 391 / 391（失败 0，23 个测试页面；经本机代理通道 `DINO_PROXY` 访问，用时约 10 分 44 秒）（详见 `docs/5.0/QA_REPORT.md` §7） |
 | 开发服务器 `http://127.0.0.1:5173/`（`npm run dev`） | 未在本轮重复执行 | 2.0 第一阶段时 182/182 通过；2.1 ～ 5.0 仅对生产构建与线上做全量回归 |
 
 > 5.0 开发与测试期间发现并修复的真实问题见 [CHANGELOG.md](CHANGELOG.md) 与 `docs/5.0/QA_REPORT.md`：`applyParty` 清理退队伙伴的同行计时器、终章结算 `lastResult.companions` 只记本次出战伙伴（`companionOwned` 记全部已相遇）、`lastResult` 同步 `save.party`、脏存档 `party` 回退最近同行 2 位、故事册未收录条目「尚未触发」、故事册 `.eon-card` 独立卡片与页脚正典文案、结局尾声全部落在 `.panel-ending` 内、守护者三段故事与枯寂起源按授权书正典重写。4.0 的历史记录见 `docs/4.0/QA_REPORT.md`。
@@ -632,7 +632,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 - 没有在真实 iOS / Android 手机上实测（仅 Chromium 移动设备模拟 + CDP 触控事件）；未实测 Safari / Firefox 的差异（建议以 Chromium 内核 Edge / Chrome 游玩）。
 - 未另派独立 QA 子 Agent 复核（由主 Agent + 自动化套件 + 截图人工审查完成）；未在真机采集 FPS/内存数据，开场动画在低端手机上的帧率未量化。
 - 没有真人完整「不传送」打一遍全关的录像式回归；但已通过真实按键跨坑、真实按键击败 Boss 与各技能/机关测试覆盖关键路径（Boss 战使用 debug 贴位 / 清理小怪 / 压血以缩短等待，招式循环与命中由真实逻辑驱动）。
-- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归：在 GitHub Pages 公开地址（5.0 功能提交 `9a6f656`）上执行完整 391 项，结果见上表与 `docs/5.0/QA_REPORT.md`；线上 `index` / JS / CSS 与本地构建 sha256 一致。{{ONLINENOTE}}
+- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归：在 GitHub Pages 公开地址（5.0 功能提交 `9a6f656`）上执行完整 391 项，结果见上表与 `docs/5.0/QA_REPORT.md`；线上 `index` / JS / CSS 与本地构建 sha256 一致。线上回归一次通过 391 / 391（失败 0，23 个测试页面；经本机代理通道 `DINO_PROXY` 访问，用时约 10 分 44 秒）
 - 终章难度曲线、结局画面在真实手机上的观感与音乐听感未做人工体验评审；自动化测试验证的是逻辑、状态、文案、布局与真实按键三段跳。
 
 ---
@@ -648,7 +648,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 | 仓库可见性 / 默认分支 | Public / `main` |
 | Pages 配置 | Source = **GitHub Actions**（`build_type: workflow`），已开启 HTTPS |
 | 部署工作流 | `.github/workflows/deploy-pages.yml`（push 到 `main` 或手动 `workflow_dispatch` 触发） |
-| 最近一次线上验收 | 2026-12-24（5.0「心声回响」，功能提交 `9a6f656`，文档提交 `{{H2}}`，Actions run `{{RUN}}`，{{TIME}}）：HTML、JS、CSS、favicon 均 200 且哈希与本地构建一致；线上 391 项自动化断言回归 **{{ONLINE_PASS}} / {{ONLINE_TOTAL}}** 通过，见 `docs/5.0/QA_REPORT.md` §7（4.0 验收记录保留在 `docs/4.0/QA_REPORT.md`：`7492e7e` / run `51521003652` / 364 项；3.0 见 `docs/3.0/QA_REPORT.md`：`fad3ec7` / run `51348586023` / 332 项） |
+| 最近一次线上验收 | 2026-12-24（5.0「心声回响」，功能提交 `9a6f656`，文档提交 `a61fbc9`，Actions run `51547435592`，2026-12-24 16:39（北京时间））：HTML、JS、CSS、favicon 均 200 且哈希与本地构建一致；线上 391 项自动化断言回归 **391 / 391** 通过，见 `docs/5.0/QA_REPORT.md` §7（4.0 验收记录保留在 `docs/4.0/QA_REPORT.md`：`7492e7e` / run `51521003652` / 364 项；3.0 见 `docs/3.0/QA_REPORT.md`：`fad3ec7` / run `51348586023` / 332 项） |
 
 ### 部署工作流做了什么
 

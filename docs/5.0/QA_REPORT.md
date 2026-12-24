@@ -70,10 +70,10 @@
 
 | 项目 | 结果 |
 | --- | --- |
-| Actions run | `{{RUN}}`（{{TIME}}） |
+| Actions run | `51547435592`（2026-12-24 16:39（北京时间）） |
 | 线上资源校验 | `index.html` / `assets/index-C2Jx-Vs8.css` / `assets/index-CUOwZHy3.js` sha256 与本地 `dist/` 一致 |
-| 公网地址回归 | `https://green-dino-dev.github.io/Dino-Adventure/` **{{ONLINE_PASS}} / {{ONLINE_TOTAL}}**（失败 0） |
-| 说明 | {{ONLINENOTE}} |
+| 公网地址回归 | `https://green-dino-dev.github.io/Dino-Adventure/` **391 / 391**（失败 0） |
+| 说明 | 线上回归一次通过 391 / 391（失败 0，23 个测试页面；经本机代理通道 `DINO_PROXY` 访问，用时约 10 分 44 秒） |
 
 ## 7. 结论
 

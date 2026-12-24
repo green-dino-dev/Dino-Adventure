@@ -11,9 +11,9 @@
 | 项目 | 当前值 |
 | --- | --- |
 | 品牌定位 | 以小恐龙「豆豆 THE LITTLE ONE」为核心角色的原创游戏 IP；世界名 **PRIMORDIA · 初生纪元**（`WORLD_BIBLE.md`）；创作原则：角色优先于数值、体验优先于内容数量、探索优先于重复刷关、情感连接优先于奖励、艺术统一优先于堆砌 |
-| 线上版本 | **Dino Adventure 5.0.0「心声回响」**（功能提交 `9a6f656`；文档提交 `{{H2}}`；Actions run `{{RUN}}` {{TIME}}；线上 {{ONLINE_PASS}} / {{ONLINE_TOTAL}}） |
+| 线上版本 | **Dino Adventure 5.0.0「心声回响」**（功能提交 `9a6f656`；文档提交 `a61fbc9`；Actions run `51547435592` 2026-12-24 16:39（北京时间）；线上 391 / 391） |
 | GitHub 仓库 | <https://github.com/green-dino-dev/Dino-Adventure>（Public，默认分支 `main`） |
-| 公网地址 | <https://green-dino-dev.github.io/Dino-Adventure/>（{{ONLINE}}） |
+| 公网地址 | <https://green-dino-dev.github.io/Dino-Adventure/>（线上资源 sha256 与本地一致，线上回归 391 / 391 通过） |
 | 当前阶段 | **5.0「心声回响」**：在 4.0 五章闭环（森林 → 冰洞 → 火山 → 苍穹之境 → 终章「生命源境」+ 伙伴同行 + 结局「归寂回响」）基础上，新增**非阻塞对话框（55 段对话）**、**伙伴出战上限 2 位**、**守护者三段故事（初醒 / 执念 / 释怀）**、**手册第 6 页签「故事」**、**结局尾声卡片**；并按正典修订：**枯寂（THE WITHERING）是四位守护者的执念导致四力失衡后自然产生的回声**，**归寂 EON 是循环里的第五种力量、从来不是敌人** |
 | 自动化测试基线 | **391 / 391 通过**（2026-12-24；最终测试文件对本地生产构建预览连续两轮全绿（第 4、5 轮）；Microsoft Edge / Chromium；0 未捕获异常 / 0 `console.error` / 0 子资源失败） |
 | 技术栈 | Vite 8 + 原生 JavaScript（ESM）+ Canvas 2D + Web Audio；逻辑舞台固定 960×540，CSS 缩放适配 |
@@ -66,7 +66,7 @@
 | PHASE 5 | 故事册（第 6 页签）与结局尾声卡片 | **已完成** | `_advStoryHtml()`、`showEnding()`、`.eon-card`、`.ending-epilogue` |
 | PHASE 6 | 测试更新与新增 8h | **已完成** | 本地连续两轮全绿（第 4、5 轮）；`docs/5.0/QA_REPORT.md` |
 | PHASE 7 | 文档同步 | **已完成** | `WORLD_BIBLE.md`、`GAME_DESIGN_DOCUMENT.md`、`README.md`、`CHANGELOG.md`、`PROJECT_STATUS.md`、`docs/5.0/*`、`docs/screenshots/5.0/*` |
-| PHASE 8 | 提交 / 推送 / Actions / 线上回归 | **已完成** | 功能 `9a6f656`、文档 `{{H2}}`、run `{{RUN}}`、线上 {{ONLINE_PASS}} / {{ONLINE_TOTAL}}；`docs/5.0/DELIVERY_REPORT.md` |
+| PHASE 8 | 提交 / 推送 / Actions / 线上回归 | **已完成** | 功能 `9a6f656`、文档 `a61fbc9`、run `51547435592`、线上 391 / 391；`docs/5.0/DELIVERY_REPORT.md` |
 
 ---
 
@@ -123,7 +123,7 @@
 
 | 日期 | 事项 | 结果 | 状态 |
 | --- | --- | --- | --- |
-| 2026-12-24 | **5.0 心声回响**：对话系统 + 伙伴出战上限 2 位 + 守护者三段故事 + 故事册 + 结局尾声 + 正典修订 | 新增 `Dialogues.js`；`Companions.js / Game.js / InputManager.js / Renderer.js / SaveSystem.js / Progression.js / Levels.js / GenesisLevel.js / Enemy.js / AudioSystem.js / GameUI.js / style.css / index.html / package.json` 修改；`WORLD_BIBLE.md` 5.0 正典、`GAME_DESIGN_DOCUMENT.md`、`README.md`、`CHANGELOG.md`、`PROJECT_STATUS.md` 更新；新增 `docs/5.0/`（7 份）与 `docs/screenshots/5.0/`（7 张）；`smoke.mjs` 364 → **391 项**；本地连续两轮全绿；功能提交 `9a6f656`；文档提交 `{{H2}}`；Actions run `{{RUN}}`；线上 {{ONLINE_PASS}} / {{ONLINE_TOTAL}} | 已上线（详见 `docs/5.0/DELIVERY_REPORT.md`） |
+| 2026-12-24 | **5.0 心声回响**：对话系统 + 伙伴出战上限 2 位 + 守护者三段故事 + 故事册 + 结局尾声 + 正典修订 | 新增 `Dialogues.js`；`Companions.js / Game.js / InputManager.js / Renderer.js / SaveSystem.js / Progression.js / Levels.js / GenesisLevel.js / Enemy.js / AudioSystem.js / GameUI.js / style.css / index.html / package.json` 修改；`WORLD_BIBLE.md` 5.0 正典、`GAME_DESIGN_DOCUMENT.md`、`README.md`、`CHANGELOG.md`、`PROJECT_STATUS.md` 更新；新增 `docs/5.0/`（7 份）与 `docs/screenshots/5.0/`（7 张）；`smoke.mjs` 364 → **391 项**；本地连续两轮全绿；功能提交 `9a6f656`；文档提交 `a61fbc9`；Actions run `51547435592`；线上 391 / 391 | 已上线（详见 `docs/5.0/DELIVERY_REPORT.md`） |
 | 2026-12-24 | **4.0 EON 归寂回响**：终章「生命源境」+ 归寂之影 EON + 伙伴同行 + 结局「归寂回响」 | 功能提交 `7492e7e`；Actions run `51521003652` success；线上 364 / 364 | 已上线（`docs/4.0/DELIVERY_REPORT.md`；5.0 起 Boss 显示名按正典改为枯寂 · THE WITHERING） |
 | 2026-12-23 | 3.0 PRIMORDIA 初生纪元：天空世界 AETHERIA + 开场动画 + 世界观手册 + 四力共鸣 + 终章预留 | 功能提交 `fad3ec7`；线上 332 / 332 | 已上线 |
 | 2026-12-23 | 2.2 远古火山 + 熔岩巨龙 + 打击感 | 291 / 291；线上 291 / 291 | 已上线 |
