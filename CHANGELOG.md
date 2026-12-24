@@ -2,6 +2,90 @@
 
 本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [4.0.0 · EON 归寂回响] - 2026-12-24
+
+在完整保留 3.0 全部内容（四章主线、苍穹之境、开场动画、四力共鸣、世界观手册）的前提下，4.0 补完叙事最后一块拼图——**四力 × 终章「生命源境」× 伙伴同行**。新增第五章/终章「生命源境 GENESIS SANCTUARY」（寂静回廊 → 回响之径 → 源核之心）、新敌人「残响之灵 ECHO」、双阶段 Boss「归寂之影 EON」（归寂坠击 / 归寂回响 / 归寂横扫 / 侵蚀领域）、**伙伴同行系统**（苔苔 / 霜霜 / 焰焰 / 云云，冒险手册新增「伙伴」页签）、终章结算 `FINALE CLEAR` 与结局画面「归寂回响」，并新增 2 枚徽章与 2 条图鉴。功能提交 `7492e7e`；文档提交 `{{H2}}`；本地与线上 **364 / 364** 通过。
+
+### Added（新增）
+
+- **终章关卡「生命源境」**（`src/game/levels/GenesisLevel.js` 新增；`Levels.js` 注册 `genesis`，`Progression.js` 中 `genesis` 由 `wip` 改为 `ready`）：
+  - 世界宽 5600，3 区域：寂静回廊 `hall`（0–1900）/ 回响之径 `echo`（1900–3900）/ 源核之心 `core`（3900–5600）；`music:'genesis'`、`parTime:360`（06:00）、`clearBonus:180`、首通 +30、星级 ×15。
+  - 93 枚金币、8 颗星星果实（`fruit_1..8`）、17 块悬空根须台（竞技场三座高台 x4040 / 4300 / 4560，可完全规避归寂坠击地面冲击与侵蚀柱）、隐藏宝箱 `chest_1`（x2660, y316）、检查点 `cp_0` 110 / `cp_1` 1880 / `cp_2` 3840 / `cp_3` 5150。
+  - 10 个敌人：苔藓史莱姆 `slime_g1/g2`（hp 3）、残响之灵 `echo_1..3`（hp 3）与 `echo_4..7`（hp 4）、Boss 归寂之影 `eon`（hp 40，`minX 4000`、`maxX 4700`、`drop 20`）。
+  - 归寂屏障 `{x:4870, width:30, hint:'归寂屏障挡住了去路，先击败生命源核前的归寂之影！'}`；新生之门 `{x:5450, w:132, triggerX:5496}`；`bossTriggerX:3900`；终章没有深坑 / 尖刺 / 落石等即死机关。
+  - 场景程序绘制：寂静回廊 / 回响之径 / 源核之心的天幕、根须台、归寂屏障、新生之门、侵蚀预警圈与侵蚀柱。
+- **新敌人「残响之灵」ECHO**（`Enemy.js`，`type:'echo'`，32×36，hp 3–4，掉落 3）：悬浮游走；玩家进入 320–340px 且高度差 <240 时蓄力 0.5 秒（`onEchoCharge` → 飘字「残响弹！」+ 音效 `echoShot`），向玩家方向直线射出残响弹（`kind:'echo'`，205 px/s，不计入 Boss 弹幕），冷却 1.9–2.4 秒；图鉴 `echo`。
+- **终章 Boss「归寂之影 EON」**（`type:'boss', variant:'eon'`，124×100，40 HP，场地 x∈[4000,4700]，二阶段 hp ≤ 20）：
+  - 唤醒：越过 x3900 → 血条「归寂之影 · EON 40 / 40」、toast「归寂之影 EON 苏醒了！看准前摇：归寂坠击 / 归寂回响 / 归寂横扫 / 侵蚀领域，趁硬直用尾击与火球反击！」。
+  - 一阶段循环 `slam → burst → strike → field`；二阶段循环 `slam → burst → strike → burst → field → strike`，前摇 / 硬直缩短、悬浮更高，金边与眼睛转为炽橙。
+  - **归寂坠击**（前摇 0.52s / 0.42s）：俯冲到玩家所在 x，落地硬直 1.3s / 1.05s；冲击波半径 128，地面伤害 104px（`nearGround && dx < 104`），站高台不受伤。
+  - **归寂回响**（前摇 0.50s / 0.40s）：向玩家方向扇形射出 7 枚 / 9 枚残响弹（`kind:'eon'`，228 px/s，间隔 0.24 / 0.26 rad），收势 0.82s / 0.62s。
+  - **归寂横扫**（前摇 0.48s / 0.40s）：贴地横冲 380 / 440 px/s 最长 0.95s，撞墙（飘字「撞晕了！」）或冲完进入硬直 0.96s / 0.72s。
+  - **侵蚀领域**（前摇 0.56s / 0.46s）：在豆豆脚下与 Boss 两侧 ±190（二阶段追加豆豆 ±110）降下侵蚀预警圈：`warn` 0.72s → `active` 0.9s（侵蚀柱宽 68，伤害区 `x ± (w/2-8)`、`y ∈ [GROUND_TOP-68, GROUND_TOP]`，单根只命中一次，飘字「侵蚀！」）→ `done`；同屏上限 12。
+  - 击败：toast「归寂之影散去了！归寂屏障消散，向右穿过新生之门！」、屏障消散、新生之门开启、回复 1 点生命、图鉴 `boss_eon`；事件记录 `telegraph:<atk> / dive / slam / burst / field / strike / crash`。
+- **伙伴同行系统**（`src/game/Companions.js` 新增；`save.companions`）：
+  - 苔苔 MOSS（叶背小苔龟 · 生命之力 · 通关第一章加入 · **生命之叶** 冷却 24s：生命未满回 1 点生命，满血保留 0.8s 余量）。
+  - 霜霜 FROST（冰晶小狐 · 寒冰之力 · 通关第二章加入 · **霜晶庇护** 冷却 20s：披 1.2 秒护盾抵挡下一次伤害，已有护盾 / 无敌时保留 0.6s 余量）。
+  - 焰焰 EMBER（小火蜥 · 火焰之力 · 通关第三章加入 · **余烬援护** 冷却 10s：向最近已苏醒敌人射出 1 枚追踪余烬弹，1 点伤害，速度 430，寿命 1.8s，最大转向 7.5 rad/s；Boss 权重 ×0.5 优先）。
+  - 云云 AERI（云端小雀 · 天空之力 · 通关第四章加入 · **风之托举** 常驻：`maxJumps = 2 + 1 = 3`，第三段初速 -640，任意关卡可用）。
+  - 苔苔 / 霜霜 / 焰焰**仅在终章出战**并跟随绘制在豆豆身后（`COMPANION_SLOTS`：dx -62 / +56 / -34,dy -4 / +30,dy -58，随朝向镜像），按固定冷却自动触发、无需按键、无随机性，触发事件 `aid:<id>`。
+  - 加入：首次通关对应世界时 `_triggerVictory` 写入；3.0 及更早的老存档启动时由 `_syncCompanions()` 按已通关世界自动补齐（四章全通的 3.0 存档启动即四位伙伴同行）。
+- **结局画面「归寂回响」**（`#overlay-ending`，`GameUI.showEnding / hideEnding / updateEnding`）：
+  - 终章结算出现约 520ms 后自动覆盖呈现（`stage.dataset.screen = 'ending'`）；旋转光线 `.ending-rays`（26s）+ 紫底金边面板 `.panel-ending`（宽 720px、边框 3px `#ffd166`）。
+  - kicker「FINALE · EON · 归寂回响」；标题「爱，是生命最伟大的进化」/ `LOVE IS THE GREATEST EVOLUTION.`；四位伙伴芯片 `#ending-companions`（已同行者高亮代表色）；两段独白；「现在，轮到你了。」；按钮「重游终章 REPLAY」（`#btn-ending-explore`：`hideEnding()` + `game.restart()`）与「回到首页 HOME」（`#btn-ending-home`：`hideEnding()` + `game.returnToHome()`，默认焦点）。
+  - `hideEnding()` 写入 `save.endingSeen = true` 并立即存档；`Esc` 等价于关闭结局回到结算面板；结局音乐 `audio.ending()`；手机横屏紧凑排版（`@media` 内边距 14/22、标题 25px、正文 11px、强调 14px）。
+- **新徽章 2 枚**：`all_companions`「伙伴同行」（四位伙伴全部加入队伍，四章通关时解锁）、`genesis_clear`「归寂回响」（击败归寂之影 EON，通关终章）——徽章总数 9 → **11**。
+- **新图鉴 2 条**：`echo`「残响之灵」、`boss_eon`「归寂之影 EON」——图鉴总数 11 → **13**；收藏页未遭遇敌人名称显示 `？？？`。
+- **界面（`GameUI.js` / `index.html` / `style.css`）**：
+  - 首页：通栏紫金终章入口 `#btn-level-genesis`（未解锁 `LOCKED / 未解锁`；解锁后 `GENESIS / NEW`；通关后 `已通关` 并隐藏 NEW）；首页整体纵向压缩，5 个入口 + 4 行纪录仍落在 960×540 舞台内；版本徽章「4.0 · EON」。
+  - 冒险手册新增第 5 个页签「伙伴 / COMPANIONS」（`data-tab="companions"`）：汇总「伙伴同行 n / 4」+ 2×2 伙伴卡（`is-joined` / `is-off`）、称号、描述、同行助力（名称 · 力量 · 冷却）、加入条件。
+  - 世界地图：终章节点可 `is-open`「当前目标 / 点击出发」；页脚文案更新为「…集齐四力后终章「生命源境」开启——带上同行的伙伴，去面对归寂之影 EON。」。
+  - 关卡选择：`5-1 生命源境 · 终章 · GENESIS SANCTUARY`（未解锁 / 可挑战 / 已通关；06:00、归寂之影 EON、8 颗果实）。
+  - 故事面板：新增归寂与伙伴段落，终章条目去掉 `is-coming`；帮助新增生命源境 / 伙伴同行 / 三段跳说明；设置版本提示「当前版本 4.0 · EON 归寂回响」。
+- **音频（`AudioSystem.js`）**：终章旋律 `GENESIS_MELODY / GENESIS_BASS`（`music:'genesis'`）；新增音效 `echoShot / eonWake / eonBurst / eonField / eonSlam / eonStrike / companionHeal / companionShield / companionBolt / ending`。
+- **存档（`SaveSystem.js`）**：`levels.genesis`、`companions`、`endingSeen`、`run.levelId:'genesis'`；`companions` 仅保留合法 id；`bossHp` 上限 40 覆盖 EON。
+- **调试接口**：`debug.companionTick(seconds) / setCompanionTimer(id, s) / erosionTick(seconds)`；`snapshot()` 新增 `companions / companionTimer / companionBolts / companionOwned / maxJumps / erosions / eonEvents / endingSeen / zoneIndex / zoneName / lastResult / wallet`。
+- **文档**：`WORLD_BIBLE.md` 升级 4.0 正典（§4.5 终章可玩、§6.1 / §6.2 / §6.4 伙伴、§7.6 终章章节、§8.1 结局「归寂回响」、§10 术语、§12 变更记录）；`GAME_DESIGN_DOCUMENT.md` 升级 4.0（五关总览、§5.1 伙伴同行、§8.3 归寂之影 EON、§10 徽章 11 枚、§11.1 结局画面、§15 测试策略）；新增 `docs/4.0/` 7 份与 `docs/screenshots/4.0/` 8 张。
+
+### Changed（变更）
+
+- `Progression.js`：`genesis` 状态 `wip → ready`；`nextLevelId('sky')` 由 `null` 改为 `'genesis'`；`BADGES` + 2、`ENEMY_CODEX` + 2；`clearBonus.genesis 180`、`parTime.genesis 360`。
+- 四章通关结算：徽章新增 `all_companions`；解锁文案由「…终章『生命源境』将在后续大型更新开启」改为「…终章『生命源境』已开启」，「继续冒险」由隐藏改为可见并直接进入终章；云云加入队伍。
+- 终章入口解锁：通关苍穹之境即解锁（未解锁时点击提示「生命源境尚未解锁：通关苍穹之境后解锁」并打开世界地图）；`currentAdventureLevel` 在五章全通后停留 `genesis` 可重玩。
+- 世界地图 / 关卡选择 / 首页 / 故事面板中终章由 `wip / 开发中 / is-coming` 改为真实可玩状态；冒险手册由 4 页变为 5 页（新增「伙伴」）。
+- `Game` 构造函数末尾调用 `_syncCompanions()`，保证 3.0 老存档启动即补齐伙伴。
+- `Dinosaur.js`：`maxJumps = 2 + hasCompanion('aeri')`，三段跳初速 -640（二段跳仍为 -660）。
+- 测试口径更新（不减少既有断言）：8d 收藏页 11 徽章 / 13 图鉴（未遭遇显示 `？？？`）、世界地图与关卡卡的终章状态、故事面板章节条；8f 天空通关结算与首页 / 地图状态改为 4.0 口径；`run.levelId='genesis'` 由「非法回退 forest」改为「合法续玩」，并新增「未知 levelId 回退 forest」用例；8g 新增 31 项。
+
+### Fixed（修复）
+
+- **火山 Boss 招式采样抖动**（8e「熔岩巨龙一阶段五招齐全」）：轮询循环在截图 / 等待吐息期间可能错过 0.4 秒的跳砸前摇；改为测试脚本在页面内注入 16ms 采样器（`window.__bossSampler`）逐帧记录 `attack + telegraph`，语义不变。
+- **失败结算金币断言抖动**（8d「冒险失败时本次拾取的金币仍存入钱包」）：松开方向键后的惯性滑动可能在截图与死亡之间再拾取 1 枚金币；改为以失败结算快照 `lastResult.walletGained / lastResult.coins` 为准，并要求不低于截图前的金币数。
+- **火山落石状态采样抖动**（8e「落石经历预警→坠落→碎裂并砸伤玩家」）：0.42 秒的 `warn` 窗口与短暂的 `gone` 状态在轮询调度抖动时可能漏采，且原用例排在余烬火灵清理之前（火灵熔岩弹可能先于落石命中玩家，使生命值提前下降）；改为页面内注入 16ms 采样器（`window.__rockSampler`，只记录 x≈900 落石的状态）逐帧记录 `warn / fall / gone`，用例移到「清理余烬火灵 / 飞行小怪」并等待敌方弹体清空之后，以采样器观察到 `gone` 为完成信号再校验生命 6→5，语义不变。
+- **碧焰弹粒子峰值采样抖动**（8e「Lv.2 翼影龙发射碧焰弹并带升级粒子」）：吐息口火星与枪口爆散粒子寿命仅 0.18–0.36 秒，单次快照可能落在粒子衰减之后（第 8 轮实测 `34→35`，未达 `+4` 阈值）；改为页面内注入 16ms 采样器（`window.__tealTimer`）记录发射后的粒子峰值与弹体样式集合，阈值 `≥ 发射前 + 8`（一次发射生成 8 粒口部火星 + 5 粒枪口爆散 = 13 粒），语义不变。
+- **3.0 老存档缺伙伴**：`_syncCompanions()` 在构造期按已通关世界补齐（否则老存档进入终章会没有伙伴）。
+- **余烬弹落空**：追踪弹改为按最大转向速率每帧朝目标旋转（避免目标移动后直线飞过）。
+- **收藏页未遭遇敌人名称**：新增的 `echo` / `boss_eon` 未击败时显示 `？？？`，不提前剧透。
+- **终章续玩恢复**：修复续玩夹具与 `collectedIds` 过滤口径，确保 `run.levelId='genesis'` 能恢复检查点、金币与已击败的残响之灵。
+- **测试时序**：终章用例改为先点亮 `cp_2` 再进入竞技场（避免「检查点已点亮 (2/3)」toast 覆盖 Boss 苏醒提示）；侵蚀领域改为确定性 `spawnErosion` + 逐步 `erosionTick` 验证 `warn → active → done` 与单次命中。
+
+### Verified（验收）
+
+- `node --check`：`tests/smoke.mjs` 与全部源码通过；`npm run build` 通过（`dist/index.html` 29.49 kB、`assets/index-xqkuyo1d.css` 61.56 kB、`assets/index-ClgPbUPb.js` 384.08 kB）。
+- 本地生产构建预览（`http://127.0.0.1:4173/`）：**364 / 364 通过，最终测试文件连续两轮全绿（第 9、10 轮；此前第 4、5 轮亦连续全绿）**（2026-12-24；Microsoft Edge / Chromium headless；21 个测试页面；0 未捕获异常 / 0 `console.error` / 0 资源加载失败）。轮次：第 1 轮 359/364、第 2 轮 363/364、第 3 轮 363/364、第 4 轮 364/364、第 5 轮 364/364、第 6 轮 363/364（8e 火山落石 0.42s 前摇漏采 → 采样器）、第 7 轮 364/364、第 8 轮 362/364（落石 `gone` 漏采 + Lv.2 碧焰弹粒子峰值漏采 → 用例顺序 + 采样器）、第 9 轮 364/364、第 10 轮 364/364；产品代码自第 1 轮起未再改动，失败项均为测试口径 / 时序问题（详见 `docs/4.0/QA_REPORT.md` §3–§4）。
+  - 分布：1 首页 25 · 2 技能 41 · 3 机关 9 · 4 存档 11 · 5 Boss 通关 20 · 6 暂停失败 20 · 7 容错 7 · 8 触控 14 · 8b 31 · 8c 31 · 8d 60 · 8e 24 · 8f 36 · **8g 31** · 9 运行期检查 4。
+- 8g 实测证据（节选）：终章入口锁定 toast「生命源境尚未解锁：通关苍穹之境后解锁」；伙伴手册 0/4 → 4/4（生命之叶 24 秒 / 霜晶庇护 20 秒 / 余烬援护 10 秒 / 风之托举 常驻）；老档自动补齐 `['moss','frost','ember','aeri']`；终章开局 `genesis / 5600 / 寂静回廊 / hp 6/6 / 8 果实 / Boss sleep 40 / maxJumps 3 / 10 敌人`；区域推进 `zoneIndex 1 回响之径 / cp 1`；宝箱 `chestOpened / coins 10`；图鉴 `echo`；苔苔 `hp 3→4 / timer 23.92`；霜霜 `shield 1.2 / timer 19.92`；焰焰 `before 28 → after 27 / boltFired 1 / timer 8.29`；EON 一阶段事件 `telegraph:slam → dive → slam → telegraph:burst → burst`（kinds 全为 `eon`）；二阶段 `hp 20 / phase2 true`；侵蚀领域 5 个 `warn` 与事件 `telegraph:field → field`；侵蚀时序 `3 杆 warn → active → done`、站柱内 `hp 6→5`、再推进 0.12 秒仍为 5；归寂屏障挡回 `x 4844`；击败 EON `hp 4→5 / barrierOpen / gateOpen / codex boss_eon`；终章结算 `FINALE CLEAR / 终章通关！/ nextHidden true / bonus 180 / 徽章 genesis_clear`；结局 `screen ending / 爱，是生命最伟大的进化 / 四伙伴芯片 / btn-ending-explore / btn-ending-home / seen false`；重游终章 `cp 0 / boss sleep / seen true` 且本地存档 `endingSeen:true`、`levels.genesis.cleared:true`、`companions 4`；三段跳 `[1,-423] → [2,-455/489] → [3,-469/435]`；返回首页后 `is-cleared / 已通关 / 隐藏 NEW / 冒险日志含「生命源境 最佳 1463 分 · 星级 ★★」/ ending·result·pause 均隐藏 / panelIn`；再次进入终章 `boss sleep 40 / fruits 8 / coins 0 / cp 0`。
+- 公网线上回归（GitHub Pages，功能提交 `7492e7e`，Actions run `{{RUN}}`）：**364 / 364 通过**；线上 HTML / JS / CSS 哈希与本地构建一致（详见 `docs/4.0/QA_REPORT.md`、`docs/4.0/DELIVERY_REPORT.md`）。
+
+### Known（已知非阻塞项）
+
+- 终章难度曲线、EON 前摇 / 硬直、伙伴冷却等数值只经过自动化验证与设计推演，未经真人多轮试玩调优（D-014 后续）。
+- 真实 iOS / Android 设备未人工实测；结局画面手机横屏紧凑排版仅在 844×390 移动模拟下由测试断言「面板在舞台内 / 不溢出」覆盖。
+- 真实扬声器听感、长时间挂机未测试；线上回归经本机代理通道访问。
+- `docs/screenshots/4.0/` 为从 `tests/screenshots/` 挑选归档的 8 张关键截图；完整测试报告 `report.json` 仍为本地生成、不入库。
+
+---
+
 ## [3.0.0 · PRIMORDIA 初生纪元] - 2026-12-23
 
 在完整保留 2.2 全部内容的前提下，3.0 把主线四章闭环：新增第四章「苍穹之境」（AETHERIA：云海 / 漂浮群岛 / 苍穹遗迹、浮空岛与裂谷、移动云台、上升气流、风之羽、风灵 / 雷云 / 落雷 / 旋风、双阶段 Boss「苍穹巨鹏」）；新增 34 秒可跳过开场动画；建立 `WORLD_BIBLE.md` 与 `GAME_DESIGN_DOCUMENT.md` 世界观与玩法单一事实源，并把世界观融入首页 / 故事面板 / 世界地图 / 关卡选择 / 进化 / 收藏 / 结算；新增四力共鸣与五阶谱系（成熟 / 传奇标「后续版本」）；终章「生命源境」按授权令只做设计与架构预留。功能提交 `fad3ec7`。
