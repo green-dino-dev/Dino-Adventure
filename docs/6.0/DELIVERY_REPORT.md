@@ -7,7 +7,7 @@
 ## 1. 交付摘要
 
 - **版本**：Dino Adventure 6.0.0「同行之心」（`package.json` `6.0.0`）。
-- **功能提交**：`509976c`；**文档提交**：`{{H2}}`；**Actions run**：`51575991254`（2026-12-24 19:32（北京时间））。
+- **功能提交**：`509976c`；**文档提交**：`881e983`；**Actions run**：`51588681168`（2026-12-24 20:51（北京时间））。
 - **公网地址**：<https://green-dino-dev.github.io/Dino-Adventure/>（线上 `index.html`（35866 B）/ `assets/index-DfS_tk0L.js` / `assets/index-MB5FtZWC.css` / `favicon.svg` 均 200 且 sha256 与本地 `dist/` 一致；线上回归 423 / 423 通过）。
 - **测试**：本地生产构建预览 **423 / 423** 连续三轮全绿（第 9、10、11 轮）；公网线上回归 **423 / 423**；0 未捕获异常 / 0 `console.error` / 0 子资源失败。
 - **构建产物**：`dist/index.html` 35.03 kB、`dist/assets/index-MB5FtZWC.css` 75.29 kB、`dist/assets/index-DfS_tk0L.js` 439.19 kB（线上哈希与本地一致）。
@@ -35,7 +35,7 @@
 2. 本地生产构建预览（`http://127.0.0.1:4173/`）连续三轮 `npm run test:smoke` 全绿（第 9、10、11 轮，均为 423 / 423）。
 3. 功能提交 → 文档回填占位 → 文档提交 → `git push origin main`（`HTTP/1.1`，网络不稳时重试）。
 4. `gh run list` 确认 Actions run 成功；线上资源 sha256 与 `dist/` 一致。
-5. 公网地址线上回归（`DINO_PROXY`）；回填 `509976c {{H2}} 51575991254 2026-12-24 19:32（北京时间） 线上 `index.html`（35866 B）/ `assets/index-DfS_tk0L.js` / `assets/index-MB5FtZWC.css` / `favicon.svg` 均 200 且 sha256 与本地 `dist/` 一致` 等占位并再次提交推送；确认文档无残留占位符。
+5. 公网地址线上回归（`DINO_PROXY`）；回填 `509976c 881e983 51588681168 2026-12-24 20:51（北京时间） 线上 `index.html`（35866 B）/ `assets/index-DfS_tk0L.js` / `assets/index-MB5FtZWC.css` / `favicon.svg` 均 200 且 sha256 与本地 `dist/` 一致` 等占位并再次提交推送；确认文档无残留占位符。
 
 ## 5. 已知风险 / 后续
 
