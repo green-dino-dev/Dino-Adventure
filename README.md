@@ -55,7 +55,7 @@
 GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
 
 - 托管：**GitHub Pages**，由 GitHub Actions 在每次推送 `main` 后自动执行 `npm ci`、`npm run build` 并发布 `dist/`。
-- 当前状态：**6.0.0「同行之心」已部署上线**（2026-12-24；功能提交 `{{H1}}`，文档提交 `{{H2}}`，Actions run `{{RUN}}`；本地与公网线上回归均 **423 / 423** 与 **{{ONLINE_PASS}} / {{ONLINE_TOTAL}} 通过**；五大世界闭环 + 59 段对话 + 对话阶段战斗冻结 + 途中相遇与同行伙伴 + 试炼难度 Lv.1–5 + 连击 / 打击感 + 手机全屏与触屏适配）。
+- 当前状态：**6.0.0「同行之心」已部署上线**（2026-12-24；功能提交 `509976c`，文档提交 `{{H2}}`，Actions run `51575991254`；本地与公网线上回归均 **423 / 423** 与 **423 / 423 通过**；五大世界闭环 + 59 段对话 + 对话阶段战斗冻结 + 途中相遇与同行伙伴 + 试炼难度 Lv.1–5 + 连击 / 打击感 + 手机全屏与触屏适配）。
 - 如果本机因热点网络访问 `github.io` / `github.com` 不稳定，可先 `npm run preview` 在 `http://127.0.0.1:4173/` 游玩（与线上版本一致），或换一个网络后再打开公开网址。
 
 ---
@@ -114,7 +114,7 @@ GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
 | 本地开发服务器 | ✅ `npm run dev` → `http://127.0.0.1:5173/` |
 | 本地预览服务器 | ✅ `npm run preview` → `http://127.0.0.1:4173/`（测试生产构建） |
 | 本地浏览器自动化测试 | ✅ **423 / 423 项断言通过**（6.0：在 5.0 的 391 项基础上新增 8i「6.0 同行之心」32 项并更新部分对话时序口径；连续三轮全绿；详见 `docs/6.0/QA_REPORT.md`） |
-| 公网线上回归测试 | ✅ **{{ONLINE_PASS}} / {{ONLINE_TOTAL}} 项断言通过**（GitHub Pages 公开网址，对应 6.0 提交 `{{H1}}`；详见 `docs/6.0/QA_REPORT.md`） |
+| 公网线上回归测试 | ✅ **423 / 423 项断言通过**（GitHub Pages 公开网址，对应 6.0 提交 `509976c`；详见 `docs/6.0/QA_REPORT.md`） |
 | 6.0 文档 | ✅ `docs/6.0/`：`PROJECT_AUDIT.md`、`DESIGN_RESEARCH.md`、`ART_DIRECTION.md`、`GAME_DESIGN.md`、`TECHNICAL_PLAN.md`、`QA_REPORT.md`、`DELIVERY_REPORT.md`；截图 `docs/screenshots/6.0/`（12 张）；`CHANGELOG.md`、`README.md`、`GAME_DESIGN_DOCUMENT.md`、`WORLD_BIBLE.md`、`PROJECT_STATUS.md` 同步；5.0 / 4.0 / 3.0 档案保留在 `docs/5.0/`、`docs/4.0/`、`docs/3.0/` |
 | GitHub 仓库 | ✅ 已推送并公开：<https://github.com/green-dino-dev/Dino-Adventure>（`main` 分支） |
 | 公网网址 | ✅ <https://green-dino-dev.github.io/Dino-Adventure/> |
@@ -674,8 +674,8 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 
 | 被测服务器 | 结果 | 说明 |
 | --- | --- | --- |
-| 生产构建预览 `http://127.0.0.1:4173/`（`npm run build && npm run preview`） | **423 / 423 通过**（最终测试文件连续三轮全绿：第 6、7、8 轮） | 6.0 本地验收：构建产物 `assets/index-DfS_tk0L.js`（439.19 kB）/ `assets/index-MB5FtZWC.css`（75.29 kB）/ `index.html`（35.03 kB）；第 1 轮暴露区域见闻误冻结战斗与同行对话冻结计时、第 2 轮暴露 `maxJumps` 三段跳口径（389 / 391）、第 3 轮 414 / 423（9 项失败均在新增 8i，为产品细节与测试口径问题），第 4 轮 422 / 423（余 1 项为续玩存档新增出战焰焰后自动播放 `travel_forest_ember` 的测试口径），已逐项修正并重新构建；第 6、7、8 轮全量通过（明细见 `docs/6.0/QA_REPORT.md` §4–§5） |
-| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages，6.0 功能提交 `{{H1}}`，Actions run `{{RUN}}`） | **{{ONLINE_PASS}} / {{ONLINE_TOTAL}} 通过**（失败 0，27 个测试页面） | 6.0 线上验收：线上 HTML / JS / CSS 哈希与本地构建一致；线上回归 {{ONLINENOTE}}（详见 `docs/6.0/QA_REPORT.md` §7） |
+| 生产构建预览 `http://127.0.0.1:4173/`（`npm run build && npm run preview`） | **423 / 423 通过**（最终测试文件连续三轮全绿：第 9、10、11 轮） | 6.0 本地验收：构建产物 `assets/index-DfS_tk0L.js`（439.19 kB）/ `assets/index-MB5FtZWC.css`（75.29 kB）/ `index.html`（35.03 kB）；第 1 轮暴露区域见闻误冻结战斗与同行对话冻结计时、第 2 轮暴露 `maxJumps` 三段跳口径（389 / 391）、第 3 轮 414 / 423（9 项失败均在新增 8i，为产品细节与测试口径问题），第 4 轮 422 / 423（余 1 项为续玩存档新增出战焰焰后自动播放 `travel_forest_ember` 的测试口径），已逐项修正并重新构建；第 6、7、8 轮全量通过，随后按公网回归暴露的缓冲读取时机加固测试断言（产品与构建产物不变），第 9、10、11 轮（最终测试文件）连续全量通过（明细见 `docs/6.0/QA_REPORT.md` §4–§5） |
+| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages，6.0 功能提交 `509976c`，Actions run `51575991254`） | **423 / 423 通过**（失败 0，27 个测试页面） | 6.0 线上验收：线上 HTML / JS / CSS 哈希与本地构建一致；线上回归 一次通过 423 / 423（失败 0，27 个测试页面；经本机代理通道 `DINO_PROXY` 访问，用时 17 分 23 秒）（详见 `docs/6.0/QA_REPORT.md` §7） |
 | 开发服务器 `http://127.0.0.1:5173/`（`npm run dev`） | 未在本轮重复执行 | 2.0 第一阶段时 182/182 通过；2.1 ～ 6.0 仅对生产构建与线上做全量回归 |
 
 > 6.0 开发与测试期间发现并修复的真实问题见 [CHANGELOG.md](CHANGELOG.md) 与 `docs/6.0/QA_REPORT.md`：区域见闻 / 瞬时鼓励误冻结战斗与计时（`isDialoguePhase()` 排除 `lore` / `transient`）、剧情对话被见闻压住（`_prioritizeDialogue()`）、抢先击败 Boss 后「和解」被见闻压住（`_onBossDefeated` 末尾再调用 `_prioritizeDialogue()`）、对话结束后跳过按钮残留（`hideDialog()` 同步隐藏）、非终章世界出战云云失去三段跳（`_refreshMaxJumps()` 统一按出战 ∪ 同行伙伴计算）、手机小屏按钮过小与区域名牌 / 对话框重叠（`--tb-boost` 放大、`right: 348px`、`top: 98px`）。5.0 历史记录见 `docs/5.0/QA_REPORT.md`。
@@ -685,7 +685,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 - 没有在真实 iOS / Android 手机上实测（仅 Chromium 移动设备模拟 + CDP 触控事件）；未实测 Safari / Firefox 的差异（建议以 Chromium 内核 Edge / Chrome 游玩）。
 - 未另派独立 QA 子 Agent 复核（由主 Agent + 自动化套件 + 截图人工审查完成）；未在真机采集 FPS/内存数据，开场动画在低端手机上的帧率未量化。
 - 没有真人完整「不传送」打一遍全关的录像式回归；但已通过真实按键跨坑、真实按键击败 Boss 与各技能/机关测试覆盖关键路径（Boss 战使用 debug 贴位 / 清理小怪 / 压血以缩短等待，招式循环与命中由真实逻辑驱动）。
-- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归：在 GitHub Pages 公开地址（6.0 功能提交 `{{H1}}`）上执行完整 {{LOCAL_TOTAL}} 项，结果见上表与 `docs/6.0/QA_REPORT.md`；线上 `index` / JS / CSS 与本地构建 sha256 一致。线上回归 {{ONLINENOTE}}
+- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归：在 GitHub Pages 公开地址（6.0 功能提交 `509976c`）上执行完整 {{LOCAL_TOTAL}} 项，结果见上表与 `docs/6.0/QA_REPORT.md`；线上 `index` / JS / CSS 与本地构建 sha256 一致。线上回归 一次通过 423 / 423（失败 0，27 个测试页面；经本机代理通道 `DINO_PROXY` 访问，用时 17 分 23 秒）
 - 6.0 手机适配在 Chromium 移动设备模拟（568×320 横屏、390×844 竖屏，`isMobile` / `hasTouch` / CDP 触控与全屏 API 模拟）下验证，**真机（Android Chrome / iOS Safari）的人工实测仍未进行**；全屏与屏幕方向锁定在模拟环境中 `screen.orientation.lock()` 不可用，因此测试覆盖的是「已进入全屏 / 当前浏览器不支持」两条提示分支。
 - 终章难度曲线、结局画面在真实手机上的观感与音乐听感未做人工体验评审；自动化测试验证的是逻辑、状态、文案、布局与真实按键三段跳。
 
@@ -702,7 +702,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 | 仓库可见性 / 默认分支 | Public / `main` |
 | Pages 配置 | Source = **GitHub Actions**（`build_type: workflow`），已开启 HTTPS |
 | 部署工作流 | `.github/workflows/deploy-pages.yml`（push 到 `main` 或手动 `workflow_dispatch` 触发） |
-| 最近一次线上验收 | 2026-12-24（6.0「同行之心」，功能提交 `{{H1}}`，文档提交 `{{H2}}`，Actions run `{{RUN}}`，{{TIME}}）：HTML、JS、CSS、favicon 均 200 且哈希与本地构建一致；线上 {{LOCAL_TOTAL}} 项自动化断言回归 **{{ONLINE_PASS}} / {{ONLINE_TOTAL}}** 通过，见 `docs/6.0/QA_REPORT.md` §7（5.0 验收记录保留在 `docs/5.0/QA_REPORT.md`：`9a6f656` / run `51547435592` / 391 项；4.0 见 `docs/4.0/QA_REPORT.md`：`7492e7e` / run `51521003652` / 364 项；3.0 见 `docs/3.0/QA_REPORT.md`：`fad3ec7` / run `51348586023` / 332 项） |
+| 最近一次线上验收 | 2026-12-24（6.0「同行之心」，功能提交 `509976c`，文档提交 `{{H2}}`，Actions run `51575991254`，2026-12-24 19:32（北京时间））：HTML、JS、CSS、favicon 均 200 且哈希与本地构建一致；线上 {{LOCAL_TOTAL}} 项自动化断言回归 **423 / 423** 通过，见 `docs/6.0/QA_REPORT.md` §7（5.0 验收记录保留在 `docs/5.0/QA_REPORT.md`：`9a6f656` / run `51547435592` / 391 项；4.0 见 `docs/4.0/QA_REPORT.md`：`7492e7e` / run `51521003652` / 364 项；3.0 见 `docs/3.0/QA_REPORT.md`：`fad3ec7` / run `51348586023` / 332 项） |
 
 ### 部署工作流做了什么
 
@@ -783,7 +783,7 @@ git push origin main
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)。当前版本：**6.0.0「同行之心」（2026-12-24，`{{H1}}`）**；历史版本：5.0.0 心声回响（`9a6f656`）、4.0.0 EON 归寂回响（`7492e7e`）、3.0 PRIMORDIA 初生纪元（`fad3ec7`）、2.2 远古火山（`839a6e4`）、2.1 连续冒险与恐龙进化（`8b406e5`）、2.0 Balanced MVP（`e12160c`）、0.1.1 首次上线。
+见 [CHANGELOG.md](CHANGELOG.md)。当前版本：**6.0.0「同行之心」（2026-12-24，`509976c`）**；历史版本：5.0.0 心声回响（`9a6f656`）、4.0.0 EON 归寂回响（`7492e7e`）、3.0 PRIMORDIA 初生纪元（`fad3ec7`）、2.2 远古火山（`839a6e4`）、2.1 连续冒险与恐龙进化（`8b406e5`）、2.0 Balanced MVP（`e12160c`）、0.1.1 首次上线。
 
 ---
 

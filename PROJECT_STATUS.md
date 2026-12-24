@@ -11,11 +11,11 @@
 | 项目 | 当前值 |
 | --- | --- |
 | 品牌定位 | 以小恐龙「豆豆 THE LITTLE ONE」为核心角色的原创游戏 IP；世界名 **PRIMORDIA · 初生纪元**（`WORLD_BIBLE.md`）；创作原则：角色优先于数值、体验优先于内容数量、探索优先于重复刷关、情感连接优先于奖励、艺术统一优先于堆砌 |
-| 线上版本 | **Dino Adventure 6.0.0「同行之心」**（功能提交 `{{H1}}`；文档提交 `{{H2}}`；Actions run `{{RUN}}` {{TIME}}；线上 {{ONLINE_PASS}} / {{ONLINE_TOTAL}}） |
+| 线上版本 | **Dino Adventure 6.0.0「同行之心」**（功能提交 `509976c`；文档提交 `{{H2}}`；Actions run `51575991254` 2026-12-24 19:32（北京时间）；线上 {{ONLINE_PASS}} / {{ONLINE_TOTAL}}） |
 | GitHub 仓库 | <https://github.com/green-dino-dev/Dino-Adventure>（Public，默认分支 `main`） |
 | 公网地址 | <https://green-dino-dev.github.io/Dino-Adventure/>（线上资源 sha256 与本地一致，线上回归 {{ONLINE_PASS}} / {{ONLINE_TOTAL}} 通过） |
 | 当前阶段 | **6.0「同行之心」**：在 5.0（五章闭环 + 59 段对话的前 55 段 + 伙伴出战上限 2 位 + 守护者三段故事 + 故事册 + 结局尾声 + 正典修订）基础上，新增**对话阶段**（过剧情时 Boss / 小怪 / 机关 / 敌方弹幕全部停手，计时暂停，豆豆不受伤，结束 0.7 秒无敌缓冲，可跳过本段）、**关卡途中相遇与同行伙伴（guest）**、**试炼难度 Lv.1–5**（每关之后难度增加）、**连击 / 顿帧 / 冲击波 / 击破回馈 / 破绽飘字**（战斗更爽），并**重点解决手机适配**（全屏 / 沉浸式横屏、旋转提示双按钮、`--tb-boost` 触屏缩放补偿、小屏对话阶段布局与 ≥48px 触控目标） |
-| 自动化测试基线 | **423 / 423 通过**（2026-12-24；最终测试文件对本地生产构建预览连续三轮全绿（第 6、7、8 轮）；Microsoft Edge / Chromium；0 未捕获异常 / 0 `console.error` / 0 子资源失败） |
+| 自动化测试基线 | **423 / 423 通过**（2026-12-24；最终测试文件对本地生产构建预览连续三轮全绿（第 9、10、11 轮）；Microsoft Edge / Chromium；0 未捕获异常 / 0 `console.error` / 0 子资源失败） |
 | 技术栈 | Vite 8 + 原生 JavaScript（ESM）+ Canvas 2D + Web Audio；逻辑舞台固定 960×540，CSS 缩放适配 |
 | 依赖 | 运行时 **0** 第三方依赖；devDependencies 仅 `vite ^8.4.5`、`playwright-core ^1.66.1`（6.0 未新增任何依赖） |
 | 存档 | `localStorage` 键 `dino-adventure-save-v1`（仅本地，不跨设备）；6.0 新增 `levels[id].clears`（通关次数 0–99，驱动试炼等级）、`run.guests`（本关同行伙伴 id，去重过滤截断 4 位）；5.0 的 `party` / `dialogSeen`、4.0 的 `levels.genesis` / `companions` / `endingSeen` 保留 |
@@ -67,9 +67,9 @@
 | PHASE 4 | 试炼难度（`clears`、`trialTier`、生命 / 奖励倍率、界面展示） | **已完成** | `Progression.js`、`SaveSystem.js`、`Levels.js`、`Game.js`、`GameUI.js` |
 | PHASE 5 | 爽快战斗（连击 / 冷却返还 / 顿帧 / 冲击波 / 赞美 / 破绽） | **已完成** | `Game.js` `_hitEnemy / _onEnemyDefeated`、`GameUI.js` `#hud-combo` |
 | PHASE 6 | 手机适配（全屏 / 沉浸式 / `--tb-boost` / 小屏布局 / meta） | **已完成** | `ViewportManager.js`、`GameUI.js`、`style.css`、`index.html`；探针复核无重叠 |
-| PHASE 7 | 测试更新与新增 8i | **已完成** | `tests/smoke.mjs` 423 项；本地连续三轮全绿（第 6、7、8 轮）；`docs/6.0/QA_REPORT.md` |
+| PHASE 7 | 测试更新与新增 8i | **已完成** | `tests/smoke.mjs` 423 项；本地连续三轮全绿（第 9、10、11 轮）；`docs/6.0/QA_REPORT.md` |
 | PHASE 8 | 文档同步 | **已完成** | `CHANGELOG.md`、`README.md`、`GAME_DESIGN_DOCUMENT.md`、`WORLD_BIBLE.md`、`PROJECT_STATUS.md`、`docs/6.0/*`、`docs/screenshots/6.0/*` |
-| PHASE 9 | 提交 / 推送 / Actions / 线上回归 | **已完成** | 功能 `{{H1}}`、文档 `{{H2}}`、run `{{RUN}}`、线上 {{ONLINE_PASS}} / {{ONLINE_TOTAL}}；`docs/6.0/DELIVERY_REPORT.md` |
+| PHASE 9 | 提交 / 推送 / Actions / 线上回归 | **已完成** | 功能 `509976c`、文档 `{{H2}}`、run `51575991254`、线上 {{ONLINE_PASS}} / {{ONLINE_TOTAL}}；`docs/6.0/DELIVERY_REPORT.md` |
 
 ---
 
@@ -110,7 +110,7 @@
 8. **测试报告不入库**：`tests/screenshots/` 被 gitignore；归档截图在 `docs/screenshots/6.0/`（12 张）与 `docs/screenshots/5.0/`（7 张）等。
 9. **性能无量化基线**：未记录帧耗时 P95 / 长帧；6.0 新增内容全为 DOM / Canvas 程序绘制，无新增外部资源。
 10. **存档仅本地**：清站点数据即丢档；无云同步；6.0 新字段 `clears / run.guests` 已做清洗与兼容（旧档已通关补记 1 次、未通关归 0、`guests` 去重过滤截断）。
-11. **真实 rAF 观察类断言的稳定性**：Boss 招式循环、落石 / 侵蚀领域前摇、伙伴助力、对话自动推进等依赖真实帧循环的断言可能受机器负载影响；6.0 第 1～3 轮暴露的问题均已修复，第 6、7、8 轮连续全绿。
+11. **真实 rAF 观察类断言的稳定性**：Boss 招式循环、落石 / 侵蚀领域前摇、伙伴助力、对话自动推进等依赖真实帧循环的断言可能受机器负载影响；6.0 第 1～3 轮暴露的问题均已修复，第 9、10、11 轮连续全绿。
 12. **内部代号兼容**：`variant:'eon'`、`boss_eon`、`genesis_clear` 等内部 ID 保留旧名，玩家可见文案统一为「枯寂 · THE WITHERING」/「归寂 EON」；后续改 ID 需同步存档迁移与测试锚点。
 
 ---
@@ -129,7 +129,7 @@
 
 | 日期 | 事项 | 结果 | 状态 |
 | --- | --- | --- | --- |
-| 2026-12-24 | **6.0 同行之心**：对话阶段 + 途中相遇与同行伙伴 + 试炼难度 + 爽快战斗 + 手机适配 | 新增 `Encounters.js`；`Game.js / GameUI.js / Renderer.js / Dialogues.js / SaveSystem.js / Progression.js / Levels.js / ViewportManager.js / main.js / style.css / index.html / package.json / tests/smoke.mjs` 修改；`CHANGELOG.md`、`README.md`、`GAME_DESIGN_DOCUMENT.md`、`WORLD_BIBLE.md`、`PROJECT_STATUS.md` 更新；新增 `docs/6.0/`（7 份）与 `docs/screenshots/6.0/`（12 张）；`smoke.mjs` 391 → **423 项**；本地连续三轮全绿；功能提交 `{{H1}}`；文档提交 `{{H2}}`；Actions run `{{RUN}}`；线上 {{ONLINE_PASS}} / {{ONLINE_TOTAL}} | 已上线（详见 `docs/6.0/DELIVERY_REPORT.md`） |
+| 2026-12-24 | **6.0 同行之心**：对话阶段 + 途中相遇与同行伙伴 + 试炼难度 + 爽快战斗 + 手机适配 | 新增 `Encounters.js`；`Game.js / GameUI.js / Renderer.js / Dialogues.js / SaveSystem.js / Progression.js / Levels.js / ViewportManager.js / main.js / style.css / index.html / package.json / tests/smoke.mjs` 修改；`CHANGELOG.md`、`README.md`、`GAME_DESIGN_DOCUMENT.md`、`WORLD_BIBLE.md`、`PROJECT_STATUS.md` 更新；新增 `docs/6.0/`（7 份）与 `docs/screenshots/6.0/`（12 张）；`smoke.mjs` 391 → **423 项**；本地连续三轮全绿；功能提交 `509976c`；文档提交 `{{H2}}`；Actions run `51575991254`；线上 {{ONLINE_PASS}} / {{ONLINE_TOTAL}} | 已上线（详见 `docs/6.0/DELIVERY_REPORT.md`） |
 | 2026-12-24 | **5.0 心声回响**：对话系统 + 伙伴出战上限 2 位 + 守护者三段故事 + 故事册 + 结局尾声 + 正典修订 | 新增 `Dialogues.js`；`smoke.mjs` 364 → 391 项；功能提交 `9a6f656`；文档提交 `a61fbc9`；Actions run `51547435592`；线上 391 / 391 | 已上线（`docs/5.0/DELIVERY_REPORT.md`） |
 | 2026-12-24 | **4.0 EON 归寂回响**：终章「生命源境」+ 归寂之影 EON + 伙伴同行 + 结局「归寂回响」 | 功能提交 `7492e7e`；Actions run `51521003652` success；线上 364 / 364 | 已上线（`docs/4.0/DELIVERY_REPORT.md`；5.0 起 Boss 显示名按正典改为枯寂 · THE WITHERING） |
 | 2026-12-23 | 3.0 PRIMORDIA 初生纪元：天空世界 AETHERIA + 开场动画 + 世界观手册 + 四力共鸣 + 终章预留 | 功能提交 `fad3ec7`；线上 332 / 332 | 已上线 |
