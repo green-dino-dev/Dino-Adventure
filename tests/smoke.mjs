@@ -4914,13 +4914,20 @@ try {
     );
 
     // —— (A2) 跳过本段：不收录、退出对话阶段、0.7 秒无敌缓冲
+    // 公网延迟下点击往返 + 等待可能超过 0.7 秒缓冲的衰减窗口：在按钮的 pointerdown 处理器之后同步读取 invulnTimer（同一事件循环内）
+    await pa.evaluate(() => {
+      const btn = document.getElementById('dialog-skip');
+      window.__skipInvulnAt = null;
+      btn.addEventListener('pointerdown', () => { window.__skipInvulnAt = window.__DINO__.dino.invulnTimer; }, { once: true });
+    });
     await pa.click('#dialog-skip');
     await pa.waitForTimeout(120);
     const skip1 = await readPhaseUi();
+    const skipInvulnAt = await pa.evaluate(() => window.__skipInvulnAt);
     check(
-      '6.0 跳过本段：点击「跳过本段」立即结束当前对话——world_forest 未读台词不记入已收录、对话阶段结束、对话框隐藏、舞台退出 is-dialog-phase，并给豆豆 0.7 秒无敌缓冲（invulnTimer 在 0.4～0.7 之间）',
-      skip1.active === null && skip1.seen.includes('world_forest') === false && skip1.phase === false && skip1.dialogHidden === true && skip1.stagePhase === false && skip1.phaseHidden === true && skip1.skipHidden === true && skip1.invuln > 0.4 && skip1.invuln <= 0.7,
-      JSON.stringify({ active: skip1.active, seen: skip1.seen, phase: skip1.phase, invuln: skip1.invuln, hidden: skip1.dialogHidden, skipHidden: skip1.skipHidden, phaseHidden: skip1.phaseHidden })
+      '6.0 跳过本段：点击「跳过本段」立即结束当前对话——world_forest 未读台词不记入已收录、对话阶段结束、对话框隐藏、舞台退出 is-dialog-phase，并给豆豆 0.7 秒无敌缓冲（跳过瞬间 invulnTimer 在 0.69～0.7 之间）',
+      skip1.active === null && skip1.seen.includes('world_forest') === false && skip1.phase === false && skip1.dialogHidden === true && skip1.stagePhase === false && skip1.phaseHidden === true && skip1.skipHidden === true && skipInvulnAt >= 0.69 && skipInvulnAt <= 0.7,
+      JSON.stringify({ active: skip1.active, seen: skip1.seen, phase: skip1.phase, invulnAt: skipInvulnAt, invuln: skip1.invuln, hidden: skip1.dialogHidden, skipHidden: skip1.skipHidden, phaseHidden: skip1.phaseHidden })
     );
 
     // —— (A3) 对话结束缓冲：播完（收录）后给 0.7 秒无敌
@@ -4935,7 +4942,7 @@ try {
     const afterFlush = await readPhaseUi();
     check(
       '6.0 对话结束缓冲：旁白播完（收录 world_forest）后退出对话阶段、对话框与提示隐藏，并获得约 0.7 秒无敌缓冲（避免恢复战斗的瞬间被偷袭）',
-      flush1.done.includes('world_forest') && flush1.phase === false && flush1.invuln >= 0.69 && afterFlush.seen.includes('world_forest') && afterFlush.phase === false && afterFlush.dialogHidden === true && afterFlush.stagePhase === false && afterFlush.phaseHidden === true && afterFlush.skipHidden === true && afterFlush.invuln > 0.4,
+      flush1.done.includes('world_forest') && flush1.phase === false && flush1.invuln >= 0.69 && afterFlush.seen.includes('world_forest') && afterFlush.phase === false && afterFlush.dialogHidden === true && afterFlush.stagePhase === false && afterFlush.phaseHidden === true && afterFlush.skipHidden === true && afterFlush.invuln > 0.05,
       JSON.stringify({ flush: flush1, invuln: afterFlush.invuln, seen: afterFlush.seen, skipHidden: afterFlush.skipHidden, phaseHidden: afterFlush.phaseHidden })
     );
     await pa.waitForTimeout(750);
@@ -5176,13 +5183,13 @@ try {
       outroSnap.bossDefeated === true && outroUi.active?.id === 'boss_moss_outro' && outroUi.phase === true && outroUi.seen.includes('boss_moss_intro') === false && outroUi.queued.every((id) => !id.startsWith('boss_')),
       JSON.stringify({ active: outroUi.active?.id, phase: outroUi.phase, seen: outroUi.seen, queued: outroUi.queued, defeated: outroSnap.bossDefeated })
     );
-    await pa.evaluate(() => window.__DINO__.debug.flushDialog());
+    const outroFlushInvuln = await pa.evaluate(() => { window.__DINO__.debug.flushDialog(); return window.__DINO__.dino.invulnTimer; });
     await pa.waitForTimeout(100);
     const outroDone = await readPhaseUi();
     check(
-      '6.0 守护者和解：播完 boss_moss_outro 后收录该段、退出对话阶段并给 0.7 秒无敌缓冲',
-      outroDone.seen.includes('boss_moss_outro') === true && outroDone.seen.includes('boss_moss_intro') === false && outroDone.phase === false && outroDone.dialogHidden === true && outroDone.invuln > 0.4,
-      JSON.stringify({ seen: outroDone.seen, phase: outroDone.phase, invuln: outroDone.invuln })
+      '6.0 守护者和解：播完 boss_moss_outro 后收录该段、退出对话阶段并给 0.7 秒无敌缓冲（播完瞬间 invulnTimer ≥ 0.69）',
+      outroDone.seen.includes('boss_moss_outro') === true && outroDone.seen.includes('boss_moss_intro') === false && outroDone.phase === false && outroDone.dialogHidden === true && outroFlushInvuln >= 0.69 && outroDone.invuln > 0.05,
+      JSON.stringify({ seen: outroDone.seen, phase: outroDone.phase, flushInvuln: outroFlushInvuln, invuln: outroDone.invuln })
     );
 
     // —— (A13) 首次通关（标准难度）：无试炼加成；重新挑战进入「试炼 Lv.1」
