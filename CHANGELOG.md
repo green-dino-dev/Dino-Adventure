@@ -2,6 +2,46 @@
 
 本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [5.0.0 · 心声回响] - 2026-12-24
+
+在完整保留 4.0 全部内容（五章主线、终章与枯寂 Boss、伙伴同行、结局「归寂回响」）的前提下，5.0「心声回响」把世界观真正贯穿进整个游戏：新增**非阻塞对话框系统**（55 段对话：世界旁白 5 / 区域见闻 15 / 伙伴同行 20 / 守护者故事 15）、**伙伴出战上限 2 位**（手册「伙伴」页可切换同行 / 待命）、**守护者三段故事**（初醒 / 执念 / 释怀，释怀后重新成为豆豆的伙伴）、**手册第 6 页签「故事 / STORY BOOK」**（世界篇章 + 第五种力量 EON + 55 段对话回顾）与**结局尾声卡片**。同时按《最高创作与开发总授权书》正典修订叙事：**枯寂（THE WITHERING）是四位守护者的执念导致四力失衡后自然产生的回声**，不是谁制造出来的怪物，也不是 EON；**归寂 EON 是循环里的第五种力量，从来不是敌人**；四位守护者补齐 ROOTGUARD / FROST TITAN / MAGMA BEAST / SKY SENTINEL 全称、执念与初心。功能提交 `9a6f656`；文档提交 `{{H2}}`；Actions run `{{RUN}}`；本地与线上 **N / N** 通过。
+
+### Added（新增）
+
+- **非阻塞对话系统**（`src/game/Dialogues.js` 新增；`Game.js` / `GameUI.js` / `index.html` / `style.css`）：
+  - 对话框 `#dialog[data-kind][data-speaker][data-dialog-id][data-category]`：头像（伙伴与豆豆用像素画，守护者与旁白用印章式字形）、名字、身份、进度 `n / total`、台词与「继续」提示；`E` 键 / 点击对话框 / 自动推进（每句 2.8–6.6 秒，按台词长度计算）；不打断移动、攻击与 Boss 战；暂停时隐藏、恢复时回到当前句；`dying / victory / result` 与回首页时自动收起。
+  - 触发点：进入世界时世界旁白 `world_<levelId>` + 每位出战伙伴的专属对话 `travel_<levelId>_<cid>`；首次踏入区域时见闻 `lore_<levelId>_<regionId>`；Boss 初醒 `boss_<variant>_intro`；Boss 半血二阶段 `boss_<code>_phase2` + 每位出战伙伴一句鼓励 `cheer_<code>_<cid>`（不收录、不重复）；Boss 战结束 `boss_<code>_outro`。
+  - 55 段对话（`DIALOGUE_TOTAL = 55`）：世界旁白 5、区域见闻 15、伙伴同行 20、守护者故事 15；已收录写入 `save.dialogSeen`（`sanitizeSave` 去重并只保留合法 id），已收录的对话不再重复触发。
+  - 音效 `AudioSystem.dialogBlip(kind)`：伙伴清亮、守护者低沉、旁白空灵、豆豆轻快。
+- **伙伴出战上限 2 位**（`Companions.js` `PARTY_LIMIT = 2`、`getParty / setParty / addCompanionToParty / togglePartyMember / partyNames`；`save.party`）：
+  - 每次出发最多带 2 位伙伴同行、至少保留 1 位；新伙伴加入时自动排入（未满直接加入，已满接替最早加入者）；老存档无 `party` 时默认取最近加入的两位（焰焰、云云）。
+  - 出战伙伴在每个世界跟随绘制并触发专属对话；同行助力（生命之叶 / 霜晶庇护 / 余烬援护 / 风之托举）只来自出战伙伴；`maxJumps = 2 + (出战含云云 ? 1 : 0)`；切换出战即时生效并清理离队伙伴的助力计时器。
+  - 手册「伙伴」页：卡片新增「同行中 / 待命 / 尚未相遇」状态、性格小传、口头禅与「邀请同行 / 同行中 · 点此回营火」按钮；汇总「n / 4 位伙伴已相遇 · 同行 n / 2」；满员 / 下限时给出 toast 提示。
+- **守护者故事与正典修订**（`Dialogues.js`、`Companions.js`、`Progression.js`、`Levels.js`、`GenesisLevel.js`、`Game.js`、`GameUI.js`、`index.html`、`Enemy.js` / `AudioSystem.js` 注释）：
+  - 四位守护者全称与执念：**ROOTGUARD · 森林古树守护者**（怕生命消失 → 不让凋零；初心「爱不是占有，而是成全」）、**FROST TITAN · 永冻冰川守护者**（怕记忆消失 → 冻结时间；初心「珍惜过去不意味着拒绝未来」）、**MAGMA BEAST · 烈焰火山守护者**（怕不再强大 → 追求更猛火焰；初心「真正的强大不是证明自己，而是愿意给予」）、**SKY SENTINEL · 苍穹守护者**（怕混乱 → 要所有生命遵循同一秩序；初心「和平不是消灭差异，而是允许不同生命共同存在」）。
+  - 每位守护者 3 段对话（初醒 / 执念 / 释怀），击败语义改为「松开执念 / 重归平静」，释怀后重新成为豆豆的伙伴；`WORLD_LORE` 5 篇世界故事、`EON_LORE`（第五种力量归寂 EON）与 4 位伙伴 `story / cheer` 按新性格重写（苔苔乐观善良有点胆小、霜霜安静细腻爱收集故事、焰焰热情冲动易逞强、云云自由好奇不喜欢被束缚）。
+  - 终章 Boss 显示名改为 **枯寂 · THE WITHERING**（内部 `variant:'eon'` 与 `boss_eon` 保留以兼容存档与图鉴），toast「枯寂苏醒了！…」「枯寂散去了！归寂屏障消散，向右穿过新生之门！」；Boss 初醒 / 二阶段 / 退回循环三段对话（「你不是谁制造出来的怪物——你是四力失衡之后，自然长出来的回声」「……四力……又连上了……那我……也该……回去了……」）；`lastResult.companionOwned` 修正为全部已相遇伙伴（不再误用出战队伍）。
+- **手册第 6 页签「故事 / STORY BOOK」**（`data-tab="story"`；`_advStoryHtml()`）：
+  - 汇总「已收录对话 n / 55」；5 张世界篇章卡片 `.lore-card[data-world]`（章节、世界名、原初之力、世界故事 + 守护者故事与「对话 n/3」进度、守护者引言）；第五种力量卡片 `.eon-card`（EON · 归寂之力 / EON · THE FIFTH FORCE）；55 条可展开的对话回顾 `.dialog-entry[data-dialog]`（类别、标题、已收录 / 尚未触发、按说话者着色的台词）；页脚「枯寂不是敌人，也不是谁制造出来的怪物……愿意倾听，是这场冒险真正的钥匙。」
+- **结局尾声卡片**（`#ending-epilogue`）：四位已相遇伙伴各自的「后来」（`COMPANION_EPILOGUES`）+ 最终落点 `ENDING_FINAL_LINE`「生命需要生长，也需要凋零……枯寂退去，归寂归位——结束之后，总有新的开始。」；两段独白按新正典重写（保留「归寂从不是终点」「苔苔、霜霜、焰焰和云云」）。
+- **调试接口**：`debug.party() / setParty(ids) / dialog() / advanceDialog() / flushDialog() / startDialog(id) / markDialogSeen(ids)`；`snapshot()` 新增 `partyOwned / dialog / dialogQueued / dialogSeen / bossPhase2Announced`；`AudioSystem.dialogBlip`。
+- **文档**：`WORLD_BIBLE.md` 升级 5.0 正典（§0 / §1.1 / §2 / §3 重写并新增 §3.4 执念与初心、§4.1–4.5 守护者全称、§6.1 / §6.4、§7 全篇重写并新增 §7.7、§8 / §9 / §10 / §11 / §12）；`GAME_DESIGN_DOCUMENT.md`、`README.md`、`PROJECT_STATUS.md`、`CHANGELOG.md` 同步；新增 `docs/5.0/` 与 `docs/screenshots/5.0/`。
+
+### Changed（变更）
+
+- `index.html`：版本徽章「5.0 · 心声回响」、标题「Dino Adventure · 心声回响」；故事面板按新正典重写第 2 / 5 / 6 段；帮助新增「对话 · 心声」条目（共 9 项）；提示新增伙伴同行、对话与故事册、枯寂招式；`package.json` 版本 `5.0.0`。
+- 结局画面：新增尾声卡片区（2 列 grid）与最终落点；`.panel-ending` 固定宽度 720px 并保持尾声完整落在面板内。
+- 终章结算 / 关卡选择 / 世界地图 / 收藏图鉴 / 帮助文案统一为「枯寂 · THE WITHERING」与「四位守护者」口径。
+- 伙伴助力仅在终章生效且只来自出战伙伴（`_updateCompanions` 只遍历 `activeCompanions`）；伙伴跟随绘制对所有世界生效（出战伙伴最多 2 位，不再四只同屏）。
+- 测试口径更新并新增 8h「5.0 心声回响」：伙伴手册出战切换、对话框 DOM 与输入、自动推进、出战即时生效、故事册（未收录 / 全部收录）、脏存档清洗；8g 终章流程按「2 位出战 + 对话收录 + 枯寂三段对话 + 尾声卡片」更新。
+
+### Fixed（修复）
+
+- **`lastResult.companionOwned` 口径错误**：4.0 误把出战队伍当作已相遇伙伴；改为 `COMPANION_IDS.filter(id => save.companions.includes(id))`。
+- **离队伙伴助力计时器残留**：`applyParty` 清理不在新出战队伍中的 `companionTimers`。
+- **对话与暂停 / 死亡 / 回首页冲突**：`pause()` 隐藏对话框、`resume()` 恢复当前句；`dying / victory / result` 与 `returnToHome / _beginGame` 调用 `resetDialogue()`。
+- **故事册世界卡片计数被 EON 卡片干扰**：EON 卡片使用独立 `.eon-card` 结构，不计入 5 张世界篇章卡片与「对话 n/3」进度。
+
 ## [4.0.0 · EON 归寂回响] - 2026-12-24
 
 在完整保留 3.0 全部内容（四章主线、苍穹之境、开场动画、四力共鸣、世界观手册）的前提下，4.0 补完叙事最后一块拼图——**四力 × 终章「生命源境」× 伙伴同行**。新增第五章/终章「生命源境 GENESIS SANCTUARY」（寂静回廊 → 回响之径 → 源核之心）、新敌人「残响之灵 ECHO」、双阶段 Boss「归寂之影 EON」（归寂坠击 / 归寂回响 / 归寂横扫 / 侵蚀领域）、**伙伴同行系统**（苔苔 / 霜霜 / 焰焰 / 云云，冒险手册新增「伙伴」页签）、终章结算 `FINALE CLEAR` 与结局画面「归寂回响」，并新增 2 枚徽章与 2 条图鉴。功能提交 `7492e7e`；文档提交 `bcc015d`；本地与线上 **364 / 364** 通过。

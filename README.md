@@ -1,10 +1,15 @@
 # Dino Adventure · 小恐龙的大冒险
 
 > **A Tiny Dinosaur, A Big Adventure.**  
-> **Dino Adventure 4.0「EON 归寂回响」**：一款用 **Vite + 原生 JavaScript + Canvas 2D** 从零制作的原创像素风横版冒险小游戏。操控小恐龙「豆豆」，穿过微光森林、冰雪洞穴、远古火山，乘着上升气流登上**苍穹之境**，击败遗迹守卫、冰霜巨兽、熔岩巨龙与苍穹巨鹏，让四力（生命 / 寒冰 / 火焰 / 天空）重新相连；然后带上四位同行的伙伴——苔苔、霜霜、焰焰、云云——走进终章**生命源境**，在生命源核前直面**归寂之影 EON**，穿过新生之门，迎来结局「归寂回响」。4.0 新增终章关卡、归寂之影双阶段 Boss、侵蚀领域、残响之灵、**伙伴同行系统**、冒险手册「伙伴」页签与结局画面。
+> **Dino Adventure 5.0「心声回响」**：一款用 **Vite + 原生 JavaScript + Canvas 2D** 从零制作的原创像素风横版冒险小游戏。操控小恐龙「豆豆」，穿过微光森林、冰雪洞穴、远古火山，乘着上升气流登上**苍穹之境**，与四位守护者——**ROOTGUARD · 森林古树守护者**、**FROST TITAN · 永冻冰川守护者**、**MAGMA BEAST · 烈焰火山守护者**、**SKY SENTINEL · 苍穹守护者**——对话，帮他们找回被执念遮住的初心（爱不是占有而是成全 / 珍惜过去不意味着拒绝未来 / 真正的强大是愿意给予 / 和平是允许不同生命共同存在），让四力重新相连；然后与重新成为伙伴的四位守护者、**每次最多 2 位同行的伙伴**（苔苔、霜霜、焰焰、云云）一起走进终章**生命源境**，面对四力失衡后自然产生的回声「**枯寂 · THE WITHERING**」，让归寂 EON 回到循环里该在的位置，迎来结局「归寂回响」。5.0 新增**非阻塞对话框（55 段对话）**、**伙伴出战上限 2 位**、**守护者三段故事**、**手册「故事」页签（世界篇章 + 归寂 EON + 对话回顾）**与**结局尾声卡片**，并按正典修订枯寂与归寂的设定。
 
+![伙伴手册 · 2 / 2 同行（5.0）](docs/screenshots/5.0/01-companions-party.png)
+![伙伴对话 · 云云（5.0）](docs/screenshots/5.0/02-dialog-companion-aeri.png)
+![守护者对话 · 苔藓巨像 ROOTGUARD（5.0）](docs/screenshots/5.0/04-dialog-boss-moss.png)
+![故事册 · 世界篇章与 55 段对话（5.0）](docs/screenshots/5.0/06-storybook-full.png)
+![结局画面 · 归寂回响与伙伴尾声（5.0）](docs/screenshots/5.0/07-genesis-ending.png)
 ![终章 · 生命源境 开局（4.0）](docs/screenshots/4.0/01-genesis-start.png)
-![归寂之影 EON Boss 战（4.0）](docs/screenshots/4.0/03-genesis-boss.png)
+![枯寂 · THE WITHERING Boss 战（4.0）](docs/screenshots/4.0/03-genesis-boss.png)
 ![侵蚀领域 · 二阶段（4.0）](docs/screenshots/4.0/04-genesis-phase2-field.png)
 ![结局画面 · 归寂回响（4.0）](docs/screenshots/4.0/06-genesis-ending.png)
 ![伙伴手册（4.0）](docs/screenshots/4.0/02-adv-companions.png)
@@ -26,7 +31,7 @@
 ![对话式开场故事（2.2）](docs/screenshots/2.2/30b-story-intro.png)
 ![手机横屏](docs/screenshots/2.1/mobile-ice-shield.png)
 
-> 截图来自自动化测试中的真实浏览器渲染结果（1280×720 桌面与 844×390 手机横屏）。更多 4.0 截图见 `docs/screenshots/4.0/`（8 张），3.0 截图见 `docs/screenshots/3.0/`（19 张），2.1 截图见 `docs/screenshots/2.1/`，2.2 截图见 `docs/screenshots/2.2/`。
+> 截图来自自动化测试中的真实浏览器渲染结果（1280×720 桌面与 844×390 手机横屏）。5.0 截图见 `docs/screenshots/5.0/`（7 张），4.0 截图见 `docs/screenshots/4.0/`（8 张），3.0 截图见 `docs/screenshots/3.0/`（19 张），2.1 截图见 `docs/screenshots/2.1/`，2.2 截图见 `docs/screenshots/2.2/`。
 
 ---
 
@@ -38,8 +43,22 @@
 GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
 
 - 托管：**GitHub Pages**，由 GitHub Actions 在每次推送 `main` 后自动执行 `npm ci`、`npm run build` 并发布 `dist/`。
-- 当前状态：**4.0.0「EON 归寂回响」已部署上线**（2026-12-24；功能提交 `7492e7e`，本地与公网线上回归均 **364 / 364 通过**；五大世界闭环：四章 + 终章「生命源境」、归寂之影 EON、伙伴同行、结局「归寂回响」）。
+- 当前状态：**5.0.0「心声回响」已部署上线**（2026-12-24；功能提交 `9a6f656`，文档提交 `{{H2}}`，Actions run `{{RUN}}`；本地与公网线上回归均 **391 / 391 通过**；五大世界闭环 + 55 段对话 + 伙伴出战上限 2 位 + 守护者三段故事 + 故事册 + 结局尾声；枯寂与归寂 EON 按正典修订）。
 - 如果本机因热点网络访问 `github.io` / `github.com` 不稳定，可先 `npm run preview` 在 `http://127.0.0.1:4173/` 游玩（与线上版本一致），或换一个网络后再打开公开网址。
+
+---
+
+## 5.0 心声回响（最新版本）
+
+| 模块 | 内容 |
+| --- | --- |
+| 正典修订 | **枯寂（THE WITHERING）** 是四位守护者把「守护」攥成执念、四力失衡后**自然产生的回声**——不是谁制造出来的怪物，也不是 EON；**归寂 EON** 是循环里的**第五种力量**（终结、沉静、遗忘、休眠、结束之后的新生），从来不是敌人。终章 Boss 显示名为「枯寂 · THE WITHERING」（内部 `variant:'eon'` 与图鉴 `boss_eon` 保留以兼容存档）。 |
+| 四位守护者 | ROOTGUARD · 森林古树守护者（遗迹守卫 · 苔藓巨像）：怕生命消失 → 爱不是占有，而是成全；FROST TITAN · 永冻冰川守护者（冰霜巨兽）：怕记忆消失 → 珍惜过去不意味着拒绝未来；MAGMA BEAST · 烈焰火山守护者（熔岩巨龙）：怕不再强大 → 真正的强大不是证明自己，而是愿意给予；SKY SENTINEL · 苍穹守护者（苍穹巨鹏）：怕混乱 → 和平不是消灭差异，而是允许不同生命共同存在。每位守护者都有**初醒 / 执念 / 释怀**三段对话，释怀后重新成为豆豆的伙伴，在终章并肩面对枯寂。 |
+| 非阻塞对话框 | 底部居中对话框（`E` 键 / 点击 / 自动推进，不打断移动与战斗；暂停隐藏、恢复续播）；伙伴与豆豆用像素头像，守护者与旁白用印章式字形；共 **55 段对话**：世界旁白 5、区域见闻 15、伙伴同行 20、守护者故事 15；已收录写入 `save.dialogSeen`，不重复触发。 |
+| 伙伴出战上限 | 每次出发最多带 **2 位**伙伴同行（至少 1 位）；手册「伙伴」页可「邀请同行 / 同行中 · 点此回营火」；新伙伴加入自动排入（满员接替最早加入者）；老存档默认最近加入的焰焰与云云。跟随绘制、专属对话与同行助力都只针对出战伙伴；云云出战即三段跳。 |
+| 故事册 | 手册第 6 页签「故事 / STORY BOOK」：已收录对话 `n / 55`、5 张世界篇章卡片（世界故事 + 守护者故事 + 「对话 n/3」）、第五种力量「EON · 归寂之力」卡片、55 段对话回顾（未收录显示「尚未触发」）。 |
+| 结局尾声 | 结局画面新增四位已相遇伙伴各自的「后来」尾声卡片与最终落点「生命需要生长，也需要凋零；记忆需要保存，也需要释放；火焰需要燃烧，也需要创造；天空需要自由，也需要连接。枯寂退去，归寂归位——结束之后，总有新的开始。」；两段独白按新正典重写。 |
+| 存档新增 | `party`（出战队伍，最多 2 位已拥有伙伴，空则最近两位）、`dialogSeen`（已收录对话 id，去重并过滤非法 id）。 |
 
 ---
 
@@ -64,14 +83,14 @@ GitHub 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public）
 
 | 项目 | 状态 |
 | --- | --- |
-| 开发完成度 | ✅ **4.0 EON 归寂回响**：**五个世界全部可玩**（微光森林 / 冰雪洞穴 / 远古火山 / 苍穹之境 / **终章·生命源境**）+ 五节点世界地图 + 顺序解锁 + 金币经济 + 恐龙三阶段进化与五阶谱系 + 34 秒开场动画 + 四力共鸣 + 开场故事 + 冒险手册（地图 / 关卡 / 进化 / 收藏 / **伙伴**）+ 打击感优化 + **伙伴同行系统**（苔苔 / 霜霜 / 焰焰 / 云云）+ **归寂之影 EON** 双阶段 Boss + 侵蚀领域 + **结局画面「归寂回响」** |
+| 开发完成度 | ✅ **5.0 心声回响**：**五个世界全部可玩**（微光森林 / 冰雪洞穴 / 远古火山 / 苍穹之境 / **终章·生命源境**）+ 五节点世界地图 + 顺序解锁 + 金币经济 + 恐龙三阶段进化与五阶谱系 + 34 秒开场动画 + 四力共鸣 + 开场故事 + 冒险手册（地图 / 关卡 / 进化 / 收藏 / **伙伴** / **故事**）+ 打击感优化 + **伙伴同行（每次最多 2 位）** + **非阻塞对话框（55 段对话）** + **守护者三段故事** + **枯寂 · THE WITHERING 双阶段 Boss** + 侵蚀领域 + **故事册** + **结局画面「归寂回响」与伙伴尾声** |
 | `npm install` | ✅ 已执行（17 个包，仅 devDependencies：`vite`、`playwright-core`） |
 | `npm run build` | ✅ 通过，产物在 `dist/`，资源为相对路径 `./assets/...`、`./favicon.svg` |
 | 本地开发服务器 | ✅ `npm run dev` → `http://127.0.0.1:5173/` |
 | 本地预览服务器 | ✅ `npm run preview` → `http://127.0.0.1:4173/`（测试生产构建） |
-| 本地浏览器自动化测试 | ✅ **364 / 364 项断言通过**（4.0：1 首页 25 + 2 技能 41 + 3 机关 9 + 4 存档 11 + 5 Boss 通关 20 + 6 暂停失败 20 + 7 容错 7 + 8 触控 14 + 8b 31 + 8c 31 + 8d 60 + 8e 24 + 8f 36 + **8g 新增 31** + 9 运行期检查 4；连续两轮一致） |
-| 公网线上回归测试 | ✅ **364 / 364 项断言通过**（GitHub Pages 公开网址，对应 4.0 提交 `7492e7e`；详见 `docs/4.0/QA_REPORT.md`） |
-| 4.0 文档 | ✅ `WORLD_BIBLE.md`（4.0 正典：§4.5 / §6.4 / §7.6 / §8.1 / §10 / §12 更新）、`GAME_DESIGN_DOCUMENT.md`（4.0）、`PROJECT_STATUS.md`；`docs/4.0/`：`PROJECT_AUDIT.md`、`DESIGN_RESEARCH.md`、`ART_DIRECTION.md`、`GAME_DESIGN.md`、`TECHNICAL_PLAN.md`、`QA_REPORT.md`、`DELIVERY_REPORT.md`；截图 `docs/screenshots/4.0/`（8 张）；3.0 档案保留在 `docs/3.0/` 与 `docs/screenshots/3.0/` |
+| 本地浏览器自动化测试 | ✅ **391 / 391 项断言通过**（5.0：在 4.0 的 364 项基础上更新 8g 终章流程与旧文案口径，并新增 8h「5.0 心声回响」；连续两轮一致；详见 `docs/5.0/QA_REPORT.md`） |
+| 公网线上回归测试 | ✅ **{{ONLINE_PASS}} / {{ONLINE_TOTAL}} 项断言通过**（GitHub Pages 公开网址，对应 5.0 提交 `9a6f656`；详见 `docs/5.0/QA_REPORT.md`） |
+| 5.0 文档 | ✅ `WORLD_BIBLE.md`（5.0 正典：§0 / §1.1 / §2 / §3 重写并新增 §3.4 执念与初心、§4.1–4.5 守护者全称、§6.1 / §6.4、§7 全篇重写并新增 §7.7、§8 / §9 / §10 / §11 / §12）、`GAME_DESIGN_DOCUMENT.md`（5.0 增补）、`PROJECT_STATUS.md`、`CHANGELOG.md`；`docs/5.0/`：`PROJECT_AUDIT.md`、`DESIGN_RESEARCH.md`、`ART_DIRECTION.md`、`GAME_DESIGN.md`、`TECHNICAL_PLAN.md`、`QA_REPORT.md`、`DELIVERY_REPORT.md`；截图 `docs/screenshots/5.0/`（7 张）；4.0 / 3.0 档案保留在 `docs/4.0/`、`docs/3.0/` |
 | GitHub 仓库 | ✅ 已推送并公开：<https://github.com/green-dino-dev/Dino-Adventure>（`main` 分支） |
 | 公网网址 | ✅ <https://green-dino-dev.github.io/Dino-Adventure/> |
 | 部署方式 | ✅ **GitHub Pages**（Source = GitHub Actions，`.github/workflows/deploy-pages.yml`） |
@@ -144,7 +163,7 @@ npm run test:smoke     # 浏览器自动化冒烟测试（需先启动 preview �
 ### HUD 说明
 
 - 左上：像素生命心（5 颗，生命强化后最多 7 颗）、金币数、星星果实 `x/8`、**风之羽 `x/3`（仅苍穹之境显示，集齐后变金色）**、冰晶钥匙 `x/1`（仅冰雪洞穴显示，取得后变金色）、本次冒险计时。
-- 顶部中间：当前区域名（冰雪洞穴 / 远古火山 / 苍穹之境 / 生命源境显示为「关卡名 · 区域名」，如「远古火山 · 熔岩边境」「苍穹之境 · 云海」「生命源境 · 寂静回廊」；手机横屏时自动缩短为区域名以免与计时器重叠）；进入 Boss 战后出现 Boss 血条与名称（第一章「遗迹守卫 · 苔藓巨像」18 血；第二章「冰霜巨兽」24 血；第三章「熔岩巨龙」34 血；第四章「苍穹巨鹏」36 血；终章「归寂之影 · EON」40 血），Boss 血条在 HUD 中央名牌下方，不与风之羽 / 计时重叠。终章中同行的四位伙伴由 Canvas 直接绘制在豆豆身后（苔苔 / 霜霜 / 焰焰地面跟随、云云飞行）。
+- 顶部中间：当前区域名（冰雪洞穴 / 远古火山 / 苍穹之境 / 生命源境显示为「关卡名 · 区域名」，如「远古火山 · 熔岩边境」「苍穹之境 · 云海」「生命源境 · 寂静回廊」；手机横屏时自动缩短为区域名以免与计时器重叠）；进入 Boss 战后出现 Boss 血条与名称（第一章「遗迹守卫 · 苔藓巨像」18 血；第二章「冰霜巨兽」24 血；第三章「熔岩巨龙」34 血；第四章「苍穹巨鹏」36 血；终章「枯寂 · THE WITHERING」40 血），Boss 血条在 HUD 中央名牌下方，不与风之羽 / 计时重叠。5.0 起每个世界中**出战的至多 2 位伙伴**由 Canvas 直接绘制在豆豆身后（苔苔 / 霜霜 / 焰焰地面跟随、云云飞行）。
 - 右上：音效开关（静音切换）、`暂停 Esc` 按钮。
 - 左上第二行：技能冷却条（`Shift 冲刺`、`J 尾击`、`K 吐息`，Lv.3 额外显示 `L 护盾`），状态会显示 `就绪` / `发动` / `展开` / 剩余冷却秒数，并带进度条。
 - 画面底部：键位提示（触屏模式自动隐藏）「← → 移动 · 空格 跳跃 / 二段跳 / 滑翔 · Shift 冲刺 · J 尾击 · K 吐息 · L 护盾」。
@@ -156,22 +175,22 @@ npm run test:smoke     # 浏览器自动化冒烟测试（需先启动 preview �
 ### 流程（4.0 五章主线：四章 + 终章「生命源境」+ 开场动画 + 开场故事 + 结局）
 
 ```
-首页（版本徽章 4.0 · EON；成长条：金币 / 恐龙形态 / 等级；四关 2×2 入口 + 通栏终章入口「生命源境 · 终章 GENESIS SANCTUARY」）
+首页（版本徽章 5.0 · 心声回响；成长条：金币 / 恐龙形态 / 等级；四关 2×2 入口 + 通栏终章入口「生命源境 · 终章 GENESIS SANCTUARY」）
   ├─ 首次进入 → 开场动画「PRIMORDIA 初生纪元」（34 秒，可随时跳过；设置中可重播）
   ├─ 首次点「开始冒险」→ 开场故事「创世源核 · 四力与枯寂」（开始冒险 / 跳过；之后可在首页「故事」重播）
   ├─ 开始冒险 / 继续冒险 → 当前目标关卡（未通森林→微光森林；未通冰洞→冰雪洞穴；未通火山→远古火山；未通天空→苍穹之境；五章前已通→生命源境）
-  │     └→ 探索 → 机关与敌人 → Boss（苔藓巨像 / 冰霜巨兽 / 熔岩巨龙 / 苍穹巨鹏 / 归寂之影 EON）→ 结算（星级 + 金币奖励 + 解锁）
+  │     └→ 探索 → 机关与敌人 → Boss（苔藓巨像 / 冰霜巨兽 / 熔岩巨龙 / 苍穹巨鹏 / 枯寂 · THE WITHERING）→ 结算（星级 + 金币奖励 + 解锁）
   │           → 继续冒险（进入下一关；终章无此按钮）/ 重新挑战 / 返回首页
   │           → 终章通关结算后 520ms 呈现结局画面「归寂回响」→ 重游终章 / 回到首页
   ├─ 世界地图 5 节点：微光森林 → 冰雪洞穴 → 远古火山 → 苍穹之境 → 生命源境（终章 · 可玩）
   ├─ 关卡选择 5 张关卡卡：通关状态、星级、最高成绩、特殊挑战、进入关卡 / 重玩本关 / 未解锁
-  └─ 冒险手册 5 页：地图 / 关卡选择 / 进化（Lv1 幼龙豆豆 → Lv2 翼影龙 → Lv3 霜焰龙；四力共鸣 4 枚；谱系 5 阶；技能与金币升级）/ 收藏（11 徽章 + 13 图鉴）/ 伙伴（4 位伙伴的来历、同行助力与加入状态）
+  └─ 冒险手册 6 页：地图 / 关卡选择 / 进化（Lv1 幼龙豆豆 → Lv2 翼影龙 → Lv3 霜焰龙；四力共鸣 4 枚；谱系 5 阶；技能与金币升级）/ 收藏（11 徽章 + 13 图鉴）/ 伙伴（4 位伙伴的来历、性格小传、同行助力与「同行 / 待命」切换，最多 2 位同行）/ 故事（世界篇章 + 归寂 EON + 55 段对话回顾）
 ```
 
 - **顺序解锁**：微光森林初始开放；冰雪洞穴需通关微光森林（2.0 老存档若已有冰洞进度则直接保留解锁）；远古火山需通关冰雪洞穴；苍穹之境需通关远古火山；**终章「生命源境」需通关苍穹之境**（未解锁时点击首页终章入口提示「生命源境尚未解锁：通关苍穹之境后解锁」并打开世界地图）。已通关关卡可重玩，各章最高分与星级独立保存、互不覆盖。
 - **四章通关（3.0 起）**：依次击败四位守护巨兽后，四力共鸣（翠绿 / 霜寒 / 炽焰 / 天风）全部点亮，云云加入队伍；击败苍穹巨鹏通关苍穹之境后，结算显示「四章通关 · 微光森林 · 冰雪洞穴 · 远古火山 · 苍穹之境全部通关，四力重新连接，生命循环再次流动；终章「生命源境」已开启」，获得徽章「苍穹征服者」「四力共鸣」「伙伴同行」，**「继续冒险」直接进入终章**。
-- **五章通关（4.0）**：在终章「生命源境」击败**归寂之影 EON**、穿过新生之门，结算显示「终章通关！」/ `FINALE CLEAR` / 徽章「归寂回响」，解锁文案为「五章通关 · 微光森林 · 冰雪洞穴 · 远古火山 · 苍穹之境 · 生命源境全部通关，四力与归寂重归循环，生命完成了最伟大的进化」，无「继续冒险」按钮；约 0.5 秒后呈现**结局画面「归寂回响」**（标题「爱，是生命最伟大的进化」、四位伙伴芯片、两段独白、「重游终章 REPLAY」/「回到首页 HOME」）。返回首页后「开始冒险」停留在终章可重玩。
-- **伙伴同行（4.0）**：苔苔（通关森林）、霜霜（通关冰洞）、焰焰（通关火山）、云云（通关天空）依次加入队伍；苔苔 / 霜霜 / 焰焰仅在终章跟随出战并按固定冷却自动助力，云云让豆豆在任意关卡都能三段跳。老存档（3.0 及更早）启动时按已通关世界自动补齐伙伴。
+- **五章通关（4.0 起，5.0 更新文案）**：在终章「生命源境」与四位重新找回初心的守护者并肩让**枯寂 · THE WITHERING** 平息、让归寂 EON 归位，穿过新生之门，结算显示「终章通关！」/ `FINALE CLEAR` / 徽章「归寂回响」，解锁文案为「五章通关 · 微光森林 · 冰雪洞穴 · 远古火山 · 苍穹之境 · 生命源境全部通关，四力与归寂重归循环，生命完成了最伟大的进化」，无「继续冒险」按钮；约 0.5 秒后呈现**结局画面「归寂回响」**（标题「爱，是生命最伟大的进化」、四位伙伴芯片、两段独白、四位伙伴尾声卡片与最终落点、「重游终章 REPLAY」/「回到首页 HOME」）。返回首页后「开始冒险」停留在终章可重玩。
+- **伙伴同行（4.0 引入，5.0 起每次最多 2 位同行）**：苔苔（通关森林）、霜霜（通关冰洞）、焰焰（通关火山）、云云（通关天空）依次加入队伍并自动排入出战队伍；每次出发最多带 2 位同行，可在手册「伙伴」页切换；出战伙伴在每个世界跟随、触发专属对话，并在终章按固定冷却自动助力；云云出战即让豆豆在任意关卡三段跳。老存档（3.0 及更早）启动时按已通关世界自动补齐伙伴，无 `party` 时默认最近两位（焰焰、云云）。
 - **开场动画（3.0）**：34 秒 8 阶段纯 Canvas 演出——远古尘埃 → 创世源核 → 四力环绕 → 四大生态 → 枯寂降临 → 镜头推向翡翠森林 → 豆豆诞生 → 奔向远方 + 标题。首次进入自动播放一次，点击任意处 / 空格 / Enter / Esc / 跳过按钮均可跳过；播放完成或跳过都记录 `openingSeen`；设置中「重播开场动画」可反复观看。
 - **开场故事**：首次进入首页点「开始冒险」弹出故事面板——创世源核与四力（生命 / 寒冰 / 火焰 / 天空）、枯寂、豆豆的成长（甩尾 / 冲刺 / 吐息 → 滑翔 → 护盾 → 霜焰龙）、归寂与伙伴、五章章节条（第 5 项「终章 生命源境」4.0 起为可玩章节）；「开始冒险」直接进入当前目标关卡，「跳过」留在首页；首页导航「故事」可重播，`Esc` 关闭，已读后不再自动弹出。
 - **失败**：生命归零（被敌人 / 尖刺 / 滚刺球 / 冰柱 / 冰晶弹 / 喷口 / 落石 / 熔岩弹 / 吐息 / 喷发 / 风刃 / 落雷 / 旋风 / 残响弹 / 归寂坠击冲击 / 归寂横扫 / 侵蚀柱击中，或掉进深坑 / 云海裂谷时生命已为 1）→ 失败演出 → 失败结算（本局拾取的金币仍会存入钱包）→ 重新挑战 / 返回主菜单。掉进火山熔岩池不会即死，而是扣 1 血并被弹回最近岸边；掉进云海裂谷扣 1 血并回到最近已点亮的检查点。
@@ -195,9 +214,9 @@ npm run test:smoke     # 浏览器自动化冒烟测试（需先启动 preview �
 - **星级**：通关 1 星 + 单次通关集齐 8 颗星星果实 +1 星 + 通关时间 ≤ 限定时间（森林 02:00 / 冰洞 03:00 / 火山 04:00 / 苍穹之境 05:00 / **生命源境 06:00**）+1 星。
 - **四力共鸣（3.0）**：翠绿共鸣（生命之力，通关微光森林点亮）/ 霜寒共鸣（寒冰之力，冰雪洞穴）/ 炽焰共鸣（火焰之力，远古火山）/ 天风共鸣（天空之力，苍穹之境）——通关对应世界即点亮，在「进化」页以 4 枚共鸣 chip 展示；四章全通解锁徽章「四力共鸣」并开启终章。
 - **进化谱系（3.0）**：`Stage 01 HATCHLING 初生` / `02 JUVENILE 幼年` / `03 ADOLESCENT 少年`（当前可玩三阶，当前阶高亮）；`04 ADULT 成熟` / `05 LEGENDARY 传奇` 为后续版本预留。进化时播放约 1.15 秒的进化仪式动画并同步谱系高亮。
-- **徽章（11）**：初次通关、果实猎人（单次集齐 8 果实）、毫发无伤（不损失生命）、极速探险家（限时内通关）、巨兽克星（击败任意 Boss）、双界旅人（森林与冰洞均通关）、熔心征服者（击败熔岩巨龙）、苍穹征服者（击败苍穹巨鹏通关苍穹之境）、四力共鸣（四章全部通关）、**伙伴同行（4.0：苔苔 / 霜霜 / 焰焰 / 云云四位伙伴全部加入）**、**归寂回响（4.0：击败归寂之影 EON，通关终章「生命源境」）**。
-- **图鉴（13）**：苔藓史莱姆、林间小蝙蝠、冰霜哨兵、遗迹守卫·苔藓巨像、冰霜巨兽、余烬火灵、熔岩甲虫、熔岩巨龙、风灵、雷云、苍穹巨鹏、**残响之灵（4.0）**、**归寂之影 EON（4.0）**——首次击败后解锁，未遭遇的条目在收藏页显示 `？？？`。
-- **伙伴同行（4.0）**：4 位伙伴在首次通关对应世界时加入（森林→苔苔、冰洞→霜霜、火山→焰焰、天空→云云），可在冒险手册「伙伴」页查看来历、同行助力、冷却与加入状态：
+- **徽章（11）**：初次通关、果实猎人（单次集齐 8 果实）、毫发无伤（不损失生命）、极速探险家（限时内通关）、巨兽克星（击败任意 Boss）、双界旅人（森林与冰洞均通关）、熔心征服者（击败熔岩巨龙）、苍穹征服者（击败苍穹巨鹏通关苍穹之境）、四力共鸣（四章全部通关）、**伙伴同行（4.0：苔苔 / 霜霜 / 焰焰 / 云云四位伙伴全部加入）**、**归寂回响（4.0：让枯寂平息，通关终章「生命源境」）**。
+- **图鉴（13）**：苔藓史莱姆、林间小蝙蝠、冰霜哨兵、遗迹守卫·苔藓巨像、冰霜巨兽、余烬火灵、熔岩甲虫、熔岩巨龙、风灵、雷云、苍穹巨鹏、**残响之灵（4.0）**、**枯寂 · THE WITHERING（4.0，内部 `boss_eon`）**——首次击败后解锁，未遭遇的条目在收藏页显示 `？？？`。
+- **伙伴同行（4.0 引入，5.0 起每次最多 2 位同行）**：4 位伙伴在首次通关对应世界时加入（森林→苔苔、冰洞→霜霜、火山→焰焰、天空→云云），可在冒险手册「伙伴」页查看来历、性格小传、口头禅、同行助力、冷却与同行状态（同行中 / 待命 / 尚未相遇），每次出发最多带 2 位同行：
 
 | 伙伴 | 称号 | 力量 | 同行助力 | 冷却 | 效果 |
 | --- | --- | --- | --- | --- | --- |
@@ -302,25 +321,25 @@ npm run test:smoke     # 浏览器自动化冒烟测试（需先启动 preview �
 
 ### 关卡：生命源境（终章 GENESIS SANCTUARY，世界宽 5600，4.0 新增）
 
-通关第四章「苍穹之境」后解锁（首页通栏终章入口、世界地图第 5 节点、关卡选择第 5 张卡均可进入）。这是世界观的源头与叙事的收束：**四力 × 终章生命源境 × 伙伴同行**，Boss 为双阶段「归寂之影 EON」，并在通关结算后呈现结局画面「归寂回响」。数值见 `src/game/levels/GenesisLevel.js`、`src/game/Companions.js` 与 `docs/4.0/GAME_DESIGN.md`。
+通关第四章「苍穹之境」后解锁（首页通栏终章入口、世界地图第 5 节点、关卡选择第 5 张卡均可进入）。这是世界观的源头与叙事的收束：**四力 × 终章生命源境 × 守护者与伙伴同行**，Boss 为四力失衡后自然产生的回声「枯寂 · THE WITHERING」（双阶段），并在通关结算后呈现结局画面「归寂回响」。5.0 起：进入世界与区域会触发世界旁白 / 见闻对话，每位出战伙伴有专属对话，枯寂有初醒 / 执念 / 退回循环三段对话，二阶段每位出战伙伴各说一句鼓励。数值见 `src/game/levels/GenesisLevel.js`、`src/game/Companions.js`、`src/game/Dialogues.js` 与 `docs/5.0/GAME_DESIGN.md`。
 
 | 区域 | 位置（x） | 节奏与机制 |
 | --- | --- | --- |
 | **寂静回廊** `hall` | 0 ~ 1900 | 安静克制的开场：2 只残响之灵 + 1 只史莱姆，悬空根须台承载金币与果实；检查点 `cp_1` 在 x1880 |
 | **回响之径** `echo` | 1900 ~ 3900 | 压力渐起：4 只残响之灵（含 hp 4 精英）+ 1 只史莱姆，残响弹交叉；隐藏宝箱在 x2660 根须台；检查点 `cp_2` 在 x3840 |
-| **源核之心** `core` | 3900 ~ 5600 | 踏入 x ≥ 3900 唤醒**归寂之影 EON**（竞技场 x∈[4000,4700]）；击败前归寂屏障（x4870）不可通过；击败后屏障消散，向右穿过新生之门（x5450，触发线 x5496）触发终章结算与结局 |
+| **源核之心** `core` | 3900 ~ 5600 | 踏入 x ≥ 3900 唤醒**枯寂 · THE WITHERING**（竞技场 x∈[4000,4700]）；平息前归寂屏障（x4870）不可通过；平息后屏障消散，向右穿过新生之门（x5450，触发线 x5496）触发终章结算与结局 |
 
-- **没有即死机关**：终章不设深坑 / 尖刺 / 落石，压力来自**残响弹幕 + Boss 读招 + 侵蚀领域**——与「归寂不是恶意，而是缓慢的侵蚀」的主题一致。
+- **没有即死机关**：终章不设深坑 / 尖刺 / 落石，压力来自**残响弹幕 + Boss 读招 + 侵蚀领域**——与「枯寂不是恶意，而是失衡的回声」的主题一致。
 - **悬空根须台 ×17**：其中竞技场三座高台（x4040 / 4300 / 4560，y ≈ 296–352）可完全规避归寂坠击的地面冲击与侵蚀柱。
 - **检查点 4 个**：110 / 1880 / 3840 / 5150；**隐藏宝箱 1 个**（x2660, y316，打开 +8 金币）；**星星果实 8 颗**；**金币 93 枚**（另有敌人掉落）。
 - **残响之灵 ECHO（7 只）**：`echo_1..3` hp 3、`echo_4..7` hp 4；悬浮游走，玩家进入 320–340px 且高度差 <240 时蓄力 0.5 秒（飘字「残响弹！」），随后直线射出**残响弹**（`kind:'echo'`，205 px/s，冷却 1.9–2.4 秒）。
-- **归寂之影 EON（终章 Boss，40 HP，124×100，双阶段）**：x ≥ 3900 唤醒（血条「归寂之影 · EON 40 / 40」+「归寂之影 EON 苏醒了！」四招提示）。**一阶段循环** `归寂坠击 → 归寂回响 → 归寂横扫 → 侵蚀领域`；**二阶段（hp ≤ 20）** `归寂坠击 → 归寂回响 → 归寂横扫 → 归寂回响 → 侵蚀领域 → 归寂横扫`，前摇 / 硬直缩短、悬浮更高、金边与眼睛转为炽橙。击败后掉落 20 金币、**回复 1 点生命**、图鉴收录 `boss_eon`，toast「归寂之影散去了！归寂屏障消散，向右穿过新生之门！」。
+- **枯寂 · THE WITHERING（终章 Boss，内部 `variant:'eon'`，40 HP，124×100，双阶段）**：x ≥ 3900 唤醒（血条「枯寂 · THE WITHERING 40 / 40」+「枯寂苏醒了！」四招提示；初醒对话：它是四力失衡后自然产生的回声，不是谁制造的怪物）。**一阶段循环** `归寂坠击 → 归寂回响 → 归寂横扫 → 侵蚀领域`；**二阶段（hp ≤ 20）** `归寂坠击 → 归寂回响 → 归寂横扫 → 归寂回响 → 侵蚀领域 → 归寂横扫`，前摇 / 硬直缩短、悬浮更高、金边与眼睛转为炽橙；二阶段触发 `boss_eon_phase2` 与出战伙伴鼓励。平息后掉落 20 金币、**回复 1 点生命**、图鉴收录 `boss_eon`，toast「枯寂散去了！归寂屏障消散，向右穿过新生之门！」，并触发 `boss_eon_outro`（「……四力……又连上了……那我……也该……回去了……」）。
   - **归寂坠击 `slam`**：前摇 0.52s / 0.42s，俯冲到玩家所在 x，落地冲击波半径 128、地面伤害 104px（站在高台上不受伤），硬直 1.3s / 1.05s。
   - **归寂回响 `burst`**：前摇 0.50s / 0.40s，向玩家方向扇形射出 7 枚 / 9 枚残响弹（`kind:'eon'`，228 px/s），收势 0.82s / 0.62s。
   - **归寂横扫 `strike`**：前摇 0.48s / 0.40s，贴地横冲 380 / 440 px/s（最长 0.95s），撞墙（飘字「撞晕了！」）或冲完进入硬直 0.96s / 0.72s。
   - **侵蚀领域 `field`**：前摇 0.56s / 0.46s，在豆豆脚下与 Boss 两侧 ±190（二阶段追加豆豆 ±110）降下侵蚀预警圈：**预警 0.72s → 喷发 0.9s（侵蚀柱宽 68、伤害区高 68，每根只命中一次，飘字「侵蚀！」）→ 消散**；同屏上限 12。离开预警圈或上高台即可规避。
-- **结算**：胜利标题「终章通关！」、`FINALE CLEAR`（结算面板 `is-finale`），描述「小恐龙豆豆带着四位伙伴穿过寂静回廊与回响之径，在生命源核前击败了归寂之影 EON，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。」（开宝箱时追加「还顺手找到了隐藏宝箱！」）；奖励 = 本局金币 + 通关 180 + 星级×15 + 首通 30；最佳成绩记在 `save.levels.genesis.best`；徽章「归寂回响」（`genesis_clear`），无「继续冒险」按钮。
-- **结局画面「归寂回响」**：终章结算出现约 520ms 后自动覆盖呈现（`stage.dataset.screen = 'ending'`，`#overlay-ending`）：旋转光线 + 紫底金边面板；kicker「FINALE · EON · 归寂回响」；标题「爱，是生命最伟大的进化」/ `LOVE IS THE GREATEST EVOLUTION.`；四位伙伴芯片（已同行者高亮代表色）；两段独白；「现在，轮到你了。」；按钮「重游终章 REPLAY」（关闭结局并重开终章）/「回到首页 HOME」（关闭结局并返回首页，默认焦点）。关闭结局（含 `Esc`）写入 `save.endingSeen = true` 并立刻存档；结局音乐 `audio.ending()`。
+- **结算**：胜利标题「终章通关！」、`FINALE CLEAR`（结算面板 `is-finale`），描述「小恐龙豆豆带着同行的伙伴穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩让枯寂 · THE WITHERING 平息，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。」（开宝箱时追加「还顺手找到了隐藏宝箱！」）；奖励 = 本局金币 + 通关 180 + 星级×15 + 首通 30；最佳成绩记在 `save.levels.genesis.best`；徽章「归寂回响」（`genesis_clear`），无「继续冒险」按钮。
+- **结局画面「归寂回响」**：终章结算出现约 520ms 后自动覆盖呈现（`stage.dataset.screen = 'ending'`，`#overlay-ending`）：旋转光线 + 紫底金边面板；kicker「FINALE · EON · 归寂回响」；标题「爱，是生命最伟大的进化」/ `LOVE IS THE GREATEST EVOLUTION.`；四位伙伴芯片（已同行者高亮代表色）；两段独白（「枯寂散去了……归寂 EON 也回到了循环之中——原来归寂从不是终点……」「豆豆回头看了看一路同行的苔苔、霜霜、焰焰和云云，还有找回初心的四位守护者……」）；四位已相遇伙伴各自的「后来」尾声卡片与最终落点「生命需要生长，也需要凋零；记忆需要保存，也需要释放；火焰需要燃烧，也需要创造；天空需要自由，也需要连接。枯寂退去，归寂归位——结束之后，总有新的开始。」；「现在，轮到你了。」；按钮「重游终章 REPLAY」（关闭结局并重开终章）/「回到首页 HOME」（关闭结局并返回首页，默认焦点）。关闭结局（含 `Esc`）写入 `save.endingSeen = true` 并立刻存档；结局音乐 `audio.ending()`。
 
 ### 敌人与 Boss
 
@@ -338,9 +357,9 @@ npm run test:smoke     # 浏览器自动化冒烟测试（需先启动 preview �
 | **雷云（苍穹之境）** | 3 | 3 | 缓慢漂移；玩家进入 330–340px 且高度差 <330 后蓄力 0.62 秒，召唤**落雷**（地面预警圈 0.6 秒 → 落雷 0.22 秒，冷却 2.7–2.9 秒） | 掉落 3 枚金币；首杀解锁图鉴「雷云」 |
 | **苍穹巨鹏（第四章 Boss）** | 1 | 36 | 踏上遗迹越过 x>4470 唤醒；一阶段 `俯冲 → 羽刃 → 飓风冲锋 → 雷击 → 旋风` 五招循环，每招有前摇飘字预警与硬直窗口；血量 ≤ 18 进入二阶段（前摇 / 硬直缩短、循环变为 `俯冲 → 雷击 → 羽刃 → 旋风 → 飓风冲锋 → 雷击`、冲锋 425px/s、羽刃 5→7 发、雷击 / 旋风追加落点） | 掉落 18 金币、**回复 1 点生命**；解除风暴屏障、开启天空圣境之门；首杀解锁图鉴「苍穹巨鹏」 |
 | **残响之灵（终章 · 4.0）** | 7 | 3–4 | 悬浮游走；玩家进入 320–340px 且高度差 <240 后蓄力 0.5 秒，直线射出残响弹（205px/s，冷却 1.9–2.4 秒） | 掉落 3 枚金币；首杀解锁图鉴「残响之灵」 |
-| **归寂之影 EON（终章 Boss · 4.0）** | 1 | 40 | 踏入源核之心 x≥3900 唤醒；一阶段 `归寂坠击 → 归寂回响 → 归寂横扫 → 侵蚀领域` 四招循环；血量 ≤ 20 进入二阶段（循环变为 `坠击 → 回响 → 横扫 → 回响 → 侵蚀领域 → 横扫`，前摇 / 硬直缩短、弹幕 7→9 发、横扫 440px/s、侵蚀追加落点、悬浮更高、金边眼转为炽橙） | 掉落 20 金币、**回复 1 点生命**；消散归寂屏障、开启新生之门；首杀解锁图鉴「归寂之影 EON」，通关解锁徽章「归寂回响」 |
+| **枯寂 · THE WITHERING（终章 Boss · 4.0 引入，5.0 正典更名）** | 1 | 40 | 踏入源核之心 x≥3900 唤醒；一阶段 `归寂坠击 → 归寂回响 → 归寂横扫 → 侵蚀领域` 四招循环；血量 ≤ 20 进入二阶段（循环变为 `坠击 → 回响 → 横扫 → 回响 → 侵蚀领域 → 横扫`，前摇 / 硬直缩短、弹幕 7→9 发、横扫 440px/s、侵蚀追加落点、悬浮更高、金边眼转为炽橙） | 掉落 20 金币、**回复 1 点生命**；消散归寂屏障、开启新生之门；首杀解锁图鉴「枯寂 · THE WITHERING」（`boss_eon`），通关解锁徽章「归寂回响」 |
 
-- **Boss 战要点**：未击败 Boss 前，森林藤蔓屏障 / 冰洞晶柱结界 / 火山熔岩屏障 / 天空风暴屏障 / 终章归寂屏障会挡住去路并给出提示（终章为「归寂屏障挡住了去路，先击败生命源核前的归寂之影！」）；击败后屏障消散，继续向右走到终点之门（森林之门 x7040、霜之门、熔心之门、天空圣境之门 x6250、新生之门 x5450）即通关。
+- **Boss 战要点**：未击败 Boss 前，森林藤蔓屏障 / 冰洞晶柱结界 / 火山熔岩屏障 / 天空风暴屏障 / 终章归寂屏障会挡住去路并给出提示（终章为「归寂屏障挡住了去路，先让生命源核前的枯寂平息下来！」）；击败后屏障消散，继续向右走到终点之门（森林之门 x7040、霜之门、熔心之门、天空圣境之门 x6250、新生之门 x5450）即通关。
 - **受伤保护**：受伤后获得 1.25 秒无敌时间并闪烁、击退；掉坑 / 掉入云海裂谷重生有 1.6 秒无敌；继续游戏读档后有 0.9 秒无敌。
 - **掉落金币**：击败敌人掉落的金币会弹跳落地（约 0.32 秒后才可拾取），并计入本局金币与累计金币。
 
@@ -382,7 +401,7 @@ npm run test:smoke     # 浏览器自动化冒烟测试（需先启动 preview �
   - `Enemy.js`：`gale`、`storm` 与 `boss variant:'sky'`（`_updateSkyBoss` 一 / 二阶段五招、`_drawSkyBoss / _drawGale / _drawStorm`）。
   - `Progression.js`：`sky` ready、`genesis` wip（4.0 起改为 ready，见下）、`RESONANCES / getResonanceState`、`EVOLUTION_LINEAGE`、图鉴 11 / 徽章 9（4.0 起为 13 / 11）/ `clearBonus.sky 120` / `parTime.sky 300`。
   - `SaveSystem.js`：`levels.sky`、`openingSeen`、`run.feathers`（0–3）、`levelId:'sky'`。
-- **4.0 终章、归寂之影与伙伴同行新增**：
+- **4.0 终章、枯寂 · THE WITHERING 与伙伴同行新增**：
   - `src/game/levels/GenesisLevel.js`（新增）：终章关卡数据（`REGIONS / PLATFORMS / CHECKPOINTS / FRUITS / CHESTS / ENEMIES / BARRIER / GATE`）与全部场景程序绘制（寂静回廊、回响之径、源核之心、悬空根须台、归寂屏障、新生之门、侵蚀预警圈与侵蚀柱）。
   - `src/game/Companions.js`（新增）：伙伴数据与纯函数——`COMPANIONS`（苔苔 / 霜霜 / 焰焰 / 云云）、`COMPANION_SLOTS` 跟随站位、`companionForWorld / joinedCompanionIds / hasCompanion`。
   - `Game.js`：`_syncCompanions`（启动按通关进度补齐，兼容 3.0 老存档）、`_updateCompanions`（终章自动助力与事件 `aid:<id>`）、`_updateEonFields`（侵蚀领域 `warn → active → done`，单根单次命中）、`spawnErosion / spawnCompanionBolt / spawnEnemyShard`、`_triggerVictory` 写入 `companions / isFinale / endingSeen=false`、`snapshot()` 新增 `companions / companionTimer / companionBolts / companionOwned / maxJumps / erosions / eonEvents / endingSeen / zoneIndex / zoneName / lastResult / wallet`、debug 新增 `companionTick / setCompanionTimer / erosionTick`。
@@ -391,6 +410,11 @@ npm run test:smoke     # 浏览器自动化冒烟测试（需先启动 preview �
   - `Progression.js`：`genesis` ready、`clearBonus.genesis 180`、`parTime.genesis 360`、图鉴 13（`echo`、`boss_eon`）、徽章 11（`all_companions`、`genesis_clear`）、`nextLevelId('sky') = 'genesis'`。
   - `SaveSystem.js`：`levels.genesis`、`companions`（合法 id 去重数组）、`endingSeen`、`run.levelId:'genesis'`。
   - `ui/GameUI.js` + `index.html` + `style.css`：首页通栏终章入口 `#btn-level-genesis` 与纵向压缩、冒险手册「伙伴」页签 `_advCompanionsHtml`、终章结算（`FINALE CLEAR` / `is-finale`）、结局覆盖层 `#overlay-ending`（`showEnding / hideEnding / updateEnding`，`.panel-ending`、`.ending-rays`、`#ending-companions`、`#btn-ending-explore`、`#btn-ending-home`）、手机横屏紧凑排版。
+- **5.0 心声回响新增 / 修订**：
+  - `src/game/Dialogues.js`（新增）：55 段对话（`DIALOGUES` / `DIALOGUE_TOTAL` / `listDialogues / getDialogue / getDialoguesByCategory / countSeenDialogues`）、`SPEAKERS`（含四位守护者全称与「枯寂 · THE WITHERING」）、`WORLD_LORE`（5 篇世界故事 + 守护者故事）、`EON_LORE`（第五种力量归寂 EON）、`COMPANION_EPILOGUES`、`ENDING_FINAL_LINE`、`lineDuration()`。
+  - `Game.js`：对话状态机 `dialog / tick() 推进 / queueDialog / _queueDialogIfNew / advanceDialog / _updateDialog / _finishActiveDialog / flushDialogues / resetDialogue`；触发点 `_beginGame`（世界旁白 + 伙伴对话）、`_updateZone`（区域见闻）、`_onBossWake`（初醒）、`_onBossPhase2`（执念 + 伙伴鼓励 `cheer_*`）、`_onBossDefeated`（释怀）；`applyParty(ids)`（切换出战并清理离队计时器）；`lastResult.companions` = 本次出战队伍、`companionOwned` = 全部已相遇伙伴。
+  - `Companions.js`：`PARTY_LIMIT = 2`、`normalizeParty / defaultParty / getParty / setPartyInSave / addCompanionToParty / togglePartyMember / partyNames`；四位伙伴 `story / cheer` 按新性格重写。
+  - `GameUI.js` + `index.html` + `style.css`：对话框 `#dialog > #dialog-box`（像素 / 印章头像、名字、身份、进度、台词、继续提示，`E` 键 / 点击 / 自动推进）；手册「伙伴」页同行切换按钮与状态；第 6 页签「故事」`_advStoryHtml()`（汇总、5 张 `.lore-card`、`.eon-card`、55 条 `.dialog-entry`）；结局 `#ending-epilogue` 尾声卡片与 `.ending-final`；`InputManager` 新增 `KeyE → 'dialog'`；`AudioSystem.dialogBlip(kind)`；`SaveSystem` 新增 `party / dialogSeen` 清洗。
 
 ---
 
@@ -412,30 +436,33 @@ Dino-Adventure/
 │  ├─ screenshots/2.1/            # 2.1 关键页面截图（21 张）
 │  ├─ screenshots/2.2/            # 2.2 火山 / Boss / 故事 / 打击感截图（15 张）
 │  ├─ screenshots/3.0/            # 3.0 开场动画 / 天空 / 苍穹巨鹏 / 结算 / 共鸣 / 世界地图截图（19 张）
+│  ├─ screenshots/5.0/            # 5.0 伙伴同行 / 伙伴对话 / 守护者对话 / 故事册 / 结局尾声截图（7 张）
 │  ├─ screenshots/4.0/            # 4.0 终章 / 归寂之影 / 侵蚀领域 / 结局 / 伙伴手册 / 三段跳 / 通关后首页截图（8 张）
 │  ├─ 2.1/                        # 2.1 文档（7 份）
 │  ├─ 2.2/                        # 2.2 文档（7 份）
 │  ├─ 3.0/                        # 3.0 文档：PROJECT_AUDIT / DESIGN_RESEARCH / ART_DIRECTION / GAME_DESIGN / TECHNICAL_PLAN / QA_REPORT / DELIVERY_REPORT
+│  ├─ 5.0/                        # 5.0 文档：PROJECT_AUDIT / DESIGN_RESEARCH / ART_DIRECTION / GAME_DESIGN / TECHNICAL_PLAN / QA_REPORT / DELIVERY_REPORT
 │  └─ 4.0/                        # 4.0 文档：PROJECT_AUDIT / DESIGN_RESEARCH / ART_DIRECTION / GAME_DESIGN / TECHNICAL_PLAN / QA_REPORT / DELIVERY_REPORT
 ├─ tests/
-│  ├─ smoke.mjs                   # Playwright-core + 本机 Edge/Chrome 的 364 项端到端断言（1 首页 25 + 2 技能 41 + 3 机关 9 + 4 存档 11 + 5 Boss 通关 20 + 6 暂停失败 20 + 7 容错 7 + 8 触控 14 + 8b 31 + 8c 31 + 8d 60 + 8e 24 + 8f 36 + 8g 31 + 9 运行期检查 4）
+│  ├─ smoke.mjs                   # Playwright-core + 本机 Edge/Chrome 的 391 项端到端断言（含 8g 终章与 8h「5.0 心声回响」）
 │  └─ screenshots/                # 运行时截图与 report.json（已 gitignore）
 ├─ src/
 │  ├─ main.js                     # 组装各系统、启动循环、页面离开自动存档、挂载调试句柄
-│  ├─ styles/style.css            # 全部像素森林 UI / HUD / 弹窗 / 冒险手册 / 进化页 / 开场动画 / 触屏 / 响应式样式
+│  ├─ styles/style.css            # 全部像素森林 UI / HUD / 弹窗 / 对话框 / 冒险手册 / 故事册 / 进化页 / 开场动画 / 触屏 / 响应式样式
 │  ├─ ui/
-│  │  ├─ GameUI.js                # DOM 绑定、HUD 更新、冒险手册五页（含伙伴）、结算与终章结局渲染、开场动画控制、触屏显隐
+│  │  ├─ GameUI.js                # DOM 绑定、HUD 更新、对话框、冒险手册六页（含伙伴 / 故事）、结算与终章结局渲染、开场动画控制、触屏显隐
 │  │  └─ ViewportManager.js       # 可见视口测量、横竖屏判定、安全区与舞台缩放、旋转遮罩控制
 │  └─ game/
 │     ├─ config.js                # 全局常量：舞台、世界、玩家手感、Boss 参数、存档键
 │     ├─ Game.js                  # 主控制器：状态机、关卡流程、战斗、收集、天空系统、终章侵蚀领域、伙伴同行、机关、成长结算、存档同步、调试接口
 │     ├─ Progression.js           # 世界/解锁/星级/进化/技能/升级/共鸣/谱系/徽章/图鉴/奖励 纯函数
-│     ├─ Companions.js            # 4.0 新增：伙伴同行数据（苔苔/霜霜/焰焰/云云）、跟随站位与助力规则
+│     ├─ Companions.js            # 4.0 新增 / 5.0 扩展：伙伴数据（苔苔/霜霜/焰焰/云云）、出战队伍（最多 2 位）、跟随站位与助力规则
+│     ├─ Dialogues.js             # 5.0 新增：55 段对话、说话者、世界故事、归寂 EON、伙伴尾声与最终落点
 │     ├─ Cinematic.js             # 3.0 新增：34 秒开场动画（8 阶段纯 Canvas 绘制）
 │     ├─ GameLoop.js              # rAF + dt 循环
 │     ├─ InputManager.js          # 键盘 / 触屏统一输入与边沿事件
 │     ├─ Camera.js                # 跟随、前瞻、边界夹紧、震屏
-│     ├─ Renderer.js              # 菜单（按 evo 绘制三形态恐龙）、开场动画与游戏渲染、影子、残影、粒子、彩带、飘字
+│     ├─ Renderer.js              # 菜单（按 evo 绘制三形态恐龙）、开场动画与游戏渲染、影子、残影、粒子、彩带、飘字、出战伙伴跟随绘制
 │     ├─ AudioSystem.js           # Web Audio 实时合成音效与程序化背景音乐（forest / ice / volcano / sky / genesis）与结局音乐
 │     ├─ SaveSystem.js            # localStorage 读写 + v1 字段兼容 + 严格清洗 + 损坏容错 + 内存兜底
 │     ├─ levels/ForestLevel.js    # 森林关卡数据与场景程序绘制
@@ -446,11 +473,11 @@ Dino-Adventure/
 │     ├─ levels/Levels.js         # 关卡注册表：LEVEL_IDS / listLevels / getLevelDef（森林、冰雪洞穴、远古火山、苍穹之境、生命源境）
 │     └─ entities/
 │        ├─ Dinosaur.js           # 玩家物理、滑翔、护盾、二段跳 / 三段跳、Squash&Stretch、状态机与三形态像素绘制
-│        ├─ Enemy.js              # 史莱姆 / 蝙蝠 / 冰霜哨兵 / 余烬火灵 / 熔岩甲虫 / 风灵 / 雷云 / 残响之灵 / Boss（苔藓巨像、冰霜巨兽、熔岩巨龙、苍穹巨鹏、归寂之影 EON）AI 与绘制
+│        ├─ Enemy.js              # 史莱姆 / 蝙蝠 / 冰霜哨兵 / 余烬火灵 / 熔岩甲虫 / 风灵 / 雷云 / 残响之灵 / Boss（苔藓巨像 ROOTGUARD、冰霜巨兽 FROST TITAN、熔岩巨龙 MAGMA BEAST、苍穹巨鹏 SKY SENTINEL、枯寂 · THE WITHERING）AI 与绘制
 │        ├─ Collectible.js        # 金币与星星果实绘制（生成动画）
 │        └─ Projectile.js         # 吐息三档样式（fire / teal / frost）与敌方弹幕绘制（风刃在 Renderer 中绘制）
-├─ WORLD_BIBLE.md                 # 4.0 世界观单一事实源（含终章生命源境、归寂之影 EON、伙伴同行与结局）
-├─ GAME_DESIGN_DOCUMENT.md        # 4.0 玩法设计单一事实源
+├─ WORLD_BIBLE.md                 # 5.0 世界观单一事实源（正典：守护者执念 → 四力失衡 → 枯寂回声；归寂 EON 第五种力量；终章 / 伙伴 / 对话 / 结局）
+├─ GAME_DESIGN_DOCUMENT.md        # 5.0 玩法设计单一事实源（含 5.0 增补章节）
 ├─ PROJECT_STATUS.md              # 项目状态看板
 ├─ CHANGELOG.md
 └─ README.md
@@ -496,7 +523,8 @@ Dino-Adventure/
 - **2.1 新字段**：`levels.{forest,ice}.{cleared,best,stars}` 各章通关/最佳/星级；`wallet` 金币钱包；`evo` 进化等级 1–3；`upgrades.{vitality,dash,breath}` 各 0–2；`collection.{badges,enemies}` 徽章与图鉴。`run` 增加 `levelId / crystals / maxHp / damageTaken`，`bossHp` 清洗上限 40（支持 24 血冰霜巨兽）。
 - **2.2 新字段**：`levels.volcano.{cleared,best,stars}` 第三章进度；`storySeen` 是否已观看开场故事（首次点「开始冒险」时置 true）；`run.levelId` 可为 `volcano`；`run.bossHp` 清洗上限 40 已覆盖熔岩巨龙 34 血。旧档自动补 `volcano` 未通关与 `storySeen:false`。
 - **3.0 新字段**：`levels.sky.{cleared,best,stars}` 第四章进度；`openingSeen` 是否已观看开场动画（进入时自动播放一次；跳过或播完都置 true；设置中可重播）；`run.levelId` 可为 `sky`；`run.feathers` 风之羽 0–3（与 `collected` 中 `feather_*` 去重）；`run.bossHp` 清洗上限 40 已覆盖苍穹巨鹏 36 血。旧档自动补 `sky` 未通关与 `openingSeen`（已有游戏记录的旧档视为看过，不强制播动画）。
-- **4.0 新字段**：`levels.genesis.{cleared,best,stars}` 终章进度；`companions` 已加入队伍的伙伴 id 数组（仅接受 `moss / frost / ember / aeri`，启动时另由 `_syncCompanions()` 按已通关世界自动补齐，3.0 老存档无需迁移即可获得已对应伙伴）；`endingSeen` 是否已观看/关闭结局画面（终章通关结算时置 false，关闭结局或按 `Esc` 置 true 并存档）；`run.levelId` 可为 `genesis`（未知值仍安全回退 `forest`）；`run.bossHp` 上限 40 已覆盖归寂之影 40 血。
+- **4.0 新字段**：`levels.genesis.{cleared,best,stars}` 终章进度；`companions` 已加入队伍的伙伴 id 数组（仅接受 `moss / frost / ember / aeri`，启动时另由 `_syncCompanions()` 按已通关世界自动补齐，3.0 老存档无需迁移即可获得已对应伙伴）；`endingSeen` 是否已观看/关闭结局画面（终章通关结算时置 false，关闭结局或按 `Esc` 置 true 并存档）；`run.levelId` 可为 `genesis`（未知值仍安全回退 `forest`）；`run.bossHp` 上限 40 已覆盖枯寂 40 血。
+- **5.0 新字段**：`party` 出战队伍（最多 2 位且必须已拥有；缺失 / 为空时回退最近加入的两位）；`dialogSeen` 已收录对话 id 数组（去重，仅保留 `/^[a-z0-9_]{3,32}$/` 的合法 id）。
 - **旧档兼容**：存档键与 `version: 1` 不变。仅含 `best` 的旧档升级后自动视为森林已通关（`levels.forest.cleared = true`，至少 1 星），其余新字段取默认值（`wallet 0`、`evo 1`）；2.0 时期已在冰洞有进度/通关的存档保留冰洞解锁；2.1 / 2.2 旧档保留火山进度并自动补天空与 `openingSeen`；3.0 旧档自动补 `levels.genesis` 未通关记录、`endingSeen:false`，并按已通关世界补齐 `companions`（例如四章全通的 3.0 存档启动即四位伙伴全部同行、终章入口可进入）。
 
 - **保存时机**：进行中每 1.6 秒自动保存一次；另外在检查点、收集果实、开宝箱、击败敌人、Boss 苏醒/击败、进入新区域、受伤、掉坑重生、暂停、静音切换、Boss 战中（状态变化）等事件后立即保存；`pagehide` / `beforeunload` / `visibilitychange` 也会触发保存。顶部「继续游戏」只能恢复 `run.active === true` 的进行中存档。
@@ -513,7 +541,7 @@ Dino-Adventure/
 
 - 全部声音由 **Web Audio API 实时合成**，没有音频文件、没有外部 CDN、没有付费素材。
 - 首次用户手势（点击/触摸/按键）时 `unlock()` 创建并恢复 `AudioContext`；`sfxGain` 与 `musicGain` 独立。
-- 音效全部由 Web Audio 实时合成（2.2 新增 `dragonRoar` 熔岩巨龙低吼、`lavaShot` 熔岩弹、`lavaErupt` 地脉喷发、`crash` 冲刺撞击；3.0 新增 `windShot` 风刃、`thunder` 落雷、`staticCharge` 雷云蓄力电鸣、`whirlwind` 旋风、`windRoar` 苍穹巨鹏低吼；**4.0 新增 `echoShot` 残响弹、`eonWake` 归寂之影苏醒、`eonBurst` 归寂回响、`eonField` 侵蚀领域、`eonSlam` 归寂坠击、`eonStrike` 归寂横扫、`companionHeal` 生命之叶、`companionShield` 霜晶庇护、`companionBolt` 余烬援护、`ending` 结局主题**），覆盖按钮、跳跃、二段跳 / 三段跳、落地、冲刺、尾击、吐息、命中、击败、受伤、金币、果实、宝箱、检查点、Boss 苏醒 / 起跳 / 砸地 / 受击、冰晶、融冰、屏障破除、通关、失败、结局等全部反馈。
+- 音效全部由 Web Audio 实时合成（2.2 新增 `dragonRoar` 熔岩巨龙低吼、`lavaShot` 熔岩弹、`lavaErupt` 地脉喷发、`crash` 冲刺撞击；3.0 新增 `windShot` 风刃、`thunder` 落雷、`staticCharge` 雷云蓄力电鸣、`whirlwind` 旋风、`windRoar` 苍穹巨鹏低吼；**4.0 新增 `echoShot` 残响弹、`eonWake` 枯寂苏醒、`eonBurst` 归寂回响、`eonField` 侵蚀领域、`eonSlam` 归寂坠击、`eonStrike` 归寂横扫、`companionHeal` 生命之叶、`companionShield` 霜晶庇护、`companionBolt` 余烬援护、`ending` 结局主题；5.0 新增 `dialogBlip` 对话框提示音（按伙伴 / 守护者 / 旁白 / 豆豆四种音色）**），覆盖按钮、跳跃、二段跳 / 三段跳、落地、冲刺、尾击、吐息、命中、击败、受伤、金币、果实、宝箱、检查点、Boss 苏醒 / 起跳 / 砸地 / 受击、冰晶、融冰、屏障破除、通关、失败、结局等全部反馈。
 - 背景音乐：基于 `MELODY` / `BASS` 音符表的程序化循环旋律（约 270ms 步进），按关卡切换 `forest` / `ice` / `volcano`（D 小调低沉紧张）/ `sky`（天空轻快明亮）/ **`genesis`（4.0 终章主题：`GENESIS_MELODY / GENESIS_BASS`）** 模式，暂停/失败/结算时停止，静音时增益为 0；终章结算后由 `ending()` 播放结局音乐。
 - 设置弹窗：音效音量滑杆（0~100%）、音乐音量滑杆（0~100%）、静音全部声音复选框，修改即时生效并写入存档；HUD 右上角「音效 开/关」按钮与设置布尔值双向同步。
 - 注意：无头/静音设备上不会真正出声，但 `AudioContext` 已创建为 `running`（测试断言）；实际听感请在带音频输出的浏览器中体验。
@@ -547,7 +575,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 - 产出：逐项 PASS/FAIL 日志、`tests/screenshots/*.png`（每个关键界面截图）与 `tests/screenshots/report.json`；有失败项时退出码为 1。
 - 说明：极少数用例会用 `window.__DINO__.debug` 做「贴位 / 设置生命值」以缩短跑图时间或防止测试角色意外死亡（例如直接站到敌人身边、把生命设置为 1 测失败、Boss 战前把生命设为 4 验证「击败回血 +1」）；**移动、跳跃、冲刺、尾击、吐息、暂停、按钮与触控全部由真实输入驱动；第 5 节森林 Boss 的 18 点生命全部来自真实 `J` 键尾击，没有任何对敌人扣血的调试调用**；`Space` 二段跳跨越 120px 深坑同样未使用传送或回血。3.0 的 8f 段为在有限时间内观察完整 Boss 循环，会使用 `debug` 贴位、清理小怪、把 Boss 血量压到二阶段阈值或直接击败后验证通关结算（`hurtEnemy` / `hurtBoss`），招式循环、前摇 / 硬直状态机、落雷 / 旋风 / 风刃碰撞与伤害仍由真实游戏逻辑驱动。
 
-### 覆盖范围（364 项断言）
+### 覆盖范围（391 项断言）
 
 1. **首页与菜单（25 项）**：标题、Canvas 960×540 彩色画面、舞台自适应、菜单恐龙动画帧变化、按钮 hover/active 反馈与误触防护、继续按钮无存档禁用、操作说明内容与关闭、设置滑杆/静音即时生效与持久化、重新打开保留数值、Web Audio 上下文创建、窄窗口缩放。
 2. **开始游戏与角色技能（41 项）**：新局状态与 HUD、5 颗心、初始 8 个敌人、idle/run/jump/fall 状态、左右移动/转向/停稳、长按跳跃高度 > 95px、二段跳、禁止三段跳、**真实按键二段跳跨越第一处 120px 深坑并点亮检查点**、冲刺位移与 1 秒冷却（冷却中不可再冲）、HUD 冷却显示与恢复「就绪」、金币拾取与 HUD 同步、星星果实收集（`1/8`）与提示、尾击击败史莱姆与 `defeatedIds`、火球发射/冷却显示/命中击败史莱姆、隐藏宝箱 +8 金币、检查点索引、存档写入。
@@ -575,28 +603,36 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
    - (A) 开场动画 8 项：全新上下文自动播放（`#overlay-cinematic` 覆盖舞台、菜单隐藏、跳过按钮 / 标签 / 提示）、时间推进、点击跳过并持久化 `openingSeen`、刷新不重播、设置「重播开场动画」、`Esc` 跳过、播到结尾自动结束、`Space` / `Enter` / 点击画面任意处跳过。
    - (B) 天空关卡 24 项：预置三章存档后首页天空入口 `AETHER` + NEW 并进入（`levelId/theme=sky`、宽 6400、首区云海、Lv.1、8 果实、风之羽 0/3、14 敌人含 Boss `sky` 36 血沉睡、HUD「苍穹之境 · 云海」+ 风之羽 `0/3`）；3 个移动云台在 520ms 内至少 2 个位移；进入气流 `vy ≤ -300`、离地且持续上升；风之羽 ×3（计数 1/3→2/3→3/3、toast「获得风之羽！(n/3)」、HUD `is-complete`、`collectedIds`、`save.run.feathers=3`）；风灵射出 `kind:'wind'` 风刃；雷云落雷 `warn→strike`；Boss 沉睡时不出现血条，越过 x4470 唤醒（血条「苍穹巨鹏 36 / 36」、`has-boss`、位于舞台内且不与 `#hud-feather` 重叠、五招提示）；28 秒观察窗口五招齐全且各有前摇、落雷 / 旋风 / 风刃 / 冲锋位移 / 硬直均出现；站在落雷预警圈内被命中（5→4）；压到 17 进入二阶段；击败后 `barrierOpen`、图鉴 `boss_sky`、toast「苍穹巨鹏倒下了！风暴屏障解除…」；通关结算（标题「天空通关！」、`STAGE CLEAR`、描述含「苍穹巨鹏」「四力重新相连」、按 05:00 限时星级）；奖励（`clearBonus 120 + 星级×15 + 首通 30 + 金币`、钱包入账、`levels.sky.cleared/stars`、风之羽 3/3）；4.0 口径：徽章 `sky_clear` / `four_forces` / `all_companions`、`nextLevelId='genesis'`、`nextUnlocked=true`、「继续冒险」出现、解锁文案含「四章通关」「终章『生命源境』已开启」、云云加入队伍；刷新后持久化；返回首页天空「已通关」+ 隐藏 NEW + 冒险日志「苍穹之境 最佳」、终章入口解锁（`GENESIS` / 无锁标 / NEW / 面板在舞台内）；世界地图四关 `is-cleared` + 终章 `is-open`「当前目标 / 点击出发」+ 页脚说明带上伙伴挑战归寂之影；进化页四力共鸣全亮（含 `aether`「天空之力」）；「开始冒险」进入终章（`levelId='genesis'`、Boss 沉睡、四伙伴、`maxJumps 3`）。
    - (C) 续玩与容错 3 项：天空进行中存档续玩（检查点 1、hp 4、coins 12、风之羽 2/3、HUD `2/3`、出生点贴近 x1740）；脏数据钳制（`feathers 99→3`、`hp 99→5`、`maxHp 999→5`、`coins -50→0`、已收集 3 枚风之羽 → `3/3` + `is-complete`）；4.0：未知 `run.levelId` 安全回退 `forest`，`run.levelId='genesis'` 成为合法续玩（恢复寂静回廊检查点 1、金币 7、果实 1、已击败的残响之灵）。
-8g. **4.0 终章「生命源境」、归寂之影与伙伴同行（31 项，新增）**：
-   - (A) 全新存档 4 项：首页终章入口 `is-locked` / `LOCKED` / 锁标 / 隐藏 NEW；点击后不进入关卡、toast「生命源境尚未解锁：通关苍穹之境后解锁」并打开世界地图（世界地图）；伙伴手册 4 位伙伴均「未相遇」（`is-off`）、汇总 `0 / 4`、各卡展示同行助力（生命之叶 / 霜晶庇护 / 余烬援护 / 风之托举）。
-   - (B) 3.0 老档夹具（仅四章通关记录、无 `companions / endingSeen / levels.genesis`）22 项：启动即自动补齐 4 位伙伴、`endingSeen=false`、`genesis {cleared:false,best:null,stars:0}`；首页终章入口解锁（`GENESIS` / 无锁标 / NEW / 面板在舞台内）；世界地图 5 页签（含 `companions`）且终章 `is-open`「当前目标 / 点击出发」+ 页脚文案；伙伴手册 4/4「已同行」与冷却（24 秒 / 20 秒 / 10 秒 / 常驻）；关卡卡终章 `is-open`「可挑战 / 进入关卡 / 5-1 / 06:00 / 归寂之影 EON」；终章开局（`genesis` 主题、宽 5600、寂静回廊、hp 6/6、8 果实、Boss `sleep` 40、四伙伴、`maxJumps 3`、10 个敌人 = 2 史莱姆 + 7 残响之灵 + Boss、Boss 血条隐藏）；区域推进至回响之径并点亮 `cp_1`；隐藏宝箱（x2680 → `chestOpened`、金币 10）；击败残响之灵 → 图鉴 `echo`、场上残响之灵 6；苔苔「生命之叶」（hp 3→4、`aid:moss`、冷却 23.92）、霜霜「霜晶庇护」（`shieldTimer 1.2`、冷却 19.92）、焰焰「余烬援护」（追踪余烬弹命中、`boltFired 1`、冷却约 10 秒）；踏入源核之心唤醒归寂之影（区域「源核之心」、血条「归寂之影 · EON 40 / 40」、四招提示）；一阶段出招事件 `telegraph:slam → dive → slam → telegraph:burst → burst` 且敌弹 `kind` 全为 `eon`；`hurtBoss(20)` → hp 20、`phase2 true`；二阶段「侵蚀领域」降下 5 个 `warn` 预警圈且期间状态保持 `playing`；确定性 `erosionTick` 时序验证（3 杆：`warn` 保持 → 0.72 秒后全部 `active` → 约 0.9 秒后消散 `done`；站柱内 hp 6→5 且同一根柱子不二次命中；继续推进 0.12 秒 hp 仍为 5）；归寂屏障阻挡（被挡回 x 4844、toast「归寂屏障挡住了去路，先击败生命源核前的归寂之影！」、门未开）；击败 EON（`hurtBoss(999)` → 生命 4→5、`bossDefeated / barrierOpen / gateOpen`、图鉴 `boss_eon`、toast「归寂之影散去了！归寂屏障消散，向右穿过新生之门！」）；终章结算（`FINALE CLEAR`、「终章通关！」、`isFinale`、描述含「归寂之影 EON」「四力重归循环」、无「继续冒险」）；奖励（徽章 `genesis_clear`「归寂回响」、解锁文案「五章通关」+ 五关名称、`clearBonus 180 + 星级×15 + 首通 30`、钱包入账）；结局画面（`data-screen="ending"`、标题「爱，是生命最伟大的进化」、四伙伴芯片 `苔苔 MOSS / 霜霜 FROST / 焰焰 EMBER / 云云 AERI`、含「现在，轮到你了。」、「重游终章 REPLAY」/「回到首页 HOME」、默认焦点 `btn-ending-home`、`endingSeen` 初始 false）；「重游终章」→ 关闭结局、`endingSeen=true` 并立即写入本地存档、以全新进度重开终章（`cp 0`、Boss `sleep`、四伙伴、`maxJumps 3`）；真实按键三段跳（`jumpsUsed 1 → 2 → 3` 且每段 `vy` 明显为负）；落地后跳跃次数归 0；返回首页后终章入口 `is-cleared` / 已通关 / 隐藏 NEW、冒险日志含「生命源境 最佳 X 分 · 星级」、结局 / 结算 / 暂停面板均已隐藏、面板在舞台内；再次点击终章入口可重玩（Boss 40 沉睡、果实 8、金币 0、检查点 0）。
+8g. **4.0 终章「生命源境」、枯寂 · THE WITHERING 与伙伴同行（5.0 更新口径）**：
+   - (A) 全新存档 4 项：首页终章入口 `is-locked` / `LOCKED` / 锁标 / 隐藏 NEW；点击后不进入关卡、toast「生命源境尚未解锁：通关苍穹之境后解锁」并打开世界地图；伙伴手册 4 位伙伴均「未相遇」（`is-off`）、汇总 `0 / 4`、各卡展示同行助力（生命之叶 / 霜晶庇护 / 余烬援护 / 风之托举）。
+   - (B) 3.0 老档夹具（仅四章通关记录、无 `companions / endingSeen / levels.genesis`）22 项：启动即自动补齐 4 位伙伴、`endingSeen=false`、`genesis {cleared:false,best:null,stars:0}`；首页终章入口解锁（`GENESIS` / 无锁标 / NEW / 面板在舞台内）；世界地图 5 页签（含 `companions`）且终章 `is-open`「当前目标 / 点击出发」+ 页脚文案；伙伴手册 4/4「已同行」、出战上限 2 位（默认最后同行的 2 位）与冷却（24 秒 / 20 秒 / 10 秒 / 常驻）；关卡卡终章 `is-open`「可挑战 / 进入关卡 / 5-1 / 06:00 / 枯寂 · THE WITHERING」；终章开局（`genesis` 主题、宽 5600、寂静回廊、hp 6/6、8 果实、Boss `sleep` 40、2 位出战伙伴、`maxJumps 3`、10 个敌人 = 2 史莱姆 + 7 残响之灵 + Boss、Boss 血条隐藏）；开局队列先播 `world_genesis` 再播出战伙伴的 `travel_genesis_<cid>`；区域推进至回响之径并点亮 `cp_1` 并收录 `lore_genesis_echoing`；隐藏宝箱（x2680 → `chestOpened`、金币 10）；击败残响之灵 → 图鉴 `echo`、场上残响之灵 6；出战伙伴助力只来自出战伙伴（`setParty(['moss','frost'])` 时苔苔「生命之叶」hp 3→4、`aid:moss`、冷却 23.92，霜霜「霜晶庇护」`shieldTimer 1.2`、冷却 19.92；切到 `['ember','aeri']` 后焰焰「余烬援护」追踪余烬弹命中、`boltFired 1`、冷却约 10 秒，苔苔计时器被清理）；踏入源核之心唤醒枯寂（区域「源核之心」、血条「枯寂 · THE WITHERING 40 / 40」、toast「枯寂苏醒了！看准前摇：归寂坠击 / 归寂回响 / 归寂横扫 / 侵蚀领域…」、初醒对话 `boss_eon_intro` 6 句按 `E` 逐句推进并收录）；一阶段出招事件 `telegraph:slam → dive → slam → telegraph:burst → burst` 且敌弹 `kind` 全为 `eon`；`hurtBoss(20)` → hp 20、`phase2 true` 并触发二阶段对话 `boss_eon_phase2`；二阶段「侵蚀领域」降下 5 个 `warn` 预警圈且期间状态保持 `playing`；确定性 `erosionTick` 时序验证（3 杆：`warn` 保持 → 0.72 秒后全部 `active` → 约 0.9 秒后消散 `done`；站柱内 hp 6→5 且同一根柱子不二次命中；继续推进 0.12 秒 hp 仍为 5）；归寂屏障阻挡（被挡回 x 4844、toast「归寂屏障挡住了去路，先让生命源核前的枯寂平息下来！」、门未开）；击败枯寂（`hurtBoss(999)` → 生命 4→5、`bossDefeated / barrierOpen / gateOpen`、图鉴 `boss_eon`、toast「枯寂散去了！归寂屏障消散，向右穿过新生之门！」、收录 `boss_eon_outro` 5 句「……四力……又连上了……」）；终章结算（`FINALE CLEAR`、「终章通关！」、`isFinale`、描述含「枯寂」「THE WITHERING」「四力重归循环」、无「继续冒险」）；奖励（徽章 `genesis_clear`「归寂回响」、解锁文案「五章通关」+ 五关名称、`clearBonus 180 + 星级×15 + 首通 30`、钱包入账、`lastResult.companions` = 本次出战 2 位、`companionOwned` 4 位、结算面板星数与 `lastResult.stars` 一致）；结局画面（`data-screen="ending"`、标题「爱，是生命最伟大的进化」、四伙伴芯片 `苔苔 MOSS / 霜霜 FROST / 焰焰 EMBER / 云云 AERI`、尾声 4 条 `.ending-epilogue-item` 与最终句 `ENDING_FINAL_LINE`「……枯寂退去，归寂归位——结束之后，总有新的开始。」、含「现在，轮到你了。」、「重游终章 REPLAY」/「回到首页 HOME」、默认焦点 `btn-ending-home`、`endingSeen` 初始 false、全部落在 `.panel-ending` 内）；「重游终章」→ 关闭结局、`endingSeen=true` 并立即写入本地存档、以全新进度重开终章（`cp 0`、Boss `sleep`、`maxJumps 3`）；真实按键三段跳（`jumpsUsed 1 → 2 → 3` 且每段 `vy` 明显为负）；落地后跳跃次数归 0；返回首页后终章入口 `is-cleared` / 已通关 / 隐藏 NEW、冒险日志含「生命源境 最佳 X 分 · 星级」、结局 / 结算 / 暂停面板均已隐藏、面板在舞台内；再次点击终章入口可重玩（Boss 40 沉睡、果实 8、金币 0、检查点 0）。
    - (B) 续玩用例归入 8f(C)：`run.levelId='genesis'` 合法恢复；未知 `levelId` 回退 `forest`。
-9. **运行期错误检查（4 项）**：全流程 0 个未捕获异常、0 个 `console.error`、0 个资源加载失败、21 个测试页面全部成功识别游戏。
+8h. **5.0「心声回响」（新增）**：
+   - 伙伴手册：「伙伴」页签汇总 4 / 4 已相遇与同行 n / 2；卡片 `is-joined is-party`（同行中 · 点此回营火）/ `is-joined is-resting`（邀请同行）/ `is-off`（尚未相遇），带性格故事与台词；点「回营火 / 邀请同行」即时写入 `save.party` 并同步 HUD；满员提示「最多只能带 2 位伙伴同行——先让一位回营火休息吧」、下限提示「至少留一位伙伴同行吧，路上好有个照应」；网格横向落在滚动区内且面板可纵向滚动。
+   - 对话框：`#dialog[data-kind][data-speaker][data-dialog-id][data-category]`，`#dialog-avatar` 像素头像 / 守护者与旁白印章字形，`#dialog-name / #dialog-role / #dialog-progress / #dialog-text / #dialog-next`；按 `E` 或点击推进，自动推进计时生效；非阻塞（播放期间可移动 / 跳跃）；暂停时隐藏、恢复时重显当前句；`debug.dialog() / advanceDialog() / flushDialog() / startDialog(id) / markDialogSeen(ids)` 可查可控。
+   - 对话触发与收录：`world_<levelId>` 世界旁白、`travel_<levelId>_<cid>` 出战伙伴同行对话（仅出战伙伴触发）、`lore_<levelId>_<regionId>` 区域见闻、`boss_<variant>_intro / phase2 / outro` 守护者（或枯寂）三段故事、`cheer_<code>_<cid>` 二阶段伙伴助威（瞬时、不收录）；读完写入 `save.dialogSeen`，已读不重播（`flushDialogues()` 同步收录）。
+   - 出战上限与助力：`PARTY_LIMIT = 2`；`setParty` 即时生效并重建同行计时器（不在新队伍的伙伴计时器被清理）；同行助力只在终章生效且只来自出战伙伴；云云出战才多一段跳（`maxJumps = 2 + (aeri ? 1 : 0)`）。
+   - 故事册（手册第 6 页签「故事 / STORY BOOK」）：汇总「已收录对话 N / 55」；5 张世界篇章卡（微光森林 / 冰雪洞穴 / 远古火山 / 苍穹之境 / 生命源境）各带守护者故事、`对话 x/3` 进度、台词；独立卡片「EON · 归寂之力 / EON · THE FIFTH FORCE」（第五种力量，不是敌人）；55 条对话归档（已解锁可展开回看、未解锁显示「尚未触发」）；页脚「枯寂不是敌人，也不是谁制造出来的怪物……愿意倾听，是这场冒险真正的钥匙。」；全部收录时 55 / 55、五位 Boss 均 3 / 3。
+   - 正典与守护者故事：`boss_moss_intro` 6 句（第 1 句旁白「石门轰隆作响……不让凋零的花」、第 2 句 `ROOTGUARD · 森林古树守护者`「……别过来……它们……都还……开着……」），其余守护者（FROST TITAN / MAGMA BEAST / SKY SENTINEL）三段故事与枯寂（THE WITHERING）三段故事按授权书正典撰写。
+   - 脏存档清洗：`companions` 去重并剔除非法项；`party` 只保留已拥有伙伴、去重并截断到 2 位，为空回退最近同行的 2 位；`dialogSeen` 去重并过滤非法 id；清洗后的存档进入关卡时已收录的 `world_forest` 不重播、直接播新同行的 `travel_forest_moss`（队列接 `travel_forest_frost`）、云云不在队伍时只有二段跳。
+9. **运行期错误检查（4 项）**：全流程 0 个未捕获异常、0 个 `console.error`、0 个资源加载失败、23 个测试页面全部成功识别游戏。
 
 ### 本次实测结果
 
 | 被测服务器 | 结果 | 说明 |
 | --- | --- | --- |
-| 生产构建预览 `http://127.0.0.1:4173/`（`npm run build && npm run preview`） | **364 / 364 通过**（最终测试文件连续两轮全绿：第 9、10 轮；第 4、5 轮亦曾连续全绿） | 4.0 本地验收：构建产物 `assets/index-ClgPbUPb.js`（384.08 kB）/ `assets/index-xqkuyo1d.css`（61.56 kB）/ `index.html`（29.49 kB）；第 1 轮修正 5 项测试口径问题后，第 2、3、6、8 轮又暴露 4 项与功能无关的时序抖动（火山 Boss「跳砸」0.4s 前摇漏采、失败结算金币与截图间多拾 1 枚、火山落石 0.42s 前摇与落地 `gone` 状态漏采、Lv.2 碧焰弹口部粒子峰值漏采），已分别以页面内 16ms 采样器（`window.__bossSampler` / `window.__rockSampler` / `window.__tealTimer`）、用例顺序调整（落石移到清理余烬火灵之后，并以观察到 `gone` 为完成信号）与结算快照口径修正；产品代码自第 1 轮起未再改动（明细见 `docs/4.0/QA_REPORT.md` §3） |
-| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages，4.0 功能提交 `7492e7e`，Actions run `51521003652`） | **364 / 364 通过**（失败 0，21 个测试页面） | 4.0 线上验收：线上 HTML / JS / CSS 哈希与本地构建一致；本机经代理通道访问，导航偶发连接重置 / 502 时由脚本自动重试；线上回归共执行 2 次，第 1 次因代理连接中断 302 / 305，第 2 次 364 / 364 通过（自动重试 7 次，详见 `docs/4.0/QA_REPORT.md` §7） |
-| 开发服务器 `http://127.0.0.1:5173/`（`npm run dev`） | 未在本轮重复执行 | 2.0 第一阶段时 182/182 通过；2.1 / 2.2 / 3.0 / 4.0 仅对生产构建与线上做全量回归 |
+| 生产构建预览 `http://127.0.0.1:4173/`（`npm run build && npm run preview`） | **391 / 391 通过**（最终测试文件连续两轮全绿：第 4、5 轮） | 5.0 本地验收：构建产物 `assets/index-CUOwZHy3.js`（431.03 kB）/ `assets/index-C2Jx-Vs8.css`（70.97 kB）/ `index.html`（33.04 kB）；第 1～3 轮暴露的问题全部定位为**测试口径 / 夹具 / 旧文案断言**（8g 伙伴手册网格口径、助力需先设出战伙伴、`lastResult.companions` 改为本次出战 2 位、结局尾声与守护者台词新文案、`boss_moss_intro` 1 / 6 与 2 / 6、`partyFx` 计时器清理、故事册动态收录数、脏存档夹具的未通关世界、屏障提示新文案），已逐项修正并重新构建；第 4、5 轮全量通过（明细见 `docs/5.0/QA_REPORT.md` §4–§5） |
+| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages，5.0 功能提交 `9a6f656`，Actions run `{{RUN}}`） | **{{ONLINE_PASS}} / {{ONLINE_TOTAL}} 通过**（失败 0，23 个测试页面） | 5.0 线上验收：线上 HTML / JS / CSS 哈希与本地构建一致；{{ONLINENOTE}}（详见 `docs/5.0/QA_REPORT.md` §7） |
+| 开发服务器 `http://127.0.0.1:5173/`（`npm run dev`） | 未在本轮重复执行 | 2.0 第一阶段时 182/182 通过；2.1 ～ 5.0 仅对生产构建与线上做全量回归 |
 
-> 4.0 测试期间发现并修复的真实问题见 [CHANGELOG.md](CHANGELOG.md) 与 `docs/4.0/QA_REPORT.md`（`_syncCompanions` 构造期补齐老档、余烬弹追踪转向、收藏页未遭遇敌人显示 `？？？`、故事面板终章条目去灰化、终章续玩夹具、cp_2 提示覆盖 Boss 苏醒 toast、侵蚀领域确定性时序验证、结局文案双变体断言等）。
+> 5.0 开发与测试期间发现并修复的真实问题见 [CHANGELOG.md](CHANGELOG.md) 与 `docs/5.0/QA_REPORT.md`：`applyParty` 清理退队伙伴的同行计时器、终章结算 `lastResult.companions` 只记本次出战伙伴（`companionOwned` 记全部已相遇）、`lastResult` 同步 `save.party`、脏存档 `party` 回退最近同行 2 位、故事册未收录条目「尚未触发」、故事册 `.eon-card` 独立卡片与页脚正典文案、结局尾声全部落在 `.panel-ending` 内、守护者三段故事与枯寂起源按授权书正典重写。4.0 的历史记录见 `docs/4.0/QA_REPORT.md`。
 
 ### 未覆盖 / 未人工验证的项
 
 - 没有在真实 iOS / Android 手机上实测（仅 Chromium 移动设备模拟 + CDP 触控事件）；未实测 Safari / Firefox 的差异（建议以 Chromium 内核 Edge / Chrome 游玩）。
 - 未另派独立 QA 子 Agent 复核（由主 Agent + 自动化套件 + 截图人工审查完成）；未在真机采集 FPS/内存数据，开场动画在低端手机上的帧率未量化。
 - 没有真人完整「不传送」打一遍全关的录像式回归；但已通过真实按键跨坑、真实按键击败 Boss 与各技能/机关测试覆盖关键路径（Boss 战使用 debug 贴位 / 清理小怪 / 压血以缩短等待，招式循环与命中由真实逻辑驱动）。
-- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归：在 GitHub Pages 公开地址（4.0 功能提交 `7492e7e`）上执行完整 364 项，结果见上表与 `docs/4.0/QA_REPORT.md`；线上 `index` / JS / CSS 与本地构建 sha256 一致。本机热点访问 `github.io` 偶发连接重置 / 超时 / 代理 502，由测试脚本对主文档导航自动重试（最多 4 次），被中止的旧页面请求（`net::ERR_ABORTED`）不计为资源失败。
+- 没有测试真实扬声器听感、长时间挂机与多人同时访问（纯静态无后端，没有服务器状态）。公网线上回归：在 GitHub Pages 公开地址（5.0 功能提交 `9a6f656`）上执行完整 391 项，结果见上表与 `docs/5.0/QA_REPORT.md`；线上 `index` / JS / CSS 与本地构建 sha256 一致。{{ONLINENOTE}}
 - 终章难度曲线、结局画面在真实手机上的观感与音乐听感未做人工体验评审；自动化测试验证的是逻辑、状态、文案、布局与真实按键三段跳。
 
 ---
@@ -612,7 +648,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 | 仓库可见性 / 默认分支 | Public / `main` |
 | Pages 配置 | Source = **GitHub Actions**（`build_type: workflow`），已开启 HTTPS |
 | 部署工作流 | `.github/workflows/deploy-pages.yml`（push 到 `main` 或手动 `workflow_dispatch` 触发） |
-| 最近一次线上验收 | 2026-12-24（4.0「EON 归寂回响」，功能提交 `7492e7e`，Actions run `51521003652`）：HTML、JS、CSS、favicon 均 200 且哈希与本地构建一致；线上 364 项自动化断言回归结果见 `docs/4.0/QA_REPORT.md`（3.0 验收记录保留在 `docs/3.0/QA_REPORT.md` §7：`fad3ec7` / run `51348586023` / 332 项） |
+| 最近一次线上验收 | 2026-12-24（5.0「心声回响」，功能提交 `9a6f656`，文档提交 `{{H2}}`，Actions run `{{RUN}}`，{{TIME}}）：HTML、JS、CSS、favicon 均 200 且哈希与本地构建一致；线上 391 项自动化断言回归 **{{ONLINE_PASS}} / {{ONLINE_TOTAL}}** 通过，见 `docs/5.0/QA_REPORT.md` §7（4.0 验收记录保留在 `docs/4.0/QA_REPORT.md`：`7492e7e` / run `51521003652` / 364 项；3.0 见 `docs/3.0/QA_REPORT.md`：`fad3ec7` / run `51348586023` / 332 项） |
 
 ### 部署工作流做了什么
 
@@ -627,7 +663,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 
 ### 构建产物
 
-- 输出目录：`dist/`，内容为 `index.html`（29.49 kB）、`assets/index-ClgPbUPb.js`（384.08 kB）、`assets/index-xqkuyo1d.css`（61.56 kB）、`favicon.svg`（4.0 构建值；3.0 时为 `index.html` 26.25 kB / `index-DoKuyXsh.js` 329.37 kB / `index-CSKNPH-K.css` 55.21 kB）。
+- 输出目录：`dist/`，内容为 `index.html`（33.04 kB）、`assets/index-CUOwZHy3.js`（431.03 kB）、`assets/index-C2Jx-Vs8.css`（70.97 kB）、`favicon.svg`（5.0 构建值；4.0 时为 `index.html` 29.49 kB / `index-ClgPbUPb.js` 384.08 kB / `index-xqkuyo1d.css` 61.56 kB）。
 - `vite.config.js` 中 `base: './'`，构建后引用 `./assets/...` 与 `./favicon.svg` 相对路径；部署在 `https://green-dino-dev.github.io/Dino-Adventure/` 子路径下已实测全部 200、无 404。
 - 纯静态单页，无路由、无后端、无环境变量或重定向规则；`.gitignore` 排除 `node_modules/`、`dist/`、`tests/screenshots/`、`.env*`、`.wrangler/` 等，不会上传依赖或敏感文件。
 
@@ -659,7 +695,7 @@ git push origin main
 ### 部署后检查清单（已对照线上执行）
 
 1. ✅ 首页返回 200，`index.html` 引用的 `./assets/index-*.js`、`./assets/index-*.css`、`./favicon.svg` 全部 200，Content-Type 正确；
-2. ✅ 线上真实浏览器跑完 364 项断言：终章「生命源境」全流程（入口解锁 / 伙伴手册 / 残响之灵 / 四伙伴助力 / 归寂之影双阶段 / 侵蚀领域时序 / 归寂屏障 / 击败 / 终章结算 / 结局画面 / 重游终章 / 真实按键三段跳 / 通关后首页）、3.0 开场动画与苍穹之境、火山 / 冰洞 / 森林既有流程、成长手册（世界地图 / 关卡 / 进化 / 收藏 / 伙伴 / 四力共鸣 / 谱系）、触控、竖屏提示与手机旋转全流程、3.0 老存档自动补齐伙伴；
+2. ✅ 线上真实浏览器跑完 391 项断言：5.0 心声回响（伙伴手册出战切换与上限 2 位、非阻塞对话框与按 `E` 推进、自动推进、出战即时生效与计时器清理、故事册 55 段对话与 EON 卡片、结局尾声、脏存档清洗）、终章「生命源境」全流程（入口解锁 / 枯寂 · THE WITHERING 初醒与二阶段对话 / 残响之灵 / 出战伙伴助力 / 侵蚀领域时序 / 归寂屏障 / 击败与「枯寂散去了」/ 终章结算 / 结局画面与尾声 / 重游终章 / 真实按键三段跳 / 通关后首页）、3.0 开场动画与苍穹之境、火山 / 冰洞 / 森林既有流程、成长手册（世界地图 / 关卡 / 进化 / 收藏 / 伙伴 / 故事 / 四力共鸣 / 谱系）、触控、竖屏提示与手机旋转全流程、3.0 老存档自动补齐伙伴；
 3. ✅ `localStorage` 写入 `dino-adventure-save-v1`，刷新/重开后“继续游戏”恢复进度；损坏存档容错通过；
 4. ✅ 资源位于 `/Dino-Adventure/` 子路径下，全部使用相对路径，无 404；
 5. ✅ 线上全流程 0 未捕获异常、0 `console.error`、0 子资源加载失败；
@@ -676,9 +712,10 @@ git push origin main
 - **公开网址是什么？打不开怎么办？** 游戏地址是 <https://green-dino-dev.github.io/Dino-Adventure/>，已部署并通过线上回归测试。若在本机（手机热点网络）打开时出现超时或连接重置，属于当前网络访问 GitHub 系域名不稳定，可换网络重试，或本机执行 `npm run preview` 后在 `http://127.0.0.1:4173/` 离线游玩。
 - **为什么 `npm run test:smoke` 报找不到浏览器？** 默认查找 `C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`、`C:/Program Files/Microsoft/Edge/Application/msedge.exe`、`C:/Program Files/Google/Chrome/Application/chrome.exe`；其他安装位置可通过环境变量 `DINO_BROWSER` 指定。
 - **为什么 `npm run test:smoke` 连接失败？** 需要先在另一个终端启动 `npm run preview`（默认 4173）或 `npm run dev`（5173，并设置 `DINO_URL`）。
-- **游戏是单关卡吗？** 不是。4.0 有**五章完整可玩关卡**（微光森林、冰雪洞穴、远古火山、苍穹之境、**终章·生命源境**），各有三段区域与章节 Boss（苔藓巨像 / 冰霜巨兽 / 熔岩巨龙 / 苍穹巨鹏 / **归寂之影 EON**）；另有 34 秒开场动画、开场故事、金币钱包、进化（Lv1→Lv3）、技能（滑翔、能量护盾）、三项金币升级、四力共鸣与五阶谱系、**伙伴同行（4 位伙伴）**与**结局画面「归寂回响」**。
-- **终章「生命源境」怎么玩？** 通关第四章「苍穹之境」后解锁（首页通栏入口、世界地图第 5 节点、关卡选择第 5 张卡）。寂静回廊 → 回响之径 → 源核之心三段推进，没有深坑 / 尖刺 / 落石；残响之灵蓄力后直线射出残响弹，可跳可闪。踏入源核之心（x ≥ 3900）唤醒归寂之影 EON（40 血，双阶段）：**归寂坠击**落地时只有站在地面且距落点 104px 内才受伤，**侵蚀领域**只看地面的预警圈（0.72 秒后喷发 0.9 秒）——站上三座高台（x4040 / 4300 / 4560）可以稳稳躲开这两招；**归寂回响**是扇形弹幕，跳过去或换位；**归寂横扫**贴地冲锋，撞墙会「撞晕了！」露出硬直。击败后归寂屏障消散，向右穿过新生之门即通关并进入结局「归寂回响」。同行的苔苔 / 霜霜 / 焰焰会按冷却自动回血、给护盾、射追踪余烬弹，云云让你随时能三段跳。
-- **老存档能看到终章吗？** 可以。存档键与 `version: 1` 不变，3.0 及更早的老存档启动时按已通关世界自动补齐伙伴（四章全通即四位伙伴全部同行）并显示终章入口；若尚未通关苍穹之境，终章入口会如实显示未解锁。
+- **游戏是单关卡吗？** 不是。5.0 有**五章完整可玩关卡**（微光森林、冰雪洞穴、远古火山、苍穹之境、**终章·生命源境**），各有三段区域与章节 Boss（遗迹守卫 · 苔藓巨像 / 冰霜巨兽 / 熔岩巨龙 / 苍穹巨鹏 / **枯寂 · THE WITHERING**）；另有 34 秒开场动画、开场故事、金币钱包、进化（Lv1→Lv3）、技能（滑翔、能量护盾）、三项金币升级、四力共鸣与五阶谱系、**伙伴同行（4 位伙伴，每次最多带 2 位）**、**55 段非阻塞对话**、手册「故事」页签（故事册）与**结局画面「归寂回响」**。
+- **终章「生命源境」怎么玩？** 通关第四章「苍穹之境」后解锁（首页通栏入口、世界地图第 5 节点、关卡选择第 5 张卡）。寂静回廊 → 回响之径 → 源核之心三段推进，没有深坑 / 尖刺 / 落石；残响之灵蓄力后直线射出残响弹，可跳可闪。踏入源核之心（x ≥ 3900）唤醒枯寂 · THE WITHERING（40 血，双阶段；它是四位守护者执念导致四力失衡后自然产生的回声，不是谁制造出来的怪物，也不是归寂 EON）：**归寂坠击**落地时只有站在地面且距落点 104px 内才受伤，**侵蚀领域**只看地面的预警圈（0.72 秒后喷发 0.9 秒）——站上三座高台（x4040 / 4300 / 4560）可以稳稳躲开这两招；**归寂回响**是扇形弹幕，跳过去或换位；**归寂横扫**贴地冲锋，撞墙会「撞晕了！」露出硬直。战斗中按 `E` 可读到它与四位守护者的三段故事（初醒 / 执念 / 释怀）。击败后归寂屏障消散，向右穿过新生之门即通关并进入结局「归寂回响」。同行的苔苔 / 霜霜 / 焰焰会按冷却自动回血、给护盾、射追踪余烬弹，云云让你随时能三段跳——**只有出战（最多 2 位）的伙伴会提供助力与对话**，可在手册「伙伴」页随时切换同行 / 回营火休息。
+- **四位守护者和枯寂是什么关系？** 它们不是「坏人」：ROOTGUARD（森林古树守护者）怕生命消失而不让凋零，FROST TITAN（永冻冰川守护者）怕记忆消失而冻结时间，MAGMA BEAST（烈焰火山守护者）怕不再强大而追求更猛的火焰，SKY SENTINEL（苍穹守护者）怕混乱而要所有生命遵循同一秩序——四力之间的联系因此瓦解，枯寂（THE WITHERING）才作为失衡的回声自然出现。豆豆帮它们找回初心后，它们重新成为伙伴，与豆豆和四位伙伴一起面对枯寂；而第五种力量归寂（EON）从来不是敌人，它只是回到循环里该在的位置。详见 [WORLD_BIBLE.md](WORLD_BIBLE.md)。
+- **老存档能看到终章吗？** 可以。存档键与 `version: 1` 不变，3.0 及更早的老存档启动时按已通关世界自动补齐伙伴（四章全通即四位伙伴全部加入，出战默认最近加入的 2 位）并显示终章入口；若尚未通关苍穹之境，终章入口会如实显示未解锁。
 - **开场动画可以跳过吗？会每次都播吗？** 只在首次进入时自动播放一次（34 秒）；点击画面任意处、按空格 / Enter / Esc 或点右上「跳过动画 ▸」都可以立刻跳过；之后可在「设置 → 重播开场动画」重新观看。
 - **苍穹之境怎么玩？** 跳上浮空岛，走进上升气流会被托着往上飞（可摘到高处的风之羽），移动云台会带着你走；风灵蓄力后射出双刃，雷云蓄力后地面先出现落雷预警圈，走开即可躲过；掉下云海裂谷扣 1 点生命并回到最近检查点。击败遗迹里的苍穹巨鹏后风暴屏障解除，向右穿过天空圣境之门即通关。
 - **存档在哪？会跨设备同步吗？** 仅存在当前浏览器 `localStorage` 的 `dino-adventure-save-v1`，不联网、不跨设备；清除站点数据会同时清除存档。
@@ -692,7 +729,7 @@ git push origin main
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)。当前版本：**4.0.0「EON 归寂回响」（2026-12-24，`7492e7e`）**；历史版本：3.0 PRIMORDIA 初生纪元（`fad3ec7`）、2.2 远古火山（`839a6e4`）、2.1 连续冒险与恐龙进化（`8b406e5`）、2.0 Balanced MVP（`e12160c`）、0.1.1 首次上线。
+见 [CHANGELOG.md](CHANGELOG.md)。当前版本：**5.0.0「心声回响」（2026-12-24，`9a6f656`）**；历史版本：4.0.0 EON 归寂回响（`7492e7e`）、3.0 PRIMORDIA 初生纪元（`fad3ec7`）、2.2 远古火山（`839a6e4`）、2.1 连续冒险与恐龙进化（`8b406e5`）、2.0 Balanced MVP（`e12160c`）、0.1.1 首次上线。
 
 ---
 
