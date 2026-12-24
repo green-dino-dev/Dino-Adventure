@@ -9,10 +9,10 @@
     <meta name="theme-color" content="#12372a" />
     <meta
       name="description"
-      content="Dino Adventure 3.0 · PRIMORDIA 初生纪元 —— 一款原创的像素奇幻史前世界横版冒险网页游戏。和小恐龙豆豆一起穿越远古翡翠森林、永冻冰川、烈焰火山与苍穹之境，用四力共鸣重新唤醒枯寂的世界。"
+      content="Dino Adventure 4.0 · EON 归寂回响 —— 一款原创的像素奇幻史前世界横版冒险网页游戏。和小恐龙豆豆一起穿越远古翡翠森林、永冻冰川、烈焰火山、苍穹之境与生命源境，与四位伙伴同行，在归寂之影面前让四力重归循环。"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Dino Adventure · PRIMORDIA 初生纪元</title>
+    <title>Dino Adventure · EON 归寂回响</title>
   </head>
   <body>
     <div id="viewport">
@@ -23,13 +23,13 @@
         <!-- ============================== 首页 ============================== -->
         <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
           <div class="menu-panel">
-            <div class="version-chip"><span class="chip-dot"></span>3.0 · PRIMORDIA</div>
+            <div class="version-chip"><span class="chip-dot"></span>4.0 · EON 归寂回响</div>
             <h1 class="logo" aria-label="Dino Adventure">
               <span class="logo-line logo-dino">DINO</span>
               <span class="logo-line logo-adventure">ADVENTURE</span>
             </h1>
-            <p class="logo-cn">小恐龙的大冒险 · 初生纪元</p>
-            <p class="logo-tagline">PRIMORDIA — A Tiny Dinosaur, A Big Adventure.</p>
+            <p class="logo-cn">小恐龙的大冒险 · 归寂回响</p>
+            <p class="logo-tagline">EON — A Tiny Dinosaur, A Big Adventure.</p>
 
             <div class="menu-profile" aria-label="成长信息">
               <span class="profile-chip" title="金币钱包：通关与收集获得，用于进化和升级"><span class="icon icon-coin"></span><b id="menu-wallet">0</b><span>金币</span></span>
@@ -64,6 +64,12 @@
                   <button id="btn-level-sky" class="btn btn-level btn-level-sky" type="button">
                     <span class="btn-main">苍穹之境 <i class="tag-new">NEW</i><i class="tag-lock" id="sky-lock-tag" hidden>未解锁</i></span>
                     <span class="btn-en" id="sky-level-sub">AETHER</span>
+                  </button>
+                </div>
+                <div class="menu-row menu-row-finale">
+                  <button id="btn-level-genesis" class="btn btn-level btn-level-genesis" type="button">
+                    <span class="btn-main">生命源境 <i class="tag-new">NEW</i><i class="tag-lock" id="genesis-lock-tag" hidden>未解锁</i></span>
+                    <span class="btn-en" id="genesis-level-sub">GENESIS</span>
                   </button>
                 </div>
               </div>
@@ -173,13 +179,14 @@
               <p>初醒、繁盛、分离……当四力之间的流动渐渐减弱，<b>枯寂（THE WITHERING）</b>降临了：森林停止生长，冰晶失去光芒，岩浆不再流动，浮空岛一片片碎裂，生态之间失去了联系。</p>
               <p>在翡翠森林的心脏，一颗生命之种悄悄苏醒。一只名叫<b>豆豆</b>的小恐龙——被称作「THE LITTLE ONE」——诞生了。它天生能感知生命之间的联系，并在旅途中觉醒对四力的<b>共鸣</b>：生命的萌芽、寒冰的记忆、火焰的勇气、天空的梦想。</p>
               <p>现在，豆豆将穿越 <b>VERDANTIA 远古翡翠森林</b>、<b>GLACIERA 永冻冰川</b>、<b>IGNISIA 烈焰火山</b>与 <b>AETHERIA 苍穹之境</b>，寻回失落的生命之种、冰封记忆、熔岩之心与天空之心，让四力重新连接。而在旅途的尽头，<b>生命源境</b>的寂静之门正等待被再次推开……</p>
+              <p>可很少有人知道，<b>归寂（EON）</b>——一切循环终末的寂静回响——正潜伏在生命源核的深处。一路上相遇的伙伴<b>苔苔、霜霜、焰焰、云云</b>会记住豆豆的每一次援手；当终章的门打开，他们会跟在豆豆身边，一起走向那场与归寂的最终对望。</p>
             </div>
             <div class="story-chapters">
               <span><b>第一章</b> 远古翡翠森林</span>
               <span><b>第二章</b> 永冻冰川</span>
               <span><b>第三章</b> 烈焰火山</span>
               <span><b>第四章</b> 苍穹之境</span>
-              <span class="is-coming"><b>终章</b> 生命源境 · 后续更新</span>
+              <span><b>终章</b> 生命源境</span>
             </div>
             <div class="panel-actions panel-actions-row">
               <button id="btn-story-start" class="btn btn-primary" type="button"><span class="btn-main">开始冒险</span><span class="btn-en">START</span></button>
@@ -220,7 +227,25 @@
           </div>
         </div>
 
-        <!-- ============================== 冒险手册：世界地图 / 关卡 / 进化 / 收藏 ============================== -->
+        <!-- ============================== 终章结局（4.0） ============================== -->
+        <div id="overlay-ending" class="overlay overlay-ending hidden" role="dialog" aria-modal="true" aria-labelledby="ending-title">
+          <div class="ending-rays" aria-hidden="true"></div>
+          <div class="panel panel-ending">
+            <div class="panel-kicker ending-kicker">FINALE · EON · 归寂回响</div>
+            <h2 id="ending-title" class="ending-title">爱，是生命最伟大的进化</h2>
+            <p class="ending-en">LOVE IS THE GREATEST EVOLUTION.</p>
+            <div id="ending-companions" class="ending-companions" aria-label="同行的伙伴"></div>
+            <p class="ending-text">归寂之影散去了。寂静回廊里重新回荡起四种力量的心跳——原来归寂从不是终点，它只是提醒生命：别忘了彼此相连。</p>
+            <p class="ending-text">豆豆回头看了看一路同行的苔苔、霜霜、焰焰和云云。它终于明白：四力让世界运转，而让生命值得延续的，是愿意并肩走向源头的那份心意。</p>
+            <p class="ending-now">现在，轮到你了。</p>
+            <div class="panel-actions panel-actions-row">
+              <button id="btn-ending-explore" class="btn btn-secondary" type="button"><span class="btn-main">重游终章</span><span class="btn-en">REPLAY</span></button>
+              <button id="btn-ending-home" class="btn btn-primary" type="button"><span class="btn-main">回到首页</span><span class="btn-en">HOME</span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================== 冒险手册：世界地图 / 关卡 / 进化 / 收藏 / 伙伴 ============================== -->
         <div id="overlay-adventure" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="adv-title">
           <div class="panel panel-adv">
             <button class="panel-close" data-close="adventure" type="button" aria-label="关闭冒险手册">×</button>
@@ -239,6 +264,7 @@
               <button class="adv-tab" data-tab="levels" type="button" role="tab" aria-selected="false">关卡选择</button>
               <button class="adv-tab" data-tab="evo" type="button" role="tab" aria-selected="false">进化</button>
               <button class="adv-tab" data-tab="codex" type="button" role="tab" aria-selected="false">收藏</button>
+              <button class="adv-tab" data-tab="companions" type="button" role="tab" aria-selected="false">伙伴</button>
             </div>
             <div id="adv-body" class="adv-body"></div>
           </div>
@@ -261,7 +287,7 @@
               <div class="help-item">
                 <div class="help-keys"><span class="key">空格</span><span class="key-or">/</span><span class="key">↑</span><span class="key-or">/</span><span class="key">W</span></div>
                 <div class="help-label">跳跃 · 二段跳</div>
-                <div class="help-desc">空中再按一次可二段跳；轻点小跳，按住跳得更高。进化 Lv.2 后下落时长按可滑翔。</div>
+                <div class="help-desc">空中再按一次可二段跳；轻点小跳，按住跳得更高。进化 Lv.2 后下落时长按可滑翔；云云的「风之托举」让豆豆可以三段跳。</div>
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">Shift</span></div>
@@ -304,7 +330,9 @@
               <span>远古火山：地面裂缝泛红后地脉喷口会喷出烈焰；掉进熔岩池会烫伤并被弹回岸边；熔岩巨龙会跳砸、烈焰吐息、冲锋、熔岩弹幕与地脉喷发</span>
               <span>苍穹之境：跳上浮空岛，走进上升气流会被托着往上飞（可摘到高处的风之羽）；移动云台会带着你一起走；风灵蓄力后射出风刃，雷云蓄力后落雷会先在地面出现预警圈，走开就能躲过；掉下云海裂谷会扣 1 点生命并回到检查点</span>
               <span>苍穹巨鹏：俯冲（跳起躲开地面冲击）、羽刃（风刃扇形）、飓风冲锋（跳过或上高台）、雷击（离开预警圈）、旋风（远离旋转气柱），趁它硬直用尾击与火球反击</span>
-              <span>集齐 8 颗星星果实，别漏掉隐藏宝箱；四章全部通关即可集齐「四力共鸣」徽章</span>
+              <span>生命源境：残响之灵蓄力后会射出追踪残响弹；归寂之影 EON 会归寂坠击（跳上高台躲开冲击）、归寂回响（扇形弹幕）、归寂横扫（跳过，等它撞墙硬直）与侵蚀领域（快速离开紫色预警圈），二阶段招式更快更密</span>
+              <span>伙伴同行：通关森林 / 冰洞 / 火山 / 天空后，苔苔（定时治疗）、霜霜（定时庇护）、焰焰（定时余烬援护）、云云（三段跳）会在终章跟着豆豆一起战斗；可在「伙伴」手册查看</span>
+              <span>集齐 8 颗星星果实，别漏掉隐藏宝箱；五章全部通关即可完成「四力共鸣」「伙伴同行」与「归寂回响」的终章旅程</span>
             </div>
 
             <div class="panel-actions">
@@ -340,7 +368,7 @@
               <button id="btn-replay-cinematic" class="btn btn-secondary" type="button">重播开场动画</button>
               <button id="btn-reset-save" class="btn btn-danger-ghost" type="button">重置全部存档</button>
             </div>
-            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录和进行中的冒险。当前版本 3.0 · PRIMORDIA 初生纪元。</p>
+            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录、进行中的冒险与同行的伙伴。当前版本 4.0 · EON 归寂回响。</p>
           </div>
         </div>
 

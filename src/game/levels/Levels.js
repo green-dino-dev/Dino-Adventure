@@ -25,6 +25,12 @@ import {
   createSkyLevel,
   getSkyRegionIndex,
 } from './SkyLevel.js';
+import {
+  GENESIS_REGIONS,
+  GENESIS_WORLD_WIDTH,
+  createGenesisLevel,
+  getGenesisRegionIndex,
+} from './GenesisLevel.js';
 
 export const DEFAULT_LEVEL_ID = 'forest';
 
@@ -111,6 +117,27 @@ const DEFINITIONS = {
     regions: SKY_REGIONS,
     getRegionIndex: getSkyRegionIndex,
     createState: () => createSkyLevel(),
+    unlockHint: '',
+  },
+  genesis: {
+    id: 'genesis',
+    order: 5,
+    name: '生命源境',
+    chapter: '终章 · 生命源境',
+    en: 'GENESIS SANCTUARY',
+    desc: '穿过寂静回廊与回响之径，在生命源核前直面归寂之影 EON；与四位伙伴同行，让四力重归循环。',
+    worldWidth: GENESIS_WORLD_WIDTH,
+    theme: 'genesis',
+    hasBoss: true,
+    bossName: '归寂之影 · EON',
+    bossHp: 40,
+    parTime: 360,
+    special: '在 06:00 内通关并集齐 8 颗星星果实',
+    crystalTotal: 0,
+    music: 'genesis',
+    regions: GENESIS_REGIONS,
+    getRegionIndex: getGenesisRegionIndex,
+    createState: () => createGenesisLevel(),
     unlockHint: '',
   },
 };

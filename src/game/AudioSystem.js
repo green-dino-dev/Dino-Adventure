@@ -62,6 +62,21 @@ const SKY_BASS = [
   146.83, null, null, null, 164.81, null, null, null,
 ];
 
+// 生命源境：庄重而温柔的回归主题（A 小调起，结尾回到主音 A 并带一点升华）
+const GENESIS_MELODY = [
+  440.0, null, 523.25, 587.33, 659.25, null, 783.99, 659.25,
+  587.33, null, 523.25, null, 493.88, 523.25, 587.33, null,
+  659.25, null, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25,
+  587.33, 659.25, 523.25, 440.0, null, 440.0, null, null,
+];
+
+const GENESIS_BASS = [
+  110.0, null, null, null, 110.0, null, null, null,
+  87.31, null, null, null, 98.0, null, null, null,
+  130.81, null, null, null, 98.0, null, null, null,
+  110.0, null, null, null, 110.0, null, 164.81, null,
+];
+
 export class AudioSystem {
   constructor() {
     this.ctx = null;
@@ -357,6 +372,82 @@ export class AudioSystem {
     this._noise({ dur: 0.6, vol: 0.1, filterType: 'highpass', freq: 2400, to: 5200 });
   }
 
+  // ------------------------------------------------------------------ 生命源境（终章）音效
+
+  /** 残响之灵蓄力 / 发射残响弹：轻而空的回响 */
+  echoShot() {
+    this._tone({ freq: 880, to: 520, type: 'sine', dur: 0.2, vol: 0.07 });
+    this._tone({ freq: 1320, to: 780, type: 'triangle', dur: 0.16, vol: 0.035, delay: 0.05 });
+    this._noise({ dur: 0.22, vol: 0.04, filterType: 'bandpass', freq: 1800, to: 3200, q: 2 });
+  }
+
+  /** 归寂之影苏醒：从深处传来的低沉长鸣 */
+  eonWake() {
+    this._tone({ freq: 110, to: 46, type: 'sawtooth', dur: 0.9, vol: 0.13, attack: 0.06 });
+    this._tone({ freq: 164.81, to: 82.41, type: 'triangle', dur: 0.8, vol: 0.08, delay: 0.08 });
+    this._noise({ dur: 0.9, vol: 0.1, filterType: 'lowpass', freq: 900, to: 200, q: 1.2 });
+    this._tone({ freq: 1318.51, to: 987.77, type: 'sine', dur: 0.5, vol: 0.03, delay: 0.12 });
+  }
+
+  /** 归寂回响：归寂弹离弦 */
+  eonBurst() {
+    this._tone({ freq: 420, to: 150, type: 'sawtooth', dur: 0.16, vol: 0.07 });
+    this._noise({ dur: 0.18, vol: 0.06, filterType: 'bandpass', freq: 1400, to: 600, q: 1.4 });
+  }
+
+  /** 侵蚀领域：地面隆隆声与上升的侵蚀气流 */
+  eonField() {
+    this._tone({ freq: 82, to: 44, type: 'sine', dur: 0.5, vol: 0.14 });
+    this._noise({ dur: 0.55, vol: 0.1, filterType: 'bandpass', freq: 300, to: 900, q: 1.8 });
+  }
+
+  /** 归寂坠击落地：厚重的低频冲击 + 余响 */
+  eonSlam() {
+    this._tone({ freq: 96, to: 30, type: 'sine', dur: 0.42, vol: 0.22 });
+    this._tone({ freq: 180, to: 44, type: 'square', dur: 0.18, vol: 0.09 });
+    this._noise({ dur: 0.4, vol: 0.15, filterType: 'lowpass', freq: 700, to: 140 });
+    this._tone({ freq: 392, to: 196, type: 'triangle', dur: 0.5, vol: 0.04, delay: 0.06 });
+  }
+
+  /** 归寂横扫：贴地破空的呼啸 */
+  eonStrike() {
+    this._noise({ dur: 0.36, vol: 0.13, filterType: 'bandpass', freq: 240, to: 1300, q: 1.8 });
+    this._tone({ freq: 196, to: 98, type: 'sawtooth', dur: 0.3, vol: 0.07 });
+  }
+
+  /** 苔苔的治疗：温柔上扬的三音 */
+  companionHeal() {
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      this._tone({ freq, type: 'triangle', dur: 0.32, vol: 0.075, delay: i * 0.07, attack: 0.02 });
+    });
+    this._tone({ freq: 1046.5, type: 'sine', dur: 0.4, vol: 0.03, delay: 0.2 });
+  }
+
+  /** 霜霜的庇护：冰晶轻鸣 */
+  companionShield() {
+    this._tone({ freq: 1174.66, to: 1567.98, type: 'sine', dur: 0.22, vol: 0.055 });
+    this._tone({ freq: 1760, type: 'triangle', dur: 0.26, vol: 0.035, delay: 0.05 });
+    this._noise({ dur: 0.24, vol: 0.045, filterType: 'highpass', freq: 3200, to: 5200 });
+  }
+
+  /** 焰焰的余烬援护：小火球出膛 */
+  companionBolt() {
+    this._tone({ freq: 560, to: 240, type: 'square', dur: 0.12, vol: 0.07 });
+    this._noise({ dur: 0.14, vol: 0.07, filterType: 'bandpass', freq: 1800, to: 900, q: 1.3 });
+  }
+
+  /** 终章结局：温暖的六音升华（在结局画面出现时播放） */
+  ending() {
+    const notes = [440, 523.25, 659.25, 783.99, 880, 1046.5, 1318.51];
+    notes.forEach((freq, i) => {
+      this._tone({ freq, type: 'triangle', dur: 0.9, vol: 0.07, delay: i * 0.16, attack: 0.03 });
+      this._tone({ freq: freq / 2, type: 'sine', dur: 1.0, vol: 0.05, delay: i * 0.16, attack: 0.04 });
+    });
+    [659.25, 783.99, 987.77, 1318.51].forEach((freq) => {
+      this._tone({ freq, type: 'sine', dur: 1.8, vol: 0.045, delay: 1.3, attack: 0.08 });
+    });
+  }
+
   victory() {
     const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.51];
     const times = [0, 0.13, 0.26, 0.39, 0.58, 0.71, 0.9];
@@ -408,8 +499,8 @@ export class AudioSystem {
     if (this.ctx.state === 'suspended') return;
     const step = this.musicStep % MELODY.length;
     const mode = this.musicMode;
-    const melody = mode === 'ice' ? ICE_MELODY[step] : mode === 'volcano' ? VOLCANO_MELODY[step] : mode === 'sky' ? SKY_MELODY[step] : MELODY[step];
-    const bass = mode === 'ice' ? ICE_BASS[step] : mode === 'volcano' ? VOLCANO_BASS[step] : mode === 'sky' ? SKY_BASS[step] : BASS[step];
+    const melody = mode === 'ice' ? ICE_MELODY[step] : mode === 'volcano' ? VOLCANO_MELODY[step] : mode === 'sky' ? SKY_MELODY[step] : mode === 'genesis' ? GENESIS_MELODY[step] : MELODY[step];
+    const bass = mode === 'ice' ? ICE_BASS[step] : mode === 'volcano' ? VOLCANO_BASS[step] : mode === 'sky' ? SKY_BASS[step] : mode === 'genesis' ? GENESIS_BASS[step] : BASS[step];
     if (melody) {
       this._tone({ freq: melody, type: 'triangle', dur: 0.36, vol: 0.075, bus: 'music', attack: 0.02 });
       this._tone({ freq: melody * 2, type: 'sine', dur: 0.18, vol: 0.018, bus: 'music', delay: 0.02 });

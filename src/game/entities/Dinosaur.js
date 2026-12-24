@@ -233,9 +233,11 @@ export class Dinosaur {
           this.jumpsUsed = 1;
           this.coyoteTimer = 0;
           this.jumpBufferTimer = 0;
-        } else if (this.jumpsUsed < 2) {
-          this._doJump(PLAYER.doubleJumpVelocity, game, true);
-          this.jumpsUsed = 2;
+        } else if (this.jumpsUsed < (game.maxJumps || 2)) {
+          // 二段跳；终章中若云云同行（maxJumps = 3），额外获得一次空中「风之托举」
+          const extra = this.jumpsUsed >= 2;
+          this._doJump(extra ? -640 : PLAYER.doubleJumpVelocity, game, true);
+          this.jumpsUsed += 1;
           this.jumpBufferTimer = 0;
         }
       }

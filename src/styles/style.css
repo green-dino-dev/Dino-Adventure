@@ -4034,3 +4034,468 @@ body.is-touch .skill {
 .hud-center.has-boss .boss-bar {
   margin-top: 50px;
 }
+
+/* ==========================================================================
+   4.0 · EON 归寂回响：终章入口、伙伴手册、结局画面与首页压缩
+   ========================================================================== */
+
+/* -------------------------------------------------------------------------- 首页：终章「生命源境」入口（通栏一行） */
+.level-select .btn-level-genesis {
+  grid-column: 1 / -1;
+  height: 32px;
+  background: linear-gradient(180deg, rgba(92, 68, 146, 0.96), rgba(46, 31, 82, 0.96));
+  border-color: #ffd166;
+  color: #fff6dc;
+  box-shadow: 0 3px 0 #21143c;
+}
+
+.level-select .btn-level-genesis:hover:not(:disabled) {
+  background: linear-gradient(180deg, #7155b0, #49327f);
+}
+
+.level-select .btn-level-genesis.is-cleared {
+  border-color: #ffe58a;
+  background: linear-gradient(180deg, #6f54ac, #3f2c74);
+}
+
+.level-select .btn-level-genesis.is-locked {
+  border-color: #4d4668;
+  filter: saturate(0.72) brightness(0.92);
+}
+
+.btn-level-genesis .tag-new {
+  background: #ffd166;
+  color: #3a2408;
+}
+
+.btn-level-genesis .tag-lock {
+  background: rgba(20, 12, 44, 0.72);
+  color: #e8dcff;
+}
+
+.btn-level-genesis .btn-en {
+  color: #ffe9a8;
+}
+
+/* 4.0 首页压缩：多出终章一行后仍完整落在 960×540 舞台内 */
+.menu-panel {
+  top: 6px;
+  padding: 6px 24px 6px;
+}
+
+.logo-dino {
+  font-size: 50px;
+}
+
+.logo-adventure {
+  margin-top: 1px;
+  font-size: 28px;
+}
+
+.logo-cn {
+  margin: 2px 0 0;
+  font-size: 19px;
+  letter-spacing: 4px;
+}
+
+.logo-tagline {
+  margin-bottom: 3px;
+  font-size: 10px;
+}
+
+.menu-profile {
+  margin-bottom: 4px;
+}
+
+#btn-start,
+#btn-continue {
+  height: 40px;
+  font-size: 18px;
+}
+
+.level-select .btn-level {
+  height: 34px;
+}
+
+.btn-nav {
+  height: 28px;
+}
+
+.home-record {
+  margin-top: 3px;
+  padding: 3px 10px;
+}
+
+/* 结算：终章通关徽标 */
+.unlock-badge.is-gold {
+  background: linear-gradient(180deg, #ffe27a, #f0b53c);
+  color: #4a2a06;
+}
+
+/* -------------------------------------------------------------------------- 伙伴手册（冒险手册 · 伙伴页签） */
+.companions-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border: 2px solid #dcc28b;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fffef6, #f6eedb);
+  color: #5d4a30;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.companions-summary strong {
+  color: #2b3f2c;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.companions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.companion-card {
+  position: relative;
+  padding: 8px 10px 8px 12px;
+  border: 2px solid var(--c, #63cf5c);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffef8 0%, #f4f0e2 100%);
+  box-shadow: 0 3px 0 rgba(80, 60, 30, 0.22);
+  overflow: hidden;
+}
+
+.companion-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--c, #63cf5c);
+}
+
+.companion-card.is-off {
+  border-style: dashed;
+  border-color: #c9bda4;
+  background: linear-gradient(180deg, #fbf8f0, #efe9da);
+  box-shadow: none;
+  opacity: 0.86;
+}
+
+.companion-card.is-off::before {
+  background: #c9bda4;
+}
+
+.companion-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.companion-orb {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #2b1a0e;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #ffffff 0 18%, var(--c, #63cf5c) 22% 68%, #4a3a22 70% 100%);
+  box-shadow: 0 0 8px var(--c-glow, rgba(160, 230, 255, 0.5));
+}
+
+.companion-card.is-off .companion-orb {
+  filter: grayscale(1) brightness(0.82);
+  box-shadow: none;
+}
+
+.companion-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.companion-name strong {
+  display: block;
+  color: #2b3f2c;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.companion-name span {
+  display: block;
+  color: #8b6c43;
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.companion-tag {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--c, #63cf5c);
+  color: #14261a;
+  font-size: 9.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.companion-card.is-off .companion-tag {
+  background: #d8ccb4;
+  color: #6b5b42;
+}
+
+.companion-desc {
+  margin: 5px 0 5px;
+  color: #5f5140;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.42;
+}
+
+.companion-aid {
+  padding: 5px 7px;
+  border: 1.5px solid rgba(160, 130, 80, 0.35);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.companion-aid-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.companion-aid-head b {
+  color: #1d5b3a;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.companion-aid-head span {
+  color: #9a7a3c;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.companion-aid p {
+  margin: 2px 0 0;
+  color: #5f5140;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.38;
+}
+
+.companion-join {
+  margin-top: 5px;
+  color: #9a6a1f;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.companion-join.is-done {
+  color: #1d6b45;
+}
+
+/* 手机横屏：伙伴卡片改为单列，避免文字挤压 */
+@media (max-height: 520px) and (orientation: landscape) {
+  .companions-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* -------------------------------------------------------------------------- 终章结局画面（4.0） */
+.overlay-ending {
+  z-index: 48;
+  padding: 16px;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(255, 228, 160, 0.32), transparent 56%),
+    linear-gradient(180deg, rgba(18, 12, 40, 0.94), rgba(34, 22, 66, 0.96) 58%, rgba(18, 12, 34, 0.97));
+  animation: endingFade 0.8s ease both;
+}
+
+.ending-rays {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: 720px;
+  height: 720px;
+  margin: -360px 0 0 -360px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(99, 207, 92, 0.16) 0deg 22deg,
+    transparent 22deg 45deg,
+    rgba(95, 200, 240, 0.16) 45deg 67deg,
+    transparent 67deg 90deg,
+    rgba(255, 138, 76, 0.16) 90deg 112deg,
+    transparent 112deg 135deg,
+    rgba(143, 211, 255, 0.16) 135deg 157deg,
+    transparent 157deg 180deg,
+    rgba(255, 209, 102, 0.16) 180deg 202deg,
+    transparent 202deg 225deg,
+    rgba(99, 207, 92, 0.16) 225deg 247deg,
+    transparent 247deg 270deg,
+    rgba(95, 200, 240, 0.16) 270deg 292deg,
+    transparent 292deg 315deg,
+    rgba(255, 138, 76, 0.16) 315deg 337deg,
+    transparent 337deg 360deg
+  );
+  animation: endingRays 26s linear infinite;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.panel-ending {
+  position: relative;
+  width: 720px;
+  max-width: 100%;
+  padding: 22px 34px 18px;
+  border: 3px solid #ffd166;
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 231, 160, 0.35), transparent 58%),
+    linear-gradient(180deg, #2a1d52 0%, #35255f 52%, #241845 100%);
+  box-shadow: 0 10px 0 #150c2c, 0 0 46px rgba(255, 210, 110, 0.3);
+  color: #fdf3dc;
+  text-align: center;
+  animation: endingPanelIn 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
+}
+
+.ending-kicker {
+  color: #ffd98a;
+  font-family: var(--font-pixel);
+  font-size: 9.5px;
+  letter-spacing: 2px;
+}
+
+.ending-title {
+  margin: 8px 0 2px;
+  color: #fff6da;
+  font-size: 35px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  text-shadow: 0 3px 0 #6b3fa0, 0 0 18px rgba(255, 220, 130, 0.55);
+}
+
+.ending-en {
+  margin: 0 0 10px;
+  color: #ffd166;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+}
+
+.ending-companions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ending-companion {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 11px;
+  border: 2px solid var(--c, #ffd166);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff6da;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.ending-companion small {
+  color: var(--c, #ffd166);
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  letter-spacing: 1px;
+}
+
+.ending-companion.is-joined {
+  background: color-mix(in srgb, var(--c, #ffd166) 26%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--c, #ffd166) 45%, transparent);
+}
+
+.ending-text {
+  margin: 0 auto 7px;
+  max-width: 600px;
+  color: #e9dcff;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.62;
+}
+
+.ending-now {
+  margin: 9px 0 12px;
+  color: #fff3c4;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 4px;
+  text-shadow: 0 0 14px rgba(255, 220, 130, 0.7);
+}
+
+.panel-ending .panel-actions {
+  justify-content: center;
+}
+
+.panel-ending .panel-actions .btn {
+  min-width: 150px;
+}
+
+@keyframes endingFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes endingRays {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes endingPanelIn {
+  0% { opacity: 0; transform: translateY(18px) scale(0.94); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-ending,
+  .ending-rays,
+  .panel-ending {
+    animation: none;
+  }
+}
+
+/* 手机横屏：结局面板紧凑排版 */
+@media (max-height: 520px) and (orientation: landscape) {
+  .panel-ending {
+    padding: 14px 22px 12px;
+  }
+  .ending-title {
+    margin-top: 4px;
+    font-size: 25px;
+  }
+  .ending-en {
+    margin-bottom: 6px;
+  }
+  .ending-text {
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  .ending-now {
+    margin: 5px 0 8px;
+    font-size: 14px;
+  }
+}

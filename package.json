@@ -1,8 +1,8 @@
 {
   "name": "dino-adventure",
   "private": true,
-  "version": "3.0.0",
-  "description": "Dino Adventure 3.0 PRIMORDIA 初生纪元 — 小恐龙的大冒险。一个用 Vite + Canvas 2D 制作的原创像素横版冒险游戏：四大世界、开场动画、四力共鸣与终章预留。",
+  "version": "4.0.0",
+  "description": "Dino Adventure 4.0 EON 归寂回响 — 小恐龙的大冒险。一个用 Vite + Canvas 2D 制作的原创像素横版冒险游戏：五大世界（含终章「生命源境」）、归寂之影 EON、伙伴同行、开场动画、四力共鸣与结局「归寂回响」。",
   "type": "module",
   "scripts": {
     "dev": "vite",

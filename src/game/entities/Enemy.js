@@ -60,7 +60,7 @@ export class Enemy {
       this.maxHp = def.hp;
       this.drop = def.drop ?? 1;
     } else if (this.type === 'boss') {
-      this.variant = def.variant === 'frost' ? 'frost' : def.variant === 'lava' ? 'lava' : def.variant === 'sky' ? 'sky' : 'moss';
+      this.variant = def.variant === 'frost' ? 'frost' : def.variant === 'lava' ? 'lava' : def.variant === 'sky' ? 'sky' : def.variant === 'eon' ? 'eon' : 'moss';
       this.attack = 'idle';
       this.telegraph = 0;
       this.attackTimer = 0;
@@ -132,6 +132,31 @@ export class Enemy {
         this.breathLeft = 0;
         this.breathTick = 0;
         this.flap = 0;
+      } else if (this.variant === 'eon') {
+        // 终章 Boss「归寂之影 EON」：悬浮在源核之心，四招循环（归寂坠击 → 归寂回响 → 归寂横扫 → 侵蚀领域），半血进入二阶段
+        this.x = def.x;
+        this.y = def.y;
+        this.w = def.w ?? 124;
+        this.h = def.h ?? 100;
+        this.minX = def.minX ?? 4000;
+        this.maxX = def.maxX ?? 4700;
+        this.maxHp = def.hp ?? 40;
+        this.hp = clamp(options.bossHp ?? def.hp ?? 40, 1, this.maxHp);
+        this.drop = def.drop ?? 20;
+        this.state = 'sleep';
+        this.timer = 0.6;
+        this.vx = 0;
+        this.vy = 0;
+        this.onGround = false;
+        this.wasJumping = false;
+        this.facing = -1;
+        this.shardTimer = 0;
+        this.volleyLeft = 0;
+        this.breathLeft = 0;
+        this.breathTick = 0;
+        this.flap = 0;
+        this.mode = 'hover'; // hover → slam（坠击中）→ recover（落地硬直）→ hover
+        this.slamVy = 0;
       } else {
         this.x = def.x;
         this.y = def.y;
@@ -244,6 +269,25 @@ export class Enemy {
       this.hurtTimer = 0;
       this.knockDir = 0;
       this.spark = 0;
+    } else if (this.type === 'echo') {
+      // 残响之灵：生命源境回廊里的归寂残响，悬浮游走，蓄力后吐出追踪的残响弹
+      this.w = 32;
+      this.h = 36;
+      this.cx = def.cx;
+      this.cy = def.cy;
+      this.range = def.range ?? 340;
+      this.cooldown = def.cooldown ?? 2.2;
+      this.timer = 0.9 + (this.phase % 1) * 0.8;
+      this.charge = 0;
+      this.chargeTime = 0.5;
+      this.hp = def.hp ?? 3;
+      this.maxHp = this.hp;
+      this.drop = def.drop ?? 3;
+      this.x = def.cx - this.w / 2;
+      this.y = def.cy - this.h / 2;
+      this.facing = -1;
+      this.hurtTimer = 0;
+      this.knockDir = 0;
     }
   }
 
@@ -268,14 +312,15 @@ export class Enemy {
     if (this.type === 'magma') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 4 };
     if (this.type === 'gale') return { x: this.x + 4, y: this.y + 3, w: this.w - 8, h: this.h - 6 };
     if (this.type === 'storm') return { x: this.x + 6, y: this.y + 4, w: this.w - 12, h: this.h - 6 };
+    if (this.type === 'echo') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 8 };
     return { x: this.x + 10, y: this.y + 6, w: this.w - 20, h: this.h - 8 };
   }
 
   wake() {
     if (this.type !== 'boss' || this.state !== 'sleep') return false;
     this.state = 'active';
-    this.timer = this.variant === 'lava' || this.variant === 'sky' ? 0.55 : 0.75;
-    this.onGround = true;
+    this.timer = this.variant === 'lava' || this.variant === 'sky' || this.variant === 'eon' ? 0.55 : 0.75;
+    this.onGround = this.variant !== 'eon';
     this.wasJumping = false;
     return true;
   }
@@ -305,7 +350,7 @@ export class Enemy {
         this.charge = 0;
         this.timer = Math.max(this.timer, 0.7);
       }
-    } else if (this.type === 'gale' || this.type === 'storm') {
+    } else if (this.type === 'gale' || this.type === 'storm' || this.type === 'echo') {
       this.hurtTimer = 0.2;
       this.knockDir = fromDir;
       if (this.charge > 0) {
@@ -554,6 +599,43 @@ export class Enemy {
       return;
     }
 
+    if (this.type === 'echo') {
+      // 残响之灵：悬浮游走 + 蓄力吐出残响弹
+      const worldW = game.level?.width || WORLD.width;
+      if (this.hurtTimer > 0) {
+        this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+        this.cx = clamp(this.cx + this.knockDir * 90 * dt, 60, worldW - 60);
+      }
+      const px = this.cx + Math.sin(this.animTime * 0.8 + this.phase) * (this.range * 0.28);
+      const py = this.cy + Math.sin(this.animTime * 1.6 + this.phase * 2) * 10;
+      this.x = px - this.w / 2;
+      this.y = py - this.h / 2;
+
+      const player = game.dino;
+      if (!player || game.state !== 'playing') return;
+      const dx = player.x + player.width / 2 - this.centerX;
+      const dy = player.y + player.height / 2 - this.centerY;
+      const inRange = Math.abs(dx) <= this.range && Math.abs(dy) < 240;
+      if (inRange) this.facing = dx >= 0 ? 1 : -1;
+      if (this.charge > 0) {
+        this.charge = Math.max(0, this.charge - dt);
+        if (this.charge === 0) {
+          if (inRange) game.spawnEnemyShard(this);
+          else this.timer = 0.6;
+        }
+      } else if (inRange) {
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          this.charge = this.chargeTime;
+          this.timer = this.cooldown;
+          game.onEchoCharge?.(this);
+        }
+      } else {
+        this.timer = Math.min(this.timer, 0.8);
+      }
+      return;
+    }
+
     if (this.type === 'boss') {
       if (this.state !== 'active') return;
       if (this.variant === 'frost') {
@@ -566,6 +648,10 @@ export class Enemy {
       }
       if (this.variant === 'sky') {
         this._updateSkyBoss(dt, game);
+        return;
+      }
+      if (this.variant === 'eon') {
+        this._updateEonBoss(dt, game);
         return;
       }
 
@@ -1037,6 +1123,135 @@ export class Enemy {
     }
   }
 
+  /** 终章 Boss「归寂之影 EON」：悬浮 / 坠击 / 横扫 / 弹幕 / 侵蚀领域的状态机。 */
+  _updateEonBoss(dt, game) {
+    const player = game.dino;
+    const p2 = this.hp <= this.maxHp / 2;
+    this.phase2 = p2;
+    this.flap += dt * (p2 ? 9 : 7);
+    const hoverBase = GROUND_TOP - this.h - (p2 ? 58 : 44);
+    const hoverTarget = hoverBase + Math.sin(this.animTime * 1.7) * 6;
+
+    // 归寂坠击：前摇结束后俯冲砸向地面
+    if (this.mode === 'slam') {
+      this.slamVy += 2900 * dt;
+      this.y += this.slamVy * dt;
+      if (this.slamTargetX !== undefined) {
+        const dir = clamp(this.slamTargetX - this.x, -1, 1);
+        this.x = clamp(this.x + dir * 320 * dt, this.minX, this.maxX);
+      }
+      const groundY = GROUND_TOP - this.h;
+      if (this.y >= groundY) {
+        this.y = groundY;
+        this.mode = 'recover';
+        this.attack = 'slam';
+        this.attackTimer = p2 ? 1.05 : 1.3; // 落地硬直 = 玩家的反击窗口
+        this.timer = p2 ? 0.85 : 1.1;
+        game.onBossLand?.(this);
+        game.onEonBossSlam?.(this);
+      }
+      return;
+    }
+
+    // 坠击落地后的硬直（贴地），结束后回到悬浮高度
+    if (this.mode === 'recover') {
+      this.attackTimer = Math.max(0, this.attackTimer - dt);
+      if (this.attackTimer <= 0) {
+        this.mode = 'hover';
+        this.attack = 'idle';
+      }
+      return;
+    }
+
+    // 归寂横扫：前摇结束后贴地横冲，撞墙或冲完进入硬直
+    if (this.attack === 'strike' && this.telegraph <= 0) {
+      this.attackTimer -= dt;
+      this.x = clamp(this.x + this.vx * dt, this.minX, this.maxX);
+      this.y += (GROUND_TOP - this.h - 8 - this.y) * Math.min(1, dt * 9);
+      const atWall = (this.vx > 0 && this.x >= this.maxX) || (this.vx < 0 && this.x <= this.minX);
+      if (atWall || this.attackTimer <= 0) {
+        this.vx = 0;
+        this.attack = 'stun';
+        this.stunTimer = p2 ? 0.72 : 0.96;
+        this.timer = p2 ? 0.82 : 1.06;
+        if (atWall) {
+          game.camera.addShake?.(9, 0.26);
+          game.onEonBossWallCrash?.(this);
+        }
+      }
+      return;
+    }
+
+    // 悬浮：平滑回到悬浮高度并缓慢横向漂移
+    if (this.mode === 'hover') {
+      this.y += (hoverTarget - this.y) * Math.min(1, dt * (this.y > hoverTarget ? 7 : 4));
+      if (this.stunTimer <= 0 && this.attack === 'idle') {
+        this.x = clamp(this.x + Math.sin(this.animTime * 0.7 + this.phase) * 26 * dt, this.minX, this.maxX);
+      }
+    }
+
+    // 前摇
+    if (this.telegraph > 0) {
+      this.telegraph = Math.max(0, this.telegraph - dt);
+      if (player && this.attack !== 'field') {
+        this.facing = player.x + player.width / 2 >= this.centerX ? 1 : -1;
+      }
+      if (this.telegraph > 0) return;
+      if (this.attack === 'slam') {
+        this.mode = 'slam';
+        this.slamVy = 120;
+        this.slamTargetX = player ? clamp(player.x + player.width / 2 - this.w / 2, this.minX, this.maxX) : this.x;
+        game.onEonBossDive?.(this);
+      } else if (this.attack === 'strike') {
+        this.vx = this.facing * (p2 ? 440 : 380);
+        this.attackTimer = 0.95;
+        game.onEonBossStrike?.(this);
+      } else if (this.attack === 'burst') {
+        game.onEonBossBurst?.(this);
+        this.attackTimer = p2 ? 0.62 : 0.82;
+        this.timer = p2 ? 0.8 : 1.06;
+      } else if (this.attack === 'field') {
+        game.onEonBossField?.(this);
+        this.attackTimer = p2 ? 0.62 : 0.82;
+        this.timer = p2 ? 0.8 : 1.06;
+      }
+      return;
+    }
+
+    // 归寂回响 / 侵蚀领域施放后的收势
+    if ((this.attack === 'burst' || this.attack === 'field') && this.attackTimer > 0) {
+      this.attackTimer = Math.max(0, this.attackTimer - dt);
+      if (this.attackTimer === 0) this.attack = 'idle';
+      return;
+    }
+
+    // 硬直（横扫撞墙后）
+    if (this.stunTimer > 0) {
+      this.stunTimer = Math.max(0, this.stunTimer - dt);
+      if (this.stunTimer === 0) this.attack = 'idle';
+      return;
+    }
+
+    // 出招循环：一阶段四招；二阶段提速并插入额外的归寂回响与横扫
+    this.timer -= dt;
+    if (this.timer <= 0 && player) {
+      const dx = player.x + player.width / 2 - this.centerX;
+      this.facing = dx >= 0 ? 1 : -1;
+      const cycle = p2
+        ? ['slam', 'burst', 'strike', 'burst', 'field', 'strike']
+        : ['slam', 'burst', 'strike', 'field'];
+      const pick = cycle[this.attackIndex % cycle.length];
+      this.attackIndex += 1;
+      this.attack = pick;
+      this.mode = 'hover';
+      if (pick === 'slam') this.telegraph = p2 ? 0.42 : 0.52;
+      else if (pick === 'burst') this.telegraph = p2 ? 0.4 : 0.5;
+      else if (pick === 'strike') this.telegraph = p2 ? 0.4 : 0.48;
+      else this.telegraph = p2 ? 0.46 : 0.56;
+      game.onEonBossTelegraph?.(this, pick);
+    }
+  }
+
   draw(ctx, time) {
     if (!this.alive) return;
     if (this.type === 'slime') this._drawSlime(ctx);
@@ -1046,10 +1261,12 @@ export class Enemy {
     else if (this.type === 'magma') this._drawMagma(ctx, time);
     else if (this.type === 'gale') this._drawGale(ctx, time);
     else if (this.type === 'storm') this._drawStorm(ctx, time);
+    else if (this.type === 'echo') this._drawEcho(ctx, time);
     else if (this.type === 'boss') {
       if (this.variant === 'frost') this._drawFrostBoss(ctx, time);
       else if (this.variant === 'lava') this._drawLavaBoss(ctx, time);
       else if (this.variant === 'sky') this._drawSkyBoss(ctx, time);
+      else if (this.variant === 'eon') this._drawEonBoss(ctx, time);
       else this._drawBoss(ctx, time);
     }
   }
@@ -1858,6 +2075,352 @@ export class Enemy {
       ctx.fillText('Z', cx + 64, this.y - 2 + drift * 0.6);
       ctx.restore();
     }
+  }
+
+  /** 终章 Boss「归寂之影 EON」：源核的反面 —— 紫黑暗影披风 + 裂纹面具 + 胸前被撕裂的四色源核。 */
+  _drawEonBoss(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const footY = this.y + this.h;
+    const flash = this.hurtFlash > 0;
+    const p2 = this.phase2;
+    const awake = this.state === 'active';
+    const tele = this.telegraph > 0;
+    const falling = this.mode === 'slam';
+    const striking = this.attack === 'strike' && this.telegraph <= 0;
+    const stunned = awake && !tele && (this.mode === 'recover' || this.stunTimer > 0);
+    const casting = tele;
+    const C = flash
+      ? { cloak: '#ffffff', dark: '#ffffff', light: '#ffffff', trim: '#ffffff', trimLight: '#ffffff', mask: '#ffffff', maskDark: '#ffffff', eye: '#ffffff' }
+      : {
+          cloak: p2 ? '#22133a' : '#2a1a44',
+          dark: p2 ? '#120a22' : '#170d28',
+          light: p2 ? '#4b2c7c' : '#3d2868',
+          trim: p2 ? '#ff9a5c' : '#d1a94e',
+          trimLight: p2 ? '#ffd9b0' : '#ffeab0',
+          mask: p2 ? '#ece0e6' : '#f1e8d8',
+          maskDark: p2 ? '#a892a8' : '#b6a8b8',
+          eye: p2 ? '#ff6a4a' : '#ffd166',
+        };
+
+    // 地面投影
+    ctx.fillStyle = 'rgba(10, 6, 22, 0.32)';
+    ctx.beginPath();
+    ctx.ellipse(cx, GROUND_TOP + 2, falling ? 40 : 50, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 二阶段 / 蓄力光环
+    if (awake && (p2 || tele)) {
+      const aura = (p2 ? 0.2 : 0.12) + 0.07 * Math.sin(time * 6) + (tele ? 0.1 : 0);
+      const g = ctx.createRadialGradient(cx, footY - 52, 8, cx, footY - 52, 96);
+      g.addColorStop(0, `rgba(201,160,255,${(aura + 0.1).toFixed(3)})`);
+      g.addColorStop(0.55, p2 ? `rgba(255,120,90,${aura.toFixed(3)})` : `rgba(138,99,214,${aura.toFixed(3)})`);
+      g.addColorStop(1, 'rgba(120,80,200,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - 100, footY - 156, 200, 164);
+    }
+    // 蓄力时环绕的虚空电弧
+    if (casting) {
+      ctx.save();
+      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(time * 22);
+      ctx.strokeStyle = p2 ? '#ffb08a' : '#d8c2ff';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i += 1) {
+        const a = time * 8 + i * 1.6;
+        const r = 58 + Math.sin(a * 1.6) * 10;
+        const x1 = cx + Math.cos(a) * r;
+        const y1 = footY - 56 + Math.sin(a) * r * 0.72;
+        const a2 = a + 0.26;
+        const x2 = cx + Math.cos(a2) * (r + 12);
+        const y2 = footY - 56 + Math.sin(a2) * (r + 12) * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(x1), Math.round(y1));
+        ctx.lineTo(Math.round((x1 + x2) / 2 + Math.sin(time * 30 + i) * 5), Math.round((y1 + y2) / 2));
+        ctx.lineTo(Math.round(x2), Math.round(y2));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 坠击的地面预警环
+    if ((tele && this.attack === 'slam') || falling) {
+      const k = falling ? 1 : Math.min(1, 1 - this.telegraph / (p2 ? 0.42 : 0.52));
+      const ringX = falling && this.slamTargetX !== undefined ? this.slamTargetX + this.w / 2 : cx;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.45 * k;
+      ctx.strokeStyle = p2 ? '#ff9a6a' : '#d8c2ff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(ringX, GROUND_TOP + 1, 60 + k * 22, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (striking) {
+      ctx.fillStyle = 'rgba(201, 160, 255, 0.5)';
+      for (let i = 0; i < 5; i += 1) {
+        const ly = footY - 16 - i * 16;
+        const len = 34 + i * 8;
+        const lx = cx - this.facing * (52 + i * 10);
+        ctx.fillRect(Math.round(lx - len / 2), Math.round(ly), len, 3);
+      }
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(footY));
+    ctx.scale(this.facing, 1);
+
+    const bob = Math.sin(time * 2.1) * 1.6;
+    const shake = tele ? Math.sin(time * 34) * 1.4 : 0;
+    const crouch = stunned ? 0.9 : tele ? 0.97 : 1;
+    ctx.translate(shake, bob);
+    ctx.scale(1, crouch);
+
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color || C.cloak;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+    const tri = (pts, color) => {
+      ctx.fillStyle = color || C.cloak;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    // 影须（披风下摆垂落的暗紫触须）
+    for (let i = 0; i < 5; i += 1) {
+      const tx = -34 + i * 17 + Math.sin(time * 3 + i * 1.3) * 5;
+      const len = 14 + (i % 2 ? 12 : 4) + Math.sin(time * 4 + i) * 3;
+      R(tx, 2, 5, len, i % 2 ? 'rgba(138,99,214,0.55)' : 'rgba(90,60,160,0.6)');
+      R(tx + 1, 2 + len, 3, 5, 'rgba(201,160,255,0.4)');
+    }
+
+    // 披风主体（层叠的暗影轮廓）
+    tri([[-30, -92], [-64, -66], [-42, -52]], C.dark);
+    tri([[30, -92], [64, -66], [42, -52]], C.dark);
+    R(-28, -94, 56, 20, C.light);
+    R(-38, -80, 76, 26, C.cloak);
+    R(-48, -56, 96, 30, C.cloak);
+    R(-42, -28, 84, 22, C.dark);
+    R(-30, -8, 60, 10, C.dark);
+    // 披风下摆锯齿
+    for (let i = 0; i < 5; i += 1) tri([[-34 + i * 16, -2], [-26 + i * 16, 8], [-18 + i * 16, -2]], C.dark);
+    // 肩甲与金边
+    R(-42, -84, 22, 10, C.light);
+    R(20, -84, 22, 10, C.light);
+    R(-44, -78, 88, 4, C.trim);
+    tri([[-44, -84], [-64, -98], [-38, -74]], C.light);
+    tri([[44, -84], [64, -98], [38, -74]], C.light);
+    R(-60, -100, 10, 6, C.trim);
+    R(50, -100, 10, 6, C.trim);
+    // 披风竖纹
+    R(-18, -56, 3, 34, C.light);
+    R(14, -56, 3, 34, C.light);
+    R(-6, -56, 3, 28, C.light);
+
+    // 手臂（前摇时抬起）
+    const armLift = tele ? -22 : stunned ? 10 : 0;
+    R(-58, -56 + armLift * 0.6, 14, 38, C.light);
+    R(-62, -20 + armLift * 0.6, 22, 9, C.trim);
+    R(-64, -12 + armLift * 0.6, 6, 5, C.trimLight);
+    R(44, -56 + armLift, 14, 38, C.light);
+    R(42, -20 + armLift, 22, 9, C.trim);
+    R(58, -12 + armLift, 6, 5, C.trimLight);
+
+    // 胸前的四色源核（EON 的核心是被撕裂的源核）
+    const corePulse = tele ? 1 : 0.6 + 0.22 * Math.sin(time * 4);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, 0.32 + corePulse * 0.5);
+    ctx.fillStyle = p2 ? '#ff8a5c' : '#c9a0ff';
+    ctx.beginPath();
+    ctx.arc(0, -44, tele ? 22 : 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = C.dark;
+    ctx.beginPath();
+    ctx.arc(0, -44, 14, 0, Math.PI * 2);
+    ctx.fill();
+    const quad = p2 && tele ? ['#ff8a5c', '#ffd166', '#c9a0ff', '#ff9a6a'] : ['#63cf5c', '#5fc8f0', '#ff8a4c', '#8fd3ff'];
+    const qr = tele ? 11 : 9 + Math.sin(time * 3) * 1;
+    for (let i = 0; i < 4; i += 1) {
+      ctx.fillStyle = flash ? '#ffffff' : quad[i];
+      ctx.beginPath();
+      ctx.moveTo(0, -44);
+      ctx.arc(0, -44, qr, -Math.PI / 2 + i * (Math.PI / 2), -Math.PI / 2 + (i + 1) * (Math.PI / 2));
+      ctx.closePath();
+      ctx.fill();
+    }
+    // 源核上的裂纹
+    ctx.strokeStyle = p2 ? '#2a1030' : '#1c1030';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-8, -50);
+    ctx.lineTo(-1, -44);
+    ctx.lineTo(-6, -37);
+    ctx.moveTo(3, -52);
+    ctx.lineTo(1, -45);
+    ctx.lineTo(8, -40);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-2, -46, 3, 3);
+
+    // 面具（裂纹白骨色）
+    R(-18, -92, 36, 36, C.mask);
+    R(-22, -86, 44, 24, C.mask);
+    R(-16, -58, 32, 4, C.maskDark);
+    R(-18, -92, 36, 3, C.maskDark);
+    // 面具裂纹
+    R(-20, -78, 3, 10, C.maskDark);
+    R(15, -72, 3, 8, C.maskDark);
+    R(-6, -90, 2, 8, C.maskDark);
+    // 眼窝与眼睛
+    R(-15, -78, 12, 8, C.dark);
+    R(3, -78, 12, 8, C.dark);
+    if (!awake) {
+      R(-13, -74, 8, 2, C.maskDark);
+      R(5, -74, 8, 2, C.maskDark);
+    } else if (stunned) {
+      // 眩晕眼：×
+      R(-12, -76, 2, 2, C.eye);
+      R(-10, -74, 2, 2, C.eye);
+      R(-8, -76, 2, 2, C.eye);
+      R(-10, -78, 2, 2, C.eye);
+      R(6, -76, 2, 2, C.eye);
+      R(8, -74, 2, 2, C.eye);
+      R(10, -76, 2, 2, C.eye);
+      R(8, -78, 2, 2, C.eye);
+    } else {
+      if (tele || p2) {
+        ctx.save();
+        ctx.globalAlpha = 0.35 + 0.25 * Math.sin(time * 14);
+        ctx.fillStyle = C.eye;
+        ctx.fillRect(-16, -80, 14, 12);
+        ctx.fillRect(2, -80, 14, 12);
+        ctx.restore();
+      }
+      R(-13, -76, 8, 4, C.eye);
+      R(5, -76, 8, 4, C.eye);
+      R(-11, -76, 2, 2, '#ffffff');
+      R(7, -76, 2, 2, '#ffffff');
+    }
+    // 面具额心的菱形印记
+    tri([[0, -96], [5, -90], [0, -84], [-5, -90]], flash ? '#ffffff' : tele || p2 ? C.eye : '#c9a0ff');
+
+    // 悬浮的王冠碎晶（随呼吸上下浮动）
+    const crownBob = Math.sin(time * 2.4) * 3 + (tele ? -6 : 0);
+    for (let i = 0; i < 5; i += 1) {
+      const hgt = i === 2 ? 18 : i % 2 === 0 ? 11 : 14;
+      const sx = -28 + i * 14 + Math.sin(time * 1.8 + i * 1.4) * 2;
+      const sy = -118 - hgt + crownBob + (i === 2 ? -4 : 0);
+      tri([[sx, sy], [sx + 6, sy + hgt * 0.5], [sx + 3, sy + hgt], [sx - 3, sy + hgt], [sx - 6, sy + hgt * 0.5]], flash ? '#ffffff' : i === 2 ? C.trimLight : C.trim);
+      ctx.fillStyle = p2 ? 'rgba(255,138,92,0.8)' : 'rgba(201,160,255,0.8)';
+      ctx.fillRect(Math.round(sx - 1), Math.round(sy + hgt * 0.42), 3, 3);
+    }
+
+    // 受击白闪
+    if (flash) {
+      ctx.globalAlpha = 0.3;
+      R(-46, -104, 92, 110, '#ffffff');
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+
+    // 硬直眩晕星
+    if (stunned) {
+      for (let i = 0; i < 3; i += 1) {
+        const a = time * 4.2 + (i * Math.PI * 2) / 3;
+        ctx.fillStyle = '#ffe27a';
+        ctx.fillRect(Math.round(cx - 8 + Math.cos(a) * 30), Math.round(footY - 124 + Math.sin(a) * 6), 4, 4);
+      }
+    }
+    // 沉睡时的 Zzz
+    if (!awake) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(226, 210, 255, 0.78)';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 15px "Courier New", monospace';
+      const drift = Math.sin(time * 1.5) * 3;
+      ctx.fillText('z', cx + 52, this.y + 22 + drift * 0.4);
+      ctx.font = 'bold 20px "Courier New", monospace';
+      ctx.fillText('Z', cx + 66, this.y + 4 + drift * 0.6);
+      ctx.restore();
+    }
+  }
+
+  /** 残响之灵：淡紫金调的归寂残响，胸口是一枚闪烁四色光芒的碎晶；蓄力时核心高亮。 */
+  _drawEcho(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const cy = this.y + this.h / 2;
+    const flash = this.hurtFlash > 0;
+    const charging = this.charge > 0;
+    const k = charging ? 1 - this.charge / this.chargeTime : 0;
+    const C = flash
+      ? { body: '#ffffff', light: '#ffffff', dark: '#ffffff', core: '#ffffff', eye: '#ffffff', tail: 'rgba(255,255,255,0.7)' }
+      : { body: '#b79be8', light: '#e8dcff', dark: '#5a3a8c', core: '#ffd166', eye: '#1c1030', tail: 'rgba(150,110,230,0.55)' };
+    const bob = Math.sin(time * 2.2 + this.phase) * 2;
+    const y = cy + bob;
+    // 光晕
+    const halo = ctx.createRadialGradient(cx, y, 2, cx, y, charging ? 34 : 24);
+    halo.addColorStop(0, charging ? 'rgba(255,220,150,0.5)' : 'rgba(201,160,255,0.34)');
+    halo.addColorStop(1, 'rgba(150,110,230,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - 36, y - 36, 72, 72);
+    // 尾焰（向下飘散的残响）
+    for (let i = 0; i < 3; i += 1) {
+      const p = ((time * 1.6 + i * 0.33 + this.phase) % 1 + 1) % 1;
+      const tx = cx - this.facing * 2 + Math.sin(time * 5 + i * 1.7) * 5;
+      const ty = y + 10 + p * 16;
+      ctx.fillStyle = i % 2 ? C.tail : 'rgba(255,209,102,0.45)';
+      ctx.fillRect(Math.round(tx - 6 + i * 4 - p * 4), Math.round(ty), Math.max(2, 6 - i * 2), 4);
+    }
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(y));
+    ctx.scale(this.facing, 1);
+    const R = (x, yy, w, h, color) => {
+      ctx.fillStyle = color || C.body;
+      ctx.fillRect(Math.round(x), Math.round(yy), Math.round(w), Math.round(h));
+    };
+    // 兜帽般的躯干
+    R(-11, -12, 22, 18, C.body);
+    R(-9, -16, 18, 6, C.light);
+    R(-13, -6, 26, 8, C.dark);
+    R(-8, 4, 16, 6, C.dark);
+    // 两侧的残响飘带
+    for (let i = 0; i < 2; i += 1) {
+      const sway = Math.sin(time * 4 + i * 2 + this.phase) * 3;
+      R(-18 + i * 34 + sway, -4, 5, 14, i === 0 ? C.light : C.body);
+      R(-20 + i * 36 + sway * 1.2, 8, 4, 7, C.tail);
+    }
+    // 额前碎晶（四色闪动）
+    const gem = ['#63cf5c', '#5fc8f0', '#ff8a4c', '#8fd3ff'][Math.floor((time * 3 + this.phase) % 4)];
+    R(-2, -20, 4, 6, flash ? '#ffffff' : gem);
+    // 核心
+    const r = charging ? 6 + k * 2 : 4.5 + Math.sin(time * 4 + this.phase) * 0.7;
+    ctx.fillStyle = C.dark;
+    ctx.beginPath();
+    ctx.arc(0, -1, r + 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = charging ? '#fff0b8' : C.core;
+    ctx.beginPath();
+    ctx.arc(0, -1, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-1, -3, 2, 2);
+    // 眼睛
+    R(-7, -10, 4, 3, charging || flash ? '#ffd166' : C.eye);
+    R(3, -10, 4, 3, charging || flash ? '#ffd166' : C.eye);
+    if (charging) {
+      // 蓄力时身前凝聚的残响弹
+      R(10, -6, 5, 5, 'rgba(255,240,184,0.95)');
+      R(11, -5, 3, 3, '#b28cff');
+    }
+    ctx.restore();
+    // 环绕的残响圈
+    const ring = charging ? 1 : 0.7;
+    ctx.strokeStyle = `rgba(201,160,255,${(0.28 + 0.22 * Math.sin(time * 5 + this.phase)).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, y + 6, 18 * ring, 5 * ring, Math.sin(time + this.phase) * 0.3, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   /** 风灵：半透明的青白风精，身姿轻盈；蓄力时身前凝聚风球。 */

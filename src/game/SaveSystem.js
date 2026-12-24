@@ -9,7 +9,8 @@ import {
   SAVE_KEY,
 } from './config.js';
 
-const LEVEL_RECORD_IDS = ['forest', 'ice', 'volcano', 'sky'];
+const LEVEL_RECORD_IDS = ['forest', 'ice', 'volcano', 'sky', 'genesis'];
+const COMPANION_IDS = ['moss', 'frost', 'ember', 'aeri'];
 const MAX_EVO = 3;
 const MAX_UPGRADE_LEVEL = 2;
 const BOSS_HP_CAP = 40;
@@ -28,11 +29,15 @@ export function createDefaultSave() {
       ice: { cleared: false, best: null, stars: 0 },
       volcano: { cleared: false, best: null, stars: 0 },
       sky: { cleared: false, best: null, stars: 0 },
+      genesis: { cleared: false, best: null, stars: 0 },
     },
     // 2.2：序章故事是否已观看（首次进入首页时播放一次）
     storySeen: false,
     // 3.0：开场动画（创世源核 → 四力 → 枯寂 → 豆豆诞生）是否已播放；可从「故事」重播
     openingSeen: false,
+    // 4.0：伙伴同行（苔苔 / 霜霜 / 焰焰 / 云云，通关对应世界后加入）与终章结局是否已观看
+    companions: [],
+    endingSeen: false,
     // 2.1 成长系统：金币钱包、进化等级、金币升级、收藏徽章与敌人图鉴
     wallet: 0,
     evo: 1,
@@ -115,7 +120,7 @@ function sanitizeRun(raw) {
   const defeated = stringList(raw.defeated);
   // 果实数量以实际已收集的果实编号为准，避免极端脏数据造成 HUD 与地图不一致。
   const fruitCount = Math.min(FRUIT_TOTAL, collected.filter((id) => id.startsWith('fruit_')).length);
-  const levelId = ['ice', 'volcano', 'sky'].includes(raw.levelId) ? raw.levelId : 'forest';
+  const levelId = ['ice', 'volcano', 'sky', 'genesis'].includes(raw.levelId) ? raw.levelId : 'forest';
   const crystals = stringList(raw.crystals, 16);
 
   return {
@@ -203,6 +208,9 @@ export function sanitizeSave(raw) {
       raw.openingSeen === undefined
         ? Boolean(raw.storySeen || raw.best || raw.completed || raw.run || (raw.stats && (raw.stats.runsStarted || raw.stats.wins)))
         : Boolean(raw.openingSeen),
+    // 4.0 伙伴与结局：老存档（3.0 及更早）没有这两个字段时安全补全为默认值
+    companions: stringList(raw.companions, 8).filter((id) => COMPANION_IDS.includes(id)),
+    endingSeen: Boolean(raw.endingSeen),
     run: sanitizeRun(raw.run),
   };
 }

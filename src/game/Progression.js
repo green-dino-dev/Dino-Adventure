@@ -5,8 +5,8 @@ export const MAX_EVO = 3;
 
 /**
  * 3.0 世界观 Canon：PRIMORDIA 初生纪元 · 创世源核释放的四种原初之力
- * 对应四大生态世界（VERDANTIA / GLACIERA / IGNISIA / AETHERIA）与预留的终章「生命源境」。
- * 未开放的终章如实标记为 wip，不伪造可玩内容。
+ * 对应四大生态世界（VERDANTIA / GLACIERA / IGNISIA / AETHERIA）与终章「生命源境」。
+ * 4.0 起终章「生命源境」正式开放：通关四大世界后解锁，直面归寂之影 EON。
  */
 export const WORLDS = Object.freeze([
   {
@@ -77,12 +77,12 @@ export const WORLDS = Object.freeze([
     en: 'GENESIS SANCTUARY',
     force: '共生',
     theme: '联结 · 重生',
-    desc: '寂静之门后，四种原初之力交汇于生命源核。重建自然联结、唤醒生命循环的终极旅程，将在后续大型更新中开启。',
-    levelName: null,
-    levelId: null,
-    status: 'wip',
+    desc: '穿过寂静回廊与回响之径，在生命源核前直面归寂之影 EON，与四位伙伴一起让四力重归循环，完成生命最伟大的进化。',
+    levelName: '生命源境',
+    levelId: 'genesis',
+    status: 'ready',
     tint: '#ffd166',
-    unlock: { type: 'wip', text: '终章 · 后续大型更新开放' },
+    unlock: { type: 'level', levelId: 'sky', text: '通关苍穹之境后解锁' },
   },
 ]);
 
@@ -145,6 +145,7 @@ export function isWorldUnlocked(save, worldId) {
   }
   if (world.id === 'volcano') return isLevelCleared(save, 'ice');
   if (world.id === 'sky') return isLevelCleared(save, 'volcano');
+  if (world.id === 'genesis') return isLevelCleared(save, 'sky');
   return false;
 }
 
@@ -154,23 +155,25 @@ export function isLevelUnlocked(save, levelId) {
   return isWorldUnlocked(save, world.id);
 }
 
-/** 首页「开始冒险」与继续冒险的默认目标关卡：按顺序推进，全部通关后停留在最后一关。 */
+/** 首页「开始冒险」与继续冒险的默认目标关卡：按顺序推进，全部通关后停留在终章。 */
 export function currentAdventureLevel(save) {
   if (!isLevelCleared(save, 'forest')) return 'forest';
   if (!isLevelCleared(save, 'ice')) return 'ice';
   if (!isLevelCleared(save, 'volcano')) return 'volcano';
-  return 'sky';
+  if (!isLevelCleared(save, 'sky')) return 'sky';
+  return 'genesis';
 }
 
 export function nextLevelId(levelId) {
   if (levelId === 'forest') return 'ice';
   if (levelId === 'ice') return 'volcano';
   if (levelId === 'volcano') return 'sky';
+  if (levelId === 'sky') return 'genesis';
   return null;
 }
 
 export function unlockedLevelIds(save) {
-  return ['forest', 'ice', 'volcano', 'sky'].filter((id) => isLevelUnlocked(save, id));
+  return ['forest', 'ice', 'volcano', 'sky', 'genesis'].filter((id) => isLevelUnlocked(save, id));
 }
 
 // ------------------------------------------------------------------ 进化与技能
@@ -406,6 +409,8 @@ export const ENEMY_CODEX = Object.freeze([
   { id: 'gale', name: '风灵', desc: '乘着气流飘行的天空精灵，靠近后会射出两道追踪风刃。' },
   { id: 'storm', name: '雷云', desc: '悬停在云海间的雷暴云，蓄力后会在你头顶劈下闪电。' },
   { id: 'boss_sky', name: '苍穹巨鹏', desc: '第四章 Boss：俯冲、羽刃、飓风冲锋、雷击与旋风。' },
+  { id: 'echo', name: '残响之灵', desc: '游荡在生命源境回廊里的归寂残响，蓄力后吐出追踪的残响弹。' },
+  { id: 'boss_eon', name: '归寂之影 · EON', desc: '终章 Boss：归寂坠击、归寂回响、归寂横扫与侵蚀领域；半血后进入二阶段。' },
 ]);
 
 export const BADGES = Object.freeze([
@@ -418,6 +423,8 @@ export const BADGES = Object.freeze([
   { id: 'volcano_clear', name: '熔心征服者', desc: '击败熔岩巨龙，通关远古火山。' },
   { id: 'sky_clear', name: '苍穹征服者', desc: '击败苍穹巨鹏，通关苍穹之境。' },
   { id: 'four_forces', name: '四力共鸣', desc: '通关四大世界，让生命循环重新流动。' },
+  { id: 'all_companions', name: '伙伴同行', desc: '苔苔、霜霜、焰焰、云云四位伙伴全部加入队伍。' },
+  { id: 'genesis_clear', name: '归寂回响', desc: '直面归寂之影 EON，通关终章「生命源境」。' },
 ]);
 
 export function hasBadge(save, id) {
@@ -431,10 +438,10 @@ export function hasCodexEntry(save, id) {
 // ------------------------------------------------------------------ 通关奖励
 
 export const REWARDS = Object.freeze({
-  clearBonus: { forest: 40, ice: 60, volcano: 90, sky: 120 },
+  clearBonus: { forest: 40, ice: 60, volcano: 90, sky: 120, genesis: 180 },
   starBonus: 15,
   firstClearBonus: 30,
-  parTime: { forest: 120, ice: 180, volcano: 240, sky: 300 },
+  parTime: { forest: 120, ice: 180, volcano: 240, sky: 300, genesis: 360 },
 });
 
 /**
@@ -442,7 +449,7 @@ export const REWARDS = Object.freeze({
  * 传入的 save 应为“通关结算前”的状态。
  */
 export function computeVictoryRewards(save, result = {}) {
-  const levelId = ['ice', 'volcano', 'sky'].includes(result.levelId) ? result.levelId : 'forest';
+  const levelId = ['ice', 'volcano', 'sky', 'genesis'].includes(result.levelId) ? result.levelId : 'forest';
   const levelDef = { parTime: REWARDS.parTime[levelId] };
   const fruits = Math.max(0, Math.round(Number(result.fruits) || 0));
   const fruitTotal = Math.max(1, Math.round(Number(result.fruitTotal) || 8));
@@ -478,9 +485,13 @@ export function computeVictoryRewards(save, result = {}) {
   const volcanoDone = levelId === 'volcano' ? true : isLevelCleared(save, 'volcano');
   const skyDone = levelId === 'sky' ? true : isLevelCleared(save, 'sky');
   if (forestDone && iceDone && volcanoDone && skyDone) award('four_forces');
+  // 四位伙伴分别在通关森林 / 冰洞 / 火山 / 天空后加入；四界皆通即「伙伴同行」
+  const companionsAll = [forestDone, iceDone, volcanoDone, skyDone].every(Boolean);
+  if (companionsAll) award('all_companions');
+  if (levelId === 'genesis') award('genesis_clear');
 
   const next = nextLevelId(levelId);
-  // 每章通关后，下一章的解锁条件正好由本次通关满足（森林→冰洞、冰洞→火山、火山→天空）
+  // 每章通关后，下一章的解锁条件正好由本次通关满足（森林→冰洞、冰洞→火山、火山→天空、天空→终章）
   const nextUnlocked = Boolean(next);
 
   return {

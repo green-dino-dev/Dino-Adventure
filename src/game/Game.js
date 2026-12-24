@@ -19,8 +19,17 @@ import {
   computeVictoryRewards,
   getPlayerMods,
   isLevelUnlocked,
+  isLevelCleared,
   getWorldByLevel,
 } from './Progression.js';
+import {
+  COMPANION_IDS,
+  COMPANION_SLOTS,
+  companionForWorld,
+  getCompanionDef,
+  hasCompanion,
+  joinedCompanionIds,
+} from './Companions.js';
 import { Dinosaur } from './entities/Dinosaur.js';
 import { Enemy } from './entities/Enemy.js';
 import { Projectile } from './entities/Projectile.js';
@@ -43,6 +52,14 @@ const VOLCANO_DUST_COLORS = ['#6b4a44', '#4a2a2a', '#c98a5a'];
 const WIND_COLORS = ['#d8fbff', '#7fe3ff', '#ffffff', '#ffe9a8'];
 const SKY_DUST_COLORS = ['#eef8ff', '#cfe8fb', '#ffffff'];
 const THUNDER_COLORS = ['#fff8c4', '#ffe27a', '#c9c2ff', '#ffffff'];
+// 4.0 终章「生命源境」：归寂之影的暗金紫黑、残响之灵的淡紫与伙伴助力的四色粒子
+const VOID_COLORS = ['#c9a0ff', '#ffd166', '#8a63d6', '#ffffff'];
+const ECHO_COLORS = ['#b79be8', '#ffd166', '#e8dcff', '#5a3a8c'];
+const EROSION_COLORS = ['#c9a0ff', '#6b3fb0', '#2a1a44', '#ffe6a8'];
+const HEAL_COLORS = ['#b6f5a8', '#63cf5c', '#ffffff'];
+const SHIELD_AID_COLORS = ['#d5f4ff', '#5fc8f0', '#ffffff'];
+const EMBER_AID_COLORS = ['#ff8a4c', '#ffe1a1', '#fff3c4'];
+const GENESIS_DUST_COLORS = ['#e6dcc4', '#c9b9e0', '#8a6a9a'];
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
@@ -85,6 +102,8 @@ export class Game {
     this.levelId = DEFAULT_LEVEL_ID;
     this.levelDef = getLevelDef(DEFAULT_LEVEL_ID);
     this.worldWidth = WORLD.width;
+    // 4.0：启动时即按通关进度补齐伙伴（兼容 3.0 老存档：已通关世界对应的伙伴自动加入队伍）
+    this._syncCompanions();
 
     // 2.1 成长系统：由存档推导出的能力（最大生命 / 冲刺冷却 / 吐息伤害 / 滑翔 / 护盾）
     this.mods = getPlayerMods(this.save);
@@ -112,6 +131,12 @@ export class Game {
     this.shockwaves = [];
     this.enemyProjectiles = [];
     this.hitStop = 0;
+
+    // 4.0 终章：同行的伙伴、伙伴助力计时与余烬弹；maxJumps 由云云的「风之托举」提升为 3
+    this.activeCompanions = [];
+    this.companionTimers = {};
+    this.companionBolts = [];
+    this.maxJumps = 2;
 
     this.dyingTimer = 0;
     this.victoryTimer = 0;
@@ -226,6 +251,24 @@ export class Game {
     return true;
   }
 
+  /**
+   * 4.0：按通关进度补齐伙伴（兼容 3.0 老存档：已通关某世界但尚未记录伙伴时自动加入）。
+   * 伙伴在通关对应世界后加入队伍：森林→苔苔、冰洞→霜霜、火山→焰焰、天空→云云。
+   */
+  _syncCompanions() {
+    if (!Array.isArray(this.save.companions)) this.save.companions = [];
+    const added = [];
+    for (const worldId of ['forest', 'ice', 'volcano', 'sky']) {
+      const comp = companionForWorld(worldId);
+      if (!comp) continue;
+      if (!this.save.companions.includes(comp.id) && isLevelCleared(this.save, worldId)) {
+        this.save.companions.push(comp.id);
+        added.push(comp.id);
+      }
+    }
+    return added;
+  }
+
   _refreshMods() {
     this.mods = getPlayerMods(this.save);
     return this.mods;
@@ -244,8 +287,9 @@ export class Game {
       return;
     }
     if (this.state !== 'menu') return;
-    this.levelId = saved.levelId === 'ice' ? 'ice' : saved.levelId === 'volcano' ? 'volcano' : saved.levelId === 'sky' ? 'sky' : DEFAULT_LEVEL_ID;
+    this.levelId = saved.levelId === 'ice' ? 'ice' : saved.levelId === 'volcano' ? 'volcano' : saved.levelId === 'sky' ? 'sky' : saved.levelId === 'genesis' ? 'genesis' : DEFAULT_LEVEL_ID;
     this.levelDef = getLevelDef(this.levelId);
+    this._syncCompanions();
     this._refreshMods();
     const copy = {
       ...saved,
@@ -273,6 +317,7 @@ export class Game {
     const def = getLevelDef(levelId);
     this.levelId = def.id;
     this.levelDef = def;
+    this._syncCompanions();
     this._refreshMods();
     const freshRun = {
       active: true,
@@ -394,6 +439,19 @@ export class Game {
     this.autosaveTimer = 1.2;
     this.lastBarrierHintAt = -99;
 
+    // 4.0 终章「生命源境」：同行的伙伴（仅终章跟随）、伙伴助力计时、余烬弹与侵蚀领域
+    this.activeCompanions = def.id === 'genesis' ? joinedCompanionIds(this.save) : [];
+    this.companionTimers = {};
+    for (const cid of this.activeCompanions) {
+      const aid = getCompanionDef(cid)?.aid;
+      this.companionTimers[cid] = aid && aid.cooldown > 0 ? aid.cooldown : 0;
+    }
+    this.companionBolts = [];
+    this._eonEvents = [];
+    // 云云的「风之托举」：已同行的伙伴中有云云时，豆豆可以三段跳
+    this.maxJumps = 2 + (hasCompanion(this.save, 'aeri') ? 1 : 0);
+    if (this.level.erosions) this.level.erosions = [];
+
     this.camera.bounds = { width: def.worldWidth, height: WORLD.height };
     this.camera.snapTo(this.dino);
 
@@ -450,6 +508,10 @@ export class Game {
     this.hitStop = 0;
     this.meleeHitIds.clear();
     if (this.dashHitIds) this.dashHitIds.clear();
+    this.companionBolts = [];
+    this.activeCompanions = [];
+    this.companionTimers = {};
+    this._eonEvents = [];
     this.audio.stopMusic();
     if (this.audio.ctx) this.audio.startMusic('menu');
     this.ui?.enterMenu();
@@ -499,10 +561,11 @@ export class Game {
       const iceBoss = boss.variant === 'frost';
       const lavaBoss = boss.variant === 'lava';
       const skyBoss = boss.variant === 'sky';
+      const eonBoss = boss.variant === 'eon';
       const shouldWake = iceBoss
         ? d.x + d.width > 4400 && Boolean(level.crystals) && level.crystals.length === 0
-        : lavaBoss || skyBoss
-          ? d.x + d.width > (level.bossTriggerX ?? (skyBoss ? 4470 : 4290))
+        : lavaBoss || skyBoss || eonBoss
+          ? d.x + d.width > (level.bossTriggerX ?? (skyBoss ? 4470 : eonBoss ? 3900 : 4290))
           : d.x + d.width > BOSS.triggerX;
       if (shouldWake && boss.wake()) this._onBossWake(boss);
     }
@@ -525,6 +588,9 @@ export class Game {
     }
     if (this.state === 'playing') this._checkEnemyContacts();
     if (this.state === 'playing') this._updateEnemyProjectiles(dt);
+    // 终章：侵蚀领域（归寂之影）与伙伴余烬弹
+    if (this.state === 'playing') this._updateEonFields(dt);
+    if (this.state === 'playing') this._updateCompanionBolts(dt);
     if (this.state !== 'playing') {
       this._updateEffects(dt);
       this._updateHud();
@@ -539,6 +605,7 @@ export class Game {
     if (this.state === 'playing') this._updateEruptions(dt);
     if (this.state === 'playing') this._updateSkyBolts(dt);
     if (this.state === 'playing') this._updateCyclones(dt);
+    if (this.state === 'playing') this._updateCompanions(dt);
     if (this.state !== 'playing') {
       this._updateEffects(dt);
       this._updateHud();
@@ -816,7 +883,7 @@ export class Game {
     this.defeatedIds.add(enemy.id);
     // 收藏图鉴：记录首次击败的敌人 / Boss
     const codexId = enemy.type === 'boss'
-      ? (enemy.variant === 'frost' ? 'boss_frost' : enemy.variant === 'lava' ? 'boss_lava' : enemy.variant === 'sky' ? 'boss_sky' : 'boss_moss')
+      ? (enemy.variant === 'frost' ? 'boss_frost' : enemy.variant === 'lava' ? 'boss_lava' : enemy.variant === 'sky' ? 'boss_sky' : enemy.variant === 'eon' ? 'boss_eon' : 'boss_moss')
       : enemy.type;
     if (codexId) {
       this.save.collection = this.save.collection || { badges: [], enemies: [] };
@@ -832,7 +899,9 @@ export class Game {
         ? ['#ff6a2f', '#ffd166', '#3a1a20', '#ffffff', '#fff3c4']
         : enemy.variant === 'sky'
           ? ['#8fd3ff', '#ffd166', '#ffffff', '#e8f7ff', '#b28cff']
-          : ['#8ff4ff', '#ffd36a', '#a8b3ab', '#ffffff', '#61bf5a']
+          : enemy.variant === 'eon'
+            ? ['#c9a0ff', '#ffd166', '#8a63d6', '#ffffff', '#5fc8f0']
+            : ['#8ff4ff', '#ffd36a', '#a8b3ab', '#ffffff', '#61bf5a']
       : enemy.type === 'bat'
         ? ['#b79bf0', '#ffe066', '#ffffff']
         : enemy.type === 'frost'
@@ -845,7 +914,9 @@ export class Game {
                 ? ['#d8fbff', '#7fe3ff', '#ffffff', '#ffe9a8']
                 : enemy.type === 'storm'
                   ? ['#c3bdf0', '#8e86c9', '#fff3a8', '#ffffff']
-                  : ['#93f0ea', '#45bfc7', '#ffffff', '#b6f5ee'];
+                  : enemy.type === 'echo'
+                    ? ['#b79be8', '#ffd166', '#e8dcff', '#5a3a8c', '#ffffff']
+                    : ['#93f0ea', '#45bfc7', '#ffffff', '#b6f5ee'];
     this.spawnBurst(enemy.centerX, enemy.centerY, enemy.isBoss ? 34 : 12, burstColors, enemy.isBoss ? 260 : 160, {
       gravity: enemy.isBoss ? 420 : 300,
       lifeMin: 0.35,
@@ -860,7 +931,7 @@ export class Game {
       enemy.centerX,
       enemy.y - 14,
       enemy.isBoss
-        ? (enemy.variant === 'lava' ? '巨龙倒下！' : enemy.variant === 'sky' ? '巨鹏坠落！' : '守卫倒下！')
+        ? (enemy.variant === 'lava' ? '巨龙倒下！' : enemy.variant === 'sky' ? '巨鹏坠落！' : enemy.variant === 'eon' ? '归寂之影散去！' : '守卫倒下！')
         : '击败！',
       '#ffe27a',
       enemy.isBoss ? 24 : 16
@@ -902,24 +973,40 @@ export class Game {
     const iceBoss = boss.variant === 'frost';
     const lavaBoss = boss.variant === 'lava';
     const skyBoss = boss.variant === 'sky';
+    const eonBoss = boss.variant === 'eon';
     this.audio.bossWake?.();
     if (lavaBoss) this.audio.dragonRoar?.();
     if (skyBoss) this.audio.windRoar?.();
-    this.camera.addShake(lavaBoss ? 12 : skyBoss ? 11 : 10, lavaBoss ? 0.6 : 0.5);
+    if (eonBoss) this.audio.eonWake?.();
+    this.camera.addShake(lavaBoss ? 12 : skyBoss ? 11 : eonBoss ? 13 : 10, lavaBoss ? 0.6 : skyBoss ? 0.5 : eonBoss ? 0.62 : 0.45);
     this.ui?.toast(
       lavaBoss
         ? '熔岩巨龙苏醒了！看准前摇：跳砸 / 烈焰吐息 / 冲锋 / 熔岩弹幕 / 地脉喷发，趁硬直用尾击与火球反击！'
         : skyBoss
           ? '苍穹巨鹏苏醒了！看准前摇：俯冲 / 羽刃 / 飓风冲锋 / 雷击 / 旋风，趁硬直用尾击与火球反击！'
-          : iceBoss
-            ? '冰霜巨兽苏醒了！看准前摇：跳砸 / 冲锋 / 弹幕，趁硬直用尾击与火球反击！'
-            : '遗迹守卫苏醒了！躲开落点，用尾击与火球反击！',
+          : eonBoss
+            ? '归寂之影 EON 苏醒了！看准前摇：归寂坠击 / 归寂回响 / 归寂横扫 / 侵蚀领域，趁硬直用尾击与火球反击！'
+            : iceBoss
+              ? '冰霜巨兽苏醒了！看准前摇：跳砸 / 冲锋 / 弹幕，趁硬直用尾击与火球反击！'
+              : '遗迹守卫苏醒了！躲开落点，用尾击与火球反击！',
       'warn',
       3400
     );
-    this.addFloatingText(boss.centerX, boss.y - 24, '!', lavaBoss ? '#ff9a3f' : skyBoss ? '#bfeaff' : '#ffef9a', 30);
+    this.addFloatingText(boss.centerX, boss.y - 24, '!', lavaBoss ? '#ff9a3f' : skyBoss ? '#bfeaff' : eonBoss ? '#d8c2ff' : '#ffef9a', 30);
     this.spawnDust(boss.x + 24, GROUND_TOP, 8, 1);
     this.spawnDust(boss.x + boss.w - 24, GROUND_TOP, 8, -1);
+    if (eonBoss) {
+      // 归寂之影苏醒：一圈暗紫归寂涟漪扩散
+      this.shockwaves.push({ x: boss.centerX, y: boss.y + boss.h / 2, age: 0, life: 0.6, maxRadius: 150, color: '#c9a0ff' });
+      this.spawnBurst(boss.centerX, boss.y + boss.h / 2, 26, VOID_COLORS, 220, {
+        gravity: -20,
+        lifeMin: 0.3,
+        lifeMax: 0.8,
+        sizeMin: 3,
+        sizeMax: 7,
+        glow: true,
+      });
+    }
     if (skyBoss) {
       // 苏醒瞬间振翅：卷起一圈云气
       this.spawnBurst(boss.centerX, boss.y + 30, 18, WIND_COLORS, 210, {
@@ -939,6 +1026,7 @@ export class Game {
     const iceBoss = boss.variant === 'frost';
     const lavaBoss = boss.variant === 'lava';
     const skyBoss = boss.variant === 'sky';
+    const eonBoss = boss.variant === 'eon';
     this.bossDefeated = true;
     this.bossHpCache = 0;
     this.level.barrier.open = true;
@@ -946,12 +1034,12 @@ export class Game {
     this.defeatedIds.add('boss');
 
     this.audio.barrierBreak();
-    this.camera.addShake(lavaBoss ? 16 : 14, 0.55);
+    this.camera.addShake(lavaBoss || eonBoss ? 16 : 14, 0.55);
     this.addFloatingText(
       this.level.barrier.x,
       250,
-      lavaBoss ? '熔岩封印解除' : skyBoss ? '风暴屏障解除' : iceBoss ? '结界解除' : '封印解除',
-      lavaBoss ? '#ffd166' : skyBoss ? '#bfeaff' : '#f0dcff',
+      lavaBoss ? '熔岩封印解除' : skyBoss ? '风暴屏障解除' : eonBoss ? '归寂屏障解除' : iceBoss ? '结界解除' : '封印解除',
+      lavaBoss ? '#ffd166' : skyBoss ? '#bfeaff' : eonBoss ? '#e6d6ff' : '#f0dcff',
       24
     );
 
@@ -966,7 +1054,7 @@ export class Game {
         life: 0.6 + Math.random() * 0.8,
         maxLife: 1.4,
         size: 3 + Math.random() * 4,
-        color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? (lavaBoss ? '#ffb347' : skyBoss ? '#7fe3ff' : iceBoss ? '#9be6ff' : '#d8b4ff') : lavaBoss ? '#ff6a2f' : skyBoss ? '#ffe9a8' : '#9af7ff',
+        color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? (lavaBoss ? '#ffb347' : skyBoss ? '#7fe3ff' : eonBoss ? '#c9a0ff' : iceBoss ? '#9be6ff' : '#d8b4ff') : lavaBoss ? '#ff6a2f' : skyBoss ? '#ffe9a8' : eonBoss ? '#ffd166' : '#9af7ff',
         shape: 'square',
         glow: true,
         fade: 0.5,
@@ -980,6 +1068,9 @@ export class Game {
     } else if (skyBoss) {
       if (this.hp < this.maxHp) this.hp += 1;
       this.ui?.toast('苍穹巨鹏倒下了！风暴屏障解除，向右穿过天空圣境之门！', 'success', 3400);
+    } else if (eonBoss) {
+      if (this.hp < this.maxHp) this.hp += 1;
+      this.ui?.toast('归寂之影散去了！归寂屏障消散，向右穿过新生之门！', 'success', 3600);
     } else if (iceBoss) {
       if (this.hp < this.maxHp) this.hp += 1;
       this.ui?.toast('冰霜巨兽倒下了！晶柱结界解除，向右穿过霜之门！', 'success', 3200);
@@ -1007,8 +1098,8 @@ export class Game {
       y: GROUND_TOP,
       age: 0,
       life: 0.55,
-      maxRadius: boss.variant === 'frost' ? 104 : boss.variant === 'lava' ? 112 : boss.variant === 'sky' ? 108 : 120,
-      color: boss.variant === 'frost' ? '#a9ecff' : boss.variant === 'lava' ? '#ffb347' : boss.variant === 'sky' ? '#bfeaff' : null,
+      maxRadius: boss.variant === 'frost' ? 104 : boss.variant === 'lava' ? 112 : boss.variant === 'sky' ? 108 : boss.variant === 'eon' ? 128 : 120,
+      color: boss.variant === 'frost' ? '#a9ecff' : boss.variant === 'lava' ? '#ffb347' : boss.variant === 'sky' ? '#bfeaff' : boss.variant === 'eon' ? '#c9a0ff' : null,
     });
     if (boss.variant === 'lava') {
       // 熔岩巨龙落地：地面溅起大圈火星
@@ -1032,6 +1123,17 @@ export class Game {
         glow: true,
         floor: GROUND_TOP,
       });
+    } else if (boss.variant === 'eon') {
+      // 归寂之影坠击落地：地面炸开暗紫涟漪
+      this.spawnBurst(boss.centerX, GROUND_TOP - 6, 22, VOID_COLORS, 235, {
+        gravity: 300,
+        lifeMin: 0.28,
+        lifeMax: 0.7,
+        sizeMin: 3,
+        sizeMax: 8,
+        glow: true,
+        floor: GROUND_TOP,
+      });
     }
     this.spawnDust(boss.centerX - 34, GROUND_TOP, 8, -1);
     this.spawnDust(boss.centerX + 34, GROUND_TOP, 8, 1);
@@ -1040,7 +1142,8 @@ export class Game {
     if (!d) return;
     const nearGround = d.y + d.height > GROUND_TOP - 18;
     const dx = Math.abs(d.centerX - boss.centerX);
-    if (nearGround && dx < 96) {
+    const slamRange = boss.variant === 'eon' ? 104 : 96;
+    if (nearGround && dx < slamRange) {
       this.damagePlayer(1, boss.centerX, 'bossSlam');
     }
   }
@@ -1747,6 +1850,399 @@ export class Game {
     }
   }
 
+  // ================================================================== 终章「生命源境」：归寂之影 EON / 残响之灵 / 侵蚀领域 / 伙伴同行
+
+  /** 记录终章事件（供调试快照与测试观察 Boss 招式与伙伴助力）。 */
+  _eonEvent(name) {
+    if (!Array.isArray(this._eonEvents)) this._eonEvents = [];
+    this._eonEvents.push(name);
+    if (this._eonEvents.length > 80) this._eonEvents.shift();
+  }
+
+  /** 残响之灵蓄力：即将射出追踪残响弹。 */
+  onEchoCharge(enemy) {
+    this.audio.echoShot?.();
+    this.addFloatingText(enemy.centerX, enemy.y - 8, '残响弹！', '#d9c8ff', 14);
+  }
+
+  onEonBossTelegraph(boss, attack) {
+    const labels = {
+      slam: '归寂坠击！',
+      burst: '归寂回响！',
+      strike: '归寂横扫！',
+      field: '侵蚀领域！',
+    };
+    this._eonEvent(`telegraph:${attack}`);
+    this.addFloatingText(boss.centerX, boss.y - 22, labels[attack] || '！', attack === 'field' || attack === 'burst' ? '#d8c2ff' : '#ffb08a', 20);
+    if (attack === 'burst') this.audio.staticCharge?.();
+    else if (attack === 'field') this.audio.windRoar?.();
+    else if (attack === 'slam') this.audio.bossJump?.();
+    else this.audio.eonStrike?.();
+  }
+
+  onEonBossDive(boss) {
+    this._eonEvent('dive');
+    this.camera.addShake(5, 0.18);
+    this.spawnBurst(boss.centerX, boss.y + boss.h, 10, VOID_COLORS, 150, {
+      gravity: -20,
+      lifeMin: 0.2,
+      lifeMax: 0.42,
+      sizeMin: 3,
+      sizeMax: 5,
+      glow: true,
+    });
+  }
+
+  onEonBossSlam(boss) {
+    // 落地冲击波、屏震与范围伤害由 onBossLand 统一处理；这里补充音效与额外反馈
+    this._eonEvent('slam');
+    this.audio.eonSlam?.();
+    this.spawnBurst(boss.centerX, GROUND_TOP - 10, 12, ['#ffe6a8', '#c9a0ff', '#ffffff'], 260, {
+      gravity: 240,
+      lifeMin: 0.22,
+      lifeMax: 0.5,
+      sizeMin: 2,
+      sizeMax: 5,
+      glow: true,
+      floor: GROUND_TOP,
+    });
+  }
+
+  onEonBossWallCrash(boss) {
+    this._eonEvent('crash');
+    this.audio.crash?.();
+    this.spawnBurst(boss.centerX + boss.facing * 36, GROUND_TOP - 34, 16, VOID_COLORS, 200, {
+      gravity: 300,
+      lifeMin: 0.25,
+      lifeMax: 0.6,
+      sizeMin: 3,
+      sizeMax: 7,
+      glow: true,
+      floor: GROUND_TOP,
+    });
+    this.addFloatingText(boss.centerX, boss.y - 14, '撞晕了！', '#ffe27a', 17);
+  }
+
+  onEonBossStrike(boss) {
+    this._eonEvent('strike');
+    this.audio.eonStrike?.();
+    this.camera.addShake(6, 0.2);
+    this.spawnDust(boss.centerX - boss.facing * 40, GROUND_TOP, 10, -boss.facing);
+    this.spawnBurst(boss.centerX, GROUND_TOP - 20, 10, VOID_COLORS, 160, {
+      gravity: 120,
+      lifeMin: 0.2,
+      lifeMax: 0.44,
+      sizeMin: 3,
+      sizeMax: 6,
+      glow: true,
+      floor: GROUND_TOP,
+    });
+  }
+
+  /** 归寂回响：向豆豆方向扇形射出残响弹，二阶段弹数更多、扇面更宽。 */
+  onEonBossBurst(boss) {
+    this._eonEvent('burst');
+    this.audio.eonBurst?.();
+    this.camera.addShake(5, 0.16);
+    const p2 = Boolean(boss.phase2);
+    const count = p2 ? 9 : 7;
+    const spread = p2 ? 0.26 : 0.24;
+    for (let i = 0; i < count; i += 1) {
+      const offset = (i - (count - 1) / 2) * spread;
+      this.spawnEnemyShard(boss, offset);
+    }
+    this.spawnBurst(boss.centerX + boss.facing * 40, boss.y + 54, 14, VOID_COLORS, 150, {
+      gravity: -20,
+      lifeMin: 0.2,
+      lifeMax: 0.46,
+      sizeMin: 3,
+      sizeMax: 6,
+      glow: true,
+    });
+  }
+
+  /** 侵蚀领域：在豆豆脚下与场地两侧降下预警圈，短暂延迟后喷发侵蚀柱。 */
+  onEonBossField(boss) {
+    this._eonEvent('field');
+    this.audio.eonField?.();
+    this.camera.addShake(4, 0.2);
+    const d = this.dino;
+    const xs = [];
+    if (d) xs.push(d.centerX);
+    xs.push(boss.centerX - 190, boss.centerX + 190);
+    if (boss.phase2 && d) xs.push(d.centerX - 110, d.centerX + 110);
+    const used = [];
+    for (const rawX of xs) {
+      const x = clamp(rawX, boss.minX - 120, Math.min(this.worldWidth - 120, boss.maxX + 200));
+      if (used.some((u) => Math.abs(u - x) < 60)) continue;
+      used.push(x);
+      this.spawnErosion(x);
+    }
+    this.addFloatingText(boss.centerX, boss.y - 8, '侵蚀领域！', '#d8c2ff', 17);
+  }
+
+  spawnErosion(x) {
+    if (!this.level.erosions) this.level.erosions = [];
+    this.level.erosions.push({
+      x: clamp(x, 80, this.worldWidth - 80),
+      w: 68,
+      state: 'warn',
+      timer: 0.72,
+      warnTime: 0.72,
+      activeTime: 0.9,
+      hit: false,
+      done: false,
+    });
+    if (this.level.erosions.length > 12) this.level.erosions.shift();
+  }
+
+  /** 侵蚀领域：预警圈（warn）→ 侵蚀柱喷发（active，柱内受伤一次）→ 消散（done）。 */
+  _updateEonFields(dt) {
+    const list = this.level.erosions;
+    if (!list || !list.length) return;
+    const d = this.dino;
+    for (const f of list) {
+      if (f.done) continue;
+      f.timer -= dt;
+      if (f.state === 'warn') {
+        if (Math.random() < 0.3) {
+          this._addParticle({
+            x: f.x + (Math.random() - 0.5) * f.w,
+            y: GROUND_TOP - Math.random() * 6,
+            vx: (Math.random() - 0.5) * 30,
+            vy: -40 - Math.random() * 70,
+            gravity: -30,
+            life: 0.3 + Math.random() * 0.25,
+            maxLife: 0.55,
+            size: 2 + Math.random() * 2.5,
+            color: Math.random() < 0.5 ? '#c9a0ff' : '#ffe6a8',
+            shape: 'square',
+            glow: true,
+            fade: 0.3,
+          });
+        }
+        if (f.timer <= 0) {
+          f.state = 'active';
+          f.timer = f.activeTime;
+          f.hit = false;
+          this.audio.eonField?.();
+          this.camera.addShake(5, 0.16);
+          this.spawnBurst(f.x, GROUND_TOP - 8, 16, EROSION_COLORS, 230, {
+            gravity: -60,
+            lifeMin: 0.3,
+            lifeMax: 0.7,
+            sizeMin: 3,
+            sizeMax: 7,
+            glow: true,
+            floor: GROUND_TOP,
+          });
+        }
+        continue;
+      }
+      // active：柱体持续期间补充上冲的侵蚀粒子
+      if (Math.random() < 0.7) {
+        this._addParticle({
+          x: f.x + (Math.random() - 0.5) * f.w * 0.8,
+          y: GROUND_TOP - Math.random() * 40,
+          vx: (Math.random() - 0.5) * 24,
+          vy: -220 - Math.random() * 160,
+          gravity: -40,
+          life: 0.35 + Math.random() * 0.3,
+          maxLife: 0.65,
+          size: 3 + Math.random() * 4,
+          color: EROSION_COLORS[Math.floor(Math.random() * EROSION_COLORS.length)],
+          shape: 'square',
+          glow: true,
+          fade: 0.35,
+        });
+      }
+      if (!f.hit && d && this.state === 'playing') {
+        const zone = { x: f.x - f.w / 2 + 8, y: GROUND_TOP - 68, w: f.w - 16, h: 68 };
+        const body = { x: d.x + 3, y: d.y + 3, w: d.width - 6, h: d.height - 4 };
+        if (aabb(body, zone)) {
+          f.hit = true;
+          this.damagePlayer(1, f.x, 'erosion');
+          this.addFloatingText(d.centerX, d.y - 10, '侵蚀！', '#d8c2ff', 15);
+          if (this.state !== 'playing') return;
+        }
+      }
+      if (f.timer <= 0) {
+        f.done = true;
+        f.state = 'done';
+      }
+    }
+    this.level.erosions = list.filter((f) => !f.done);
+  }
+
+  /** 伙伴同行：仅终章「生命源境」生效。按各自助力冷却为豆豆提供治疗 / 庇护 / 余烬援护。 */
+  _updateCompanions(dt) {
+    if (this.levelId !== 'genesis' || !this.activeCompanions || !this.activeCompanions.length) return;
+    const d = this.dino;
+    if (!d) return;
+    if (!this.companionTimers) this.companionTimers = {};
+    for (const id of this.activeCompanions) {
+      const def = getCompanionDef(id);
+      if (!def || !def.aid) continue;
+      const aid = def.aid;
+      if (aid.key === 'jump') continue; // 云云：常驻三段跳（由 maxJumps 控制）
+      if (this.companionTimers[id] === undefined) this.companionTimers[id] = aid.cooldown;
+      this.companionTimers[id] = Math.max(0, this.companionTimers[id] - dt);
+      if (this.companionTimers[id] > 0) continue;
+      const slot = COMPANION_SLOTS[id] || { dx: 0, dy: 0 };
+      if (aid.key === 'heal') {
+        if (this.hp >= this.maxHp) {
+          // 满血时保留少量冷却余量，受伤后很快就能得到治疗
+          this.companionTimers[id] = 0.8;
+          continue;
+        }
+        this.hp = Math.min(this.maxHp, this.hp + 1);
+        this.companionTimers[id] = aid.cooldown;
+        this._eonEvent(`aid:${id}`);
+        this.audio.companionHeal?.();
+        this.addFloatingText(d.centerX, d.y - 16, '苔苔的治疗 +1', '#b6f5a8', 16);
+        this.spawnBurst(d.centerX, d.y + 14, 14, HEAL_COLORS, 130, {
+          gravity: -70,
+          lifeMin: 0.35,
+          lifeMax: 0.8,
+          sizeMin: 3,
+          sizeMax: 6,
+          glow: true,
+          sparkle: true,
+        });
+        this._updateHud();
+      } else if (aid.key === 'shield') {
+        if (d.shieldTimer > 0 || d.invulnTimer > 0) {
+          this.companionTimers[id] = 0.6;
+          continue;
+        }
+        d.shieldTimer = Math.max(d.shieldTimer, 1.2);
+        this.companionTimers[id] = aid.cooldown;
+        this._eonEvent(`aid:${id}`);
+        this.audio.companionShield?.();
+        this.addFloatingText(d.centerX, d.y - 16, '霜晶庇护！', '#d5f4ff', 16);
+        this.spawnBurst(d.centerX, d.y + 16, 14, SHIELD_AID_COLORS, 130, {
+          gravity: -50,
+          lifeMin: 0.3,
+          lifeMax: 0.7,
+          sizeMin: 3,
+          sizeMax: 6,
+          glow: true,
+        });
+        this._updateHud();
+      } else if (aid.key === 'bolt') {
+        const target = this._nearestCompanionTarget(d);
+        if (!target) {
+          // 没有可攻击的目标时留一点余量，进入战斗后很快开火
+          this.companionTimers[id] = 1.2;
+          continue;
+        }
+        this.companionTimers[id] = aid.cooldown;
+        this._eonEvent(`aid:${id}`);
+        const ox = d.centerX + slot.dx;
+        const oy = d.y + 20 + (slot.dy || 0);
+        const dx = target.centerX - ox;
+        const dy = target.centerY - oy;
+        const len = Math.hypot(dx, dy) || 1;
+        const speed = 430;
+        this.companionBolts.push({
+          x: ox,
+          y: oy,
+          vx: (dx / len) * speed,
+          vy: (dy / len) * speed,
+          speed,
+          life: 1.8,
+          dead: false,
+          targetId: target.id,
+        });
+        this.audio.companionBolt?.();
+        this.addFloatingText(ox, oy - 16, '余烬援护！', '#ffd08a', 15);
+        this.spawnBurst(ox, oy, 8, EMBER_AID_COLORS, 110, {
+          gravity: -30,
+          lifeMin: 0.2,
+          lifeMax: 0.4,
+          sizeMin: 2,
+          sizeMax: 5,
+          glow: true,
+        });
+      }
+    }
+  }
+
+  /** 伙伴余烬援护的目标：最近的已苏醒敌人，守护者 / Boss 的优先级更高。 */
+  _nearestCompanionTarget(d) {
+    if (!this.level || !this.level.enemies) return null;
+    let best = null;
+    let bestWeight = Infinity;
+    for (const e of this.level.enemies) {
+      if (!e.alive) continue;
+      if (e.type === 'boss' && e.state === 'sleep') continue;
+      const dist = Math.hypot(e.centerX - d.centerX, e.centerY - (d.y + 20));
+      if (!e.isBoss && dist > 460) continue;
+      const weight = e.isBoss ? dist * 0.5 : dist;
+      if (weight < bestWeight) {
+        bestWeight = weight;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  /** 伙伴余烬弹：轻微追踪目标、命中敌人造成 1 点伤害、越界或超时消散。 */
+  _updateCompanionBolts(dt) {
+    const bolts = this.companionBolts;
+    if (!bolts || !bolts.length) return;
+    for (const b of bolts) {
+      if (b.dead) continue;
+      b.life -= dt;
+      if (b.life <= 0) {
+        b.dead = true;
+        continue;
+      }
+      // 追踪：每帧把速度方向朝目标旋转，速度大小保持不变（保证余烬援护不会轻易落空）
+      if (b.targetId) {
+        const target = this.level.enemies.find((e) => e.id === b.targetId && e.alive && !(e.type === 'boss' && e.state === 'sleep'));
+        if (target) {
+          const speed = b.speed || Math.hypot(b.vx, b.vy) || 430;
+          const cur = Math.atan2(b.vy, b.vx);
+          const want = Math.atan2(target.centerY - b.y, target.centerX - b.x);
+          let diff = want - cur;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const maxTurn = 7.5 * dt;
+          const next = cur + clamp(diff, -maxTurn, maxTurn);
+          b.vx = Math.cos(next) * speed;
+          b.vy = Math.sin(next) * speed;
+        }
+      }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      const rect = { x: b.x - 7, y: b.y - 7, w: 14, h: 14 };
+      for (const e of this.level.enemies) {
+        if (!e.alive) continue;
+        if (e.type === 'boss' && e.state === 'sleep') continue;
+        if (aabb(rect, e.getHitRect())) {
+          b.dead = true;
+          const dir = b.vx >= 0 ? 1 : -1;
+          this.spawnBurst(b.x, b.y, 10, EMBER_AID_COLORS, 150, {
+            gravity: 120,
+            lifeMin: 0.2,
+            lifeMax: 0.45,
+            sizeMin: 2,
+            sizeMax: 5,
+            glow: true,
+          });
+          this._hitEnemy(e, 1, dir, 'companion');
+          break;
+        }
+      }
+      if (b.dead) continue;
+      if (b.x < this.camera.x - 120 || b.x > this.camera.x + 1080 || b.y < -60 || b.y > 620) {
+        b.dead = true;
+      }
+    }
+    this.companionBolts = bolts.filter((b) => !b.dead);
+  }
+
   // ================================================================== 主角事件回调
 
   onShieldStart(dino) {
@@ -2199,11 +2695,25 @@ export class Game {
     this.save.collection.badges = Array.from(badges);
     // 击败 Boss 记入图鉴（兜底：防止测试/特殊路径跳过 _onEnemyDefeated）
     if (this.bossDefeated) {
-      const bossId = levelId === 'ice' ? 'boss_frost' : levelId === 'volcano' ? 'boss_lava' : levelId === 'sky' ? 'boss_sky' : 'boss_moss';
+      const bossId = levelId === 'ice' ? 'boss_frost' : levelId === 'volcano' ? 'boss_lava' : levelId === 'sky' ? 'boss_sky' : levelId === 'genesis' ? 'boss_eon' : 'boss_moss';
       const seen = new Set(this.save.collection.enemies || []);
       seen.add(bossId);
       this.save.collection.enemies = Array.from(seen);
     }
+
+    // 4.0：首次通关某个世界后，该世界的伙伴加入队伍（森林→苔苔、冰洞→霜霜、火山→焰焰、天空→云云）
+    const newCompanion = companionForWorld(levelId);
+    let companionJoined = false;
+    if (newCompanion) {
+      if (!Array.isArray(this.save.companions)) this.save.companions = [];
+      if (!this.save.companions.includes(newCompanion.id)) {
+        this.save.companions.push(newCompanion.id);
+        companionJoined = true;
+      }
+    }
+    const companions = COMPANION_IDS.filter((id) => this.save.companions.includes(id));
+    const isFinale = levelId === 'genesis';
+    if (isFinale) this.save.endingSeen = false;
 
     const bestScore = levelId === 'forest' ? this.save.best.score : this.save.levels[levelId].best.score;
     this.save.completed = true;
@@ -2240,6 +2750,10 @@ export class Game {
       nextUnlocked: rewards.nextUnlocked,
       damageTaken: this.damageTaken,
       bossDefeated: this.bossDefeated,
+      // 4.0 终章与伙伴同行
+      isFinale,
+      companions,
+      companion: newCompanion ? { id: newCompanion.id, name: newCompanion.name, en: newCompanion.en, joined: companionJoined } : null,
     };
 
     this.run = null;
@@ -2344,8 +2858,10 @@ export class Game {
     const boss = enemy.isBoss;
     const lava = enemy.variant === 'lava' || enemy.type === 'ember';
     const wind = enemy.variant === 'sky' || enemy.type === 'gale';
-    const ox = enemy.centerX + enemy.facing * (boss ? (lava ? 46 : wind ? 44 : 38) : 14);
-    const oy = enemy.y + (boss ? (lava ? 36 : wind ? 30 : 26) : enemy.type === 'gale' ? 14 : 16);
+    const voidBoss = enemy.variant === 'eon';
+    const echo = enemy.type === 'echo';
+    const ox = echo ? enemy.centerX : enemy.centerX + enemy.facing * (boss ? (lava ? 46 : wind ? 44 : voidBoss ? 44 : 38) : 14);
+    const oy = echo ? enemy.centerY : enemy.y + (boss ? (lava ? 36 : wind ? 30 : voidBoss ? 54 : 26) : enemy.type === 'gale' ? 14 : 16);
     let tx = enemy.facing;
     let ty = 0;
     if (d) {
@@ -2363,18 +2879,29 @@ export class Game {
       tx = rx;
       ty = ry;
     }
-    const speed = lava ? (boss ? 255 : 230) : wind ? (boss ? 250 : 232) : boss ? 235 : 245;
+    const speed = voidBoss ? 228 : echo ? 205 : lava ? (boss ? 255 : 230) : wind ? (boss ? 250 : 232) : boss ? 235 : 245;
     this.enemyProjectiles.push({
       x: ox,
       y: oy,
       vx: tx * speed,
       vy: ty * speed,
-      life: 2.6,
+      life: 2.8,
       dead: false,
-      kind: lava ? 'lava' : wind ? 'wind' : 'ice',
+      kind: voidBoss ? 'eon' : echo ? 'echo' : lava ? 'lava' : wind ? 'wind' : 'ice',
     });
-    if (this.enemyProjectiles.length > 28) this.enemyProjectiles.shift();
-    if (lava) {
+    if (this.enemyProjectiles.length > 32) this.enemyProjectiles.shift();
+    if (voidBoss || echo) {
+      if (echo) this.audio.echoShot?.();
+      else this.audio.eonBurst?.();
+      this.spawnBurst(ox, oy, 5, echo ? ['#b79be8', '#ffd166', '#e8dcff', '#ffffff'] : VOID_COLORS, 100, {
+        gravity: -20,
+        lifeMin: 0.18,
+        lifeMax: 0.36,
+        sizeMin: 2,
+        sizeMax: 4,
+        glow: true,
+      });
+    } else if (lava) {
       this.audio.lavaShot();
       this.spawnBurst(ox, oy, 5, LAVA_COLORS, 100, {
         gravity: -20,
@@ -2428,9 +2955,17 @@ export class Game {
             p.x,
             p.y,
             4,
-            p.kind === 'lava' ? ['#ffb347', '#ff6a2f', '#fff3c4'] : p.kind === 'wind' ? ['#d8fbff', '#7fe3ff', '#ffffff'] : ['#c9f4ff', '#ffffff'],
+            p.kind === 'lava'
+              ? ['#ffb347', '#ff6a2f', '#fff3c4']
+              : p.kind === 'wind'
+                ? ['#d8fbff', '#7fe3ff', '#ffffff']
+                : p.kind === 'eon'
+                  ? ['#c9a0ff', '#8a63d6', '#ffe6a8']
+                  : p.kind === 'echo'
+                    ? ['#b79be8', '#e8dcff', '#ffd166']
+                    : ['#c9f4ff', '#ffffff'],
             70,
-            { gravity: 180, lifeMin: 0.15, lifeMax: 0.3, sizeMin: 2, sizeMax: 3, glow: p.kind === 'lava' || p.kind === 'wind' }
+            { gravity: 180, lifeMin: 0.15, lifeMax: 0.3, sizeMin: 2, sizeMax: 3, glow: p.kind === 'lava' || p.kind === 'wind' || p.kind === 'eon' || p.kind === 'echo' }
           );
           break;
         }
@@ -2442,7 +2977,11 @@ export class Game {
       }
       if (aabb(pr, body)) {
         p.dead = true;
-        this.damagePlayer(1, p.x, p.kind === 'lava' ? 'lavaOrb' : p.kind === 'wind' ? 'windblade' : 'iceshard');
+        this.damagePlayer(
+          1,
+          p.x,
+          p.kind === 'lava' ? 'lavaOrb' : p.kind === 'wind' ? 'windblade' : p.kind === 'eon' ? 'eonOrb' : p.kind === 'echo' ? 'echoOrb' : 'iceshard'
+        );
         if (this.state !== 'playing') break;
       }
     }
@@ -2995,6 +3534,11 @@ export class Game {
       glide: Boolean(this.mods?.glide),
       gliding: Boolean(d && d.gliding),
       boss: showBossBar ? { hp: boss.hp, maxHp: boss.maxHp, name: this.levelDef?.bossName || '遗迹守卫 · 苔藓巨像' } : null,
+      companions: (this.activeCompanions || []).map((id) => ({
+        id,
+        ready: (this.companionTimers?.[id] ?? 0) <= 0,
+        left: Math.max(0, this.companionTimers?.[id] ?? 0),
+      })),
     };
   }
 
@@ -3049,6 +3593,34 @@ export class Game {
         if (!boss) return false;
         this._hitEnemy(boss, Math.max(1, Math.round(amount)), 1, 'debug');
         this._updateHud();
+        return true;
+      },
+      /** 4.0：直接推进伙伴助力计时（用于验证治疗 / 庇护 / 余烬援护）。 */
+      companionTick: (seconds = 1) => {
+        if (!this.dino || this.state !== 'playing') return false;
+        const total = Math.max(0, Number(seconds) || 0);
+        const steps = Math.max(1, Math.ceil(total / 0.05));
+        const step = total / steps || 0.05;
+        for (let i = 0; i < steps; i += 1) this._updateCompanions(step);
+        this._updateHud();
+        return true;
+      },
+      /** 4.0：设置某位伙伴的助力剩余冷却。 */
+      setCompanionTimer: (id, seconds = 0) => {
+        if (!this.companionTimers) this.companionTimers = {};
+        this.companionTimers[id] = Math.max(0, Number(seconds) || 0);
+        return true;
+      },
+      /** 4.0：推进侵蚀领域计时（用于验证预警 → 喷发 → 消散）。 */
+      erosionTick: (seconds = 1) => {
+        if (!this.level || !this.level.erosions) return false;
+        const total = Math.max(0, Number(seconds) || 0);
+        const steps = Math.max(1, Math.ceil(total / 0.05));
+        const step = total / steps || 0.05;
+        for (let i = 0; i < steps; i += 1) {
+          if (this.state !== 'playing') break;
+          this._updateEonFields(step);
+        }
         return true;
       },
       setPlayerPosition: (x, y, options = {}) => {
@@ -3138,6 +3710,17 @@ export class Game {
           projectileStyles: this.projectiles.map((p) => p.style || 'fire'),
           enemyProjectiles: this.enemyProjectiles ? this.enemyProjectiles.length : 0,
           enemyProjectileKinds: this.enemyProjectiles ? this.enemyProjectiles.map((p) => p.kind || 'ice') : [],
+          // 4.0 终章「生命源境」与伙伴同行
+          companions: [...(this.activeCompanions || [])],
+          companionTimer: { ...(this.companionTimers || {}) },
+          companionBolts: this.companionBolts ? this.companionBolts.length : 0,
+          companionOwned: Array.isArray(this.save.companions) ? [...this.save.companions] : [],
+          maxJumps: this.maxJumps || 2,
+          erosions: level?.erosions
+            ? level.erosions.map((f) => ({ x: Math.round(f.x), w: f.w, state: f.state, timer: Math.round(f.timer * 100) / 100, hit: Boolean(f.hit) }))
+            : [],
+          eonEvents: Array.isArray(this._eonEvents) ? [...this._eonEvents] : [],
+          endingSeen: Boolean(this.save.endingSeen),
           particles: this.particles.length,
           hitStop: this.hitStop || 0,
           icePhysics: {

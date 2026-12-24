@@ -50,6 +50,20 @@ import {
   drawSkyTerrain,
   drawWindOrb,
 } from './levels/SkyLevel.js';
+import {
+  drawCompanionBolt,
+  drawEchoOrb,
+  drawEonOrb,
+  drawErosionFields,
+  drawGenesisAtmosphere,
+  drawGenesisBackdrop,
+  drawGenesisBarrier,
+  drawGenesisCheckpoint,
+  drawGenesisForeground,
+  drawGenesisGate,
+  drawGenesisTerrain,
+} from './levels/GenesisLevel.js';
+import { drawCompanion, COMPANION_SLOTS } from './Companions.js';
 import { drawDino } from './entities/Dinosaur.js';
 import { drawCoin, drawFruit } from './entities/Collectible.js';
 import { drawCinematic } from './Cinematic.js';
@@ -232,12 +246,14 @@ export class Renderer {
     const ice = level.theme === 'ice';
     const volcano = level.theme === 'volcano';
     const sky = level.theme === 'sky';
+    const genesis = level.theme === 'genesis';
 
     ctx.clearRect(0, 0, VIEW.width, VIEW.height);
     ctx.imageSmoothingEnabled = false;
 
     // 1) 视差背景
-    if (ice) drawIceBackdrop(ctx, cam.x, time);
+    if (genesis) drawGenesisBackdrop(ctx, cam.x, time);
+    else if (ice) drawIceBackdrop(ctx, cam.x, time);
     else if (volcano) drawVolcanoBackdrop(ctx, cam.x, time);
     else if (sky) drawSkyBackdrop(ctx, cam.x, time);
     else drawBackdrop(ctx, cam.x, time);
@@ -249,11 +265,14 @@ export class Renderer {
     ctx.translate(-shakeX, -shakeY);
 
     // 2) 地形、机关与场景物件
-    if (ice) drawIceTerrain(ctx, level, time);
+    if (genesis) drawGenesisTerrain(ctx, level, time);
+    else if (ice) drawIceTerrain(ctx, level, time);
     else if (volcano) drawVolcanoTerrain(ctx, level, time);
     else if (sky) drawSkyTerrain(ctx, level, time);
     else drawTerrain(ctx, level, time);
-    if (ice) {
+    if (genesis) {
+      for (const cp of level.checkpoints) drawGenesisCheckpoint(ctx, cp, time);
+    } else if (ice) {
       for (const cp of level.checkpoints) drawIceCheckpoint(ctx, cp, time);
       if (level.icicles) drawIcicles(ctx, level.icicles, time);
     } else if (volcano) {
@@ -264,16 +283,18 @@ export class Renderer {
       for (const cp of level.checkpoints) drawCheckpoint(ctx, cp, time);
     }
     drawChest(ctx, level.chest, time);
-    if (ice) drawIceGate(ctx, level.gate, Boolean(level.gate.open), time);
+    if (genesis) drawGenesisGate(ctx, level.gate, Boolean(level.gate.open), time);
+    else if (ice) drawIceGate(ctx, level.gate, Boolean(level.gate.open), time);
     else if (volcano) drawVolcanoGate(ctx, level.gate, Boolean(level.gate.open), time);
     else if (sky) drawSkyGate(ctx, level.gate, Boolean(level.gate.open), time);
     else drawGate(ctx, level.gate, time);
 
-    // 2b) 天空关卡专属机关：落雷预警 / 雷柱与旋风
+    // 2b) 天空关卡专属机关：落雷预警 / 雷柱与旋风；终章专属机关：侵蚀领域
     if (sky) {
       if (level.skyBolts) drawSkyBolts(ctx, level.skyBolts, time);
       if (level.cyclones) drawCyclones(ctx, level.cyclones.filter((c) => !(c.grace > 0)), time);
     }
+    if (genesis && level.erosions && level.erosions.length) drawErosionFields(ctx, level.erosions, time);
 
     // 3) 收集物
     for (const coin of level.coins) {
@@ -317,10 +338,31 @@ export class Renderer {
       ctx.restore();
     }
 
+    // 6b) 终章同行的伙伴：跟在豆豆身边（地面伙伴站在脚下地面，云云在上方飞行）
+    if (genesis && g.activeCompanions && g.activeCompanions.length && g.dino) {
+      const d = g.dino;
+      const dir = d.facing >= 0 ? 1 : -1;
+      const footX = d.x + d.width / 2;
+      const footY = d.y + d.height;
+      for (const id of g.activeCompanions) {
+        const slot = COMPANION_SLOTS[id];
+        if (!slot) continue;
+        const px = footX + slot.dx * dir;
+        let py;
+        if (slot.fly) {
+          py = footY + slot.dy;
+        } else {
+          const surf = this._surfaceBelow(level, px, footY + 2);
+          py = surf !== null && surf - footY < 240 ? surf : footY;
+        }
+        drawCompanion(ctx, id, px, py, time, dir, 2, { fly: slot.fly, phase: slot.phase });
+      }
+    }
+
     // 7) 主角
     if (g.dino) this._drawPlayer(ctx, level, time);
 
-    // 8) 火球与敌方弹幕
+    // 8) 火球与敌方弹幕（含终章归寂弹 / 残响弹与伙伴余烬援护弹）
     for (const projectile of g.projectiles) {
       if (!projectile.dead) projectile.draw(ctx, time);
     }
@@ -329,12 +371,20 @@ export class Renderer {
         if (shard.dead) continue;
         if (shard.kind === 'lava') drawLavaOrb(ctx, shard, time);
         else if (shard.kind === 'wind') drawWindOrb(ctx, shard, time);
+        else if (shard.kind === 'eon') drawEonOrb(ctx, shard, time);
+        else if (shard.kind === 'echo') drawEchoOrb(ctx, shard, time);
         else drawEnemyShard(ctx, shard, time);
       }
     }
+    if (g.companionBolts) {
+      for (const bolt of g.companionBolts) {
+        if (!bolt.dead) drawCompanionBolt(ctx, bolt, time);
+      }
+    }
 
-    // 9) 藤蔓屏障 / 晶柱结界 / 熔岩屏障 / 风暴屏障（在主角之后绘制，形成“挡在身前”的感觉）
-    if (ice) drawIceBarrier(ctx, level.barrier, time);
+    // 9) 藤蔓屏障 / 晶柱结界 / 熔岩屏障 / 风暴屏障 / 归寂屏障（在主角之后绘制，形成“挡在身前”的感觉）
+    if (genesis) drawGenesisBarrier(ctx, level.barrier, time);
+    else if (ice) drawIceBarrier(ctx, level.barrier, time);
     else if (volcano) drawVolcanoBarrier(ctx, level.barrier, time);
     else if (sky) drawSkyBarrier(ctx, level.barrier, time);
     else drawBarrier(ctx, level.barrier, time);
@@ -344,8 +394,11 @@ export class Renderer {
 
     ctx.restore();
 
-    // 11) 前景草叶 / 冰棱与飘雪 / 熔岩火星与热浪
-    if (ice) {
+    // 11) 前景草叶 / 冰棱与飘雪 / 熔岩火星与热浪 / 终章薄雾与四色微光
+    if (genesis) {
+      drawGenesisForeground(ctx, cam.x, time);
+      drawGenesisAtmosphere(ctx, time);
+    } else if (ice) {
       drawIceForeground(ctx, cam.x, time);
       drawIceAtmosphere(ctx, time);
     } else if (volcano) {
@@ -361,8 +414,8 @@ export class Renderer {
     // 击败 Boss / 解开结界后的柔和光晕，提示前方道路已经打开
     if ((level.barrier.open || level.gate.open) && g.state === 'playing') {
       const glow = ctx.createLinearGradient(0, 280, 0, 540);
-      glow.addColorStop(0, ice ? 'rgba(160,235,255,0)' : volcano ? 'rgba(255,190,110,0)' : sky ? 'rgba(190,240,255,0)' : 'rgba(255,240,170,0)');
-      glow.addColorStop(1, ice ? 'rgba(160,235,255,0.1)' : volcano ? 'rgba(255,190,110,0.1)' : sky ? 'rgba(190,240,255,0.1)' : 'rgba(255,240,170,0.08)');
+      glow.addColorStop(0, genesis ? 'rgba(255,225,160,0)' : ice ? 'rgba(160,235,255,0)' : volcano ? 'rgba(255,190,110,0)' : sky ? 'rgba(190,240,255,0)' : 'rgba(255,240,170,0)');
+      glow.addColorStop(1, genesis ? 'rgba(255,225,160,0.12)' : ice ? 'rgba(160,235,255,0.1)' : volcano ? 'rgba(255,190,110,0.1)' : sky ? 'rgba(190,240,255,0.1)' : 'rgba(255,240,170,0.08)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 280, VIEW.width, 260);
     }

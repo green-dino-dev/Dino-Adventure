@@ -4,6 +4,7 @@
 import { FRUIT_TOTAL } from '../game/config.js';
 import { ViewportManager } from './ViewportManager.js';
 import { getLevelDef, listLevels } from '../game/levels/Levels.js';
+import { COMPANIONS, joinedCompanionIds, getCompanionState } from '../game/Companions.js';
 import { drawDino } from '../game/entities/Dinosaur.js';
 import {
   WORLDS,
@@ -74,6 +75,8 @@ export class GameUI {
       'btn-level-forest', 'btn-level-ice', 'ice-level-sub', 'ice-lock-tag', 'hud-crystal', 'hud-crystal-count',
       'btn-level-volcano', 'volcano-level-sub', 'volcano-lock-tag', 'btn-story',
       'btn-level-sky', 'sky-level-sub', 'sky-lock-tag', 'hud-feather', 'hud-feather-count',
+      'btn-level-genesis', 'genesis-level-sub', 'genesis-lock-tag',
+      'overlay-ending', 'btn-ending-home', 'btn-ending-explore', 'ending-companions',
       'overlay-cinematic', 'btn-cinematic-skip', 'btn-replay-cinematic',
       'overlay-story', 'btn-story-start', 'btn-story-skip',
       'menu-wallet', 'menu-evo-name', 'menu-evo-lv', 'menu-evo-dot',
@@ -115,6 +118,13 @@ export class GameUI {
       btnLevelSky: this._els['btn-level-sky'],
       skyLevelSub: this._els['sky-level-sub'],
       skyLockTag: this._els['sky-lock-tag'],
+      btnLevelGenesis: this._els['btn-level-genesis'],
+      genesisLevelSub: this._els['genesis-level-sub'],
+      genesisLockTag: this._els['genesis-lock-tag'],
+      overlayEnding: this._els['overlay-ending'],
+      btnEndingHome: this._els['btn-ending-home'],
+      btnEndingExplore: this._els['btn-ending-explore'],
+      endingCompanions: this._els['ending-companions'],
       hudFeather: this._els['hud-feather'],
       hudFeatherCount: this._els['hud-feather-count'],
       overlayCinematic: this._els['overlay-cinematic'],
@@ -263,6 +273,7 @@ export class GameUI {
     this.els.overlayPause.classList.add('hidden');
     this.els.overlayResult.classList.add('hidden');
     this.els.overlayAdventure?.classList.add('hidden');
+    this.els.overlayEnding?.classList.add('hidden');
     this._stopEvoPreview();
     this.els.overlayCinematic?.classList.add('hidden');
     this.els.overlayStory?.classList.add('hidden');
@@ -373,7 +384,9 @@ export class GameUI {
           ? '远古火山 · '
           : run && run.levelId === 'sky'
             ? '苍穹之境 · '
-            : '';
+            : run && run.levelId === 'genesis'
+              ? '生命源境 · '
+              : '';
     const runTotal = run ? (run.levelId === 'ice' ? 4 : 4) : 4;
 
     if (run) {
@@ -454,6 +467,29 @@ export class GameUI {
     if (skyNewTag) skyNewTag.style.display = skyCleared || !skyUnlocked ? 'none' : '';
     const skyLine = sky?.best ? `<div class="record-sub">苍穹之境 最佳 ${sky.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'sky'))}</div>` : '';
 
+    // 4.0 终章「生命源境」：通关苍穹之境后解锁；通关后显示终章纪录与同行伙伴数量
+    const genesis = save.levels?.genesis;
+    const genesisCleared = Boolean(genesis?.cleared || genesis?.best);
+    const genesisUnlocked = isLevelUnlocked(save, 'genesis');
+    const genesisWorld = getWorldByLevel('genesis');
+    if (this.els.genesisLevelSub) {
+      this.els.genesisLevelSub.textContent = genesisCleared ? '已通关' : genesisUnlocked ? 'GENESIS' : 'LOCKED';
+    }
+    if (this.els.btnLevelGenesis) {
+      this.els.btnLevelGenesis.classList.toggle('is-cleared', genesisCleared);
+      this.els.btnLevelGenesis.classList.toggle('is-locked', !genesisUnlocked);
+      this.els.btnLevelGenesis.setAttribute(
+        'aria-label',
+        genesisUnlocked ? `生命源境${genesisCleared ? '（已通关）' : ''}` : `生命源境（未解锁：${genesisWorld?.unlock?.text || '通关苍穹之境后解锁'}）`
+      );
+    }
+    if (this.els.genesisLockTag) this.els.genesisLockTag.hidden = genesisUnlocked;
+    const genesisNewTag = this.els.btnLevelGenesis?.querySelector('.tag-new');
+    if (genesisNewTag) genesisNewTag.style.display = genesisCleared || !genesisUnlocked ? 'none' : '';
+    const genesisLine = genesis?.best
+      ? `<div class="record-sub">生命源境 最佳 ${genesis.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'genesis'))}</div>`
+      : '';
+
     const totalCoins = save.stats?.totalCoins || 0;
     const wins = save.stats?.wins || 0;
     const best = save.best;
@@ -465,6 +501,7 @@ export class GameUI {
         ${iceLine}
         ${volcanoLine}
         ${skyLine}
+        ${genesisLine}
       `;
     } else {
       this.els.homeRecord.innerHTML = `
@@ -473,6 +510,7 @@ export class GameUI {
         ${iceLine}
         ${volcanoLine}
         ${skyLine}
+        ${genesisLine}
       `;
     }
   }
@@ -510,7 +548,7 @@ export class GameUI {
       cache.timeText = timeText;
       els.hudTime.textContent = timeText;
     }
-    const levelPrefix = (info.levelId === 'ice' || info.levelId === 'volcano' || info.levelId === 'sky') && info.levelName ? info.levelName : '';
+    const levelPrefix = (info.levelId === 'ice' || info.levelId === 'volcano' || info.levelId === 'sky' || info.levelId === 'genesis') && info.levelName ? info.levelName : '';
     const zoneText = `${levelPrefix ? `${levelPrefix} · ` : ''}${info.zoneName}`;
     if (cache.zoneName !== zoneText) {
       cache.zoneName = zoneText;
@@ -696,8 +734,10 @@ export class GameUI {
     const isIce = result.levelId === 'ice';
     const isVolcano = result.levelId === 'volcano';
     const isSky = result.levelId === 'sky';
+    const isGenesis = result.levelId === 'genesis';
     panel.classList.toggle('is-win', won);
     panel.classList.toggle('is-lose', !won);
+    panel.classList.toggle('is-finale', Boolean(won && isGenesis));
     panel.classList.toggle('has-next', Boolean(won && result.nextUnlocked && result.nextLevelId));
 
     this._resultNextLevel = won && result.nextUnlocked && result.nextLevelId ? result.nextLevelId : null;
@@ -712,9 +752,14 @@ export class GameUI {
       const skyDesc = result.chestOpened
         ? '小恐龙豆豆乘着气流穿过云海与漂浮群岛，在苍穹遗迹击败了苍穹巨鹏，穿过天空圣境之门，四力重新相连，还顺手找到了隐藏宝箱！'
         : '小恐龙豆豆乘着气流穿过云海与漂浮群岛，在苍穹遗迹击败了苍穹巨鹏，穿过天空圣境之门，四力重新相连，初生纪元的天空重现晴朗。';
-      this.els.resultKicker.textContent = isIce || isVolcano || isSky ? 'STAGE CLEAR' : 'ADVENTURE COMPLETE';
-      this.els.resultTitle.textContent = isSky ? '天空通关！' : isVolcano ? '火山通关！' : isIce ? '洞穴通关！' : '冒险成功！';
-      this.els.resultDesc.textContent = isSky
+      const genesisDesc = result.chestOpened
+        ? '小恐龙豆豆带着四位伙伴穿过寂静回廊与回响之径，在生命源核前击败了归寂之影 EON，穿过新生之门，让四力重归循环，还顺手找到了隐藏宝箱！'
+        : '小恐龙豆豆带着四位伙伴穿过寂静回廊与回响之径，在生命源核前击败了归寂之影 EON，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。';
+      this.els.resultKicker.textContent = isIce || isVolcano || isSky || isGenesis ? (isGenesis ? 'FINALE CLEAR' : 'STAGE CLEAR') : 'ADVENTURE COMPLETE';
+      this.els.resultTitle.textContent = isGenesis ? '终章通关！' : isSky ? '天空通关！' : isVolcano ? '火山通关！' : isIce ? '洞穴通关！' : '冒险成功！';
+      this.els.resultDesc.textContent = isGenesis
+        ? genesisDesc
+        : isSky
         ? skyDesc
         : isVolcano
           ? volcanoDesc
@@ -746,7 +791,7 @@ export class GameUI {
       const rewardParts = [`通关 +${result.clearBonus ?? 0}`, `星级 +${result.starBonus ?? 0}`];
       if (result.firstClearBonus) rewardParts.push(`首通 +${result.firstClearBonus}`);
       this.els.resultScore.innerHTML = `
-        <span>${isIce || isVolcano || isSky ? '本关得分' : '总得分'}</span><strong>${result.score}</strong>
+        <span>${isIce || isVolcano || isSky || isGenesis ? '本关得分' : '总得分'}</span><strong>${result.score}</strong>
         ${result.isNewBest
           ? '<span class="new-record">NEW RECORD</span>'
           : `<span>历史最佳 ${result.bestScore}</span>`}
@@ -768,8 +813,10 @@ export class GameUI {
         const nextDef = getLevelDef(result.nextLevelId);
         const world = getWorldByLevel(result.nextLevelId);
         unlockMain = `<div class="unlock-main"><span class="unlock-badge">新关卡解锁</span>${world?.chapter || ''}「${nextDef.name}」已开放！</div>`;
+      } else if (isGenesis) {
+        unlockMain = '<div class="unlock-main"><span class="unlock-badge is-gold">五章通关</span>微光森林 · 冰雪洞穴 · 远古火山 · 苍穹之境 · 生命源境全部通关，四力与归寂重归循环，生命完成了最伟大的进化</div>';
       } else if (isSky) {
-        unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">四章通关</span>微光森林 · 冰雪洞穴 · 远古火山 · 苍穹之境全部通关，四力重新连接，生命循环再次流动；终章「生命源境」将在后续大型更新开启</div>';
+        unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">四章通关</span>微光森林 · 冰雪洞穴 · 远古火山 · 苍穹之境全部通关，四力重新连接，生命循环再次流动；终章「生命源境」已开启</div>';
       } else if (isVolcano) {
         unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">三章通关</span>微光森林 · 冰雪洞穴 · 远古火山全部通关，可重玩本关刷新星级与最佳成绩</div>';
       } else if (isIce) {
@@ -814,6 +861,45 @@ export class GameUI {
       }
       this._resultFocusTimer = null;
     }, 60);
+
+    // 4.0 终章通关：在结算界面之上呈现「归寂回响」结局画面
+    if (won && isGenesis) {
+      window.setTimeout(() => {
+        if (this.game.state === 'result' && this.game.resultType === 'win' && this.game.levelId === 'genesis') {
+          this.showEnding();
+        }
+      }, 520);
+    }
+  }
+
+  // ================================================================== 终章结局（4.0）
+
+  /** 显示终章结局画面：四位伙伴与豆豆一起迎来了生命最伟大的进化。 */
+  showEnding() {
+    if (!this.els.overlayEnding) return;
+    this.els.overlayResult?.classList.add('hidden');
+    this.els.stage.dataset.screen = 'ending';
+    if (this.els.endingCompanions) {
+      const owned = new Set(joinedCompanionIds(this.save));
+      this.els.endingCompanions.innerHTML = COMPANIONS.map((c) => {
+        const joined = owned.has(c.id);
+        return `<span class="ending-companion ${joined ? 'is-joined' : ''}" style="--c:${c.color}"><i>${c.name}</i><small>${c.en}</small></span>`;
+      }).join('');
+    }
+    this.els.overlayEnding.classList.remove('hidden');
+    this.audio.ending?.();
+    window.setTimeout(() => {
+      if (!this.els.overlayEnding.classList.contains('hidden')) {
+        this.els.btnEndingHome?.focus({ preventScroll: true });
+      }
+    }, 80);
+  }
+
+  /** 关闭结局画面并记录 endingSeen（之后可在收藏页回看）。 */
+  hideEnding() {
+    this.els.overlayEnding?.classList.add('hidden');
+    this.save.endingSeen = true;
+    this.saveSystem.save(this.save);
   }
 
   // ================================================================== 音量与设置
@@ -906,6 +992,30 @@ export class GameUI {
       }
       this.audio.click();
       this.game.newGame('sky');
+    });
+    // 4.0 终章「生命源境」入口：通关苍穹之境后解锁
+    els.btnLevelGenesis?.addEventListener('click', () => {
+      this.audio.unlock();
+      if (!isLevelUnlocked(this.save, 'genesis')) {
+        const world = getWorldByLevel('genesis');
+        this.audio.click();
+        this.toast(`生命源境尚未解锁：${world?.unlock?.text || '通关苍穹之境后解锁'}`, 'warn', 2400);
+        this.openAdventure('map');
+        return;
+      }
+      this.audio.click();
+      this.game.newGame('genesis');
+    });
+    // 4.0 终章结局：回到首页 / 重游终章
+    els.btnEndingHome?.addEventListener('click', () => {
+      this.audio.click();
+      this.hideEnding();
+      this.game.returnToHome();
+    });
+    els.btnEndingExplore?.addEventListener('click', () => {
+      this.audio.click();
+      this.hideEnding();
+      this.game.restart();
     });
     // 开场动画：跳过按钮 / 点击画面任意处
     els.btnCinematicSkip?.addEventListener('click', (event) => {
@@ -1108,6 +1218,11 @@ export class GameUI {
       } else if (!els.overlaySettings.classList.contains('hidden')) {
         event.preventDefault();
         this._closeModal('settings');
+      } else if (els.overlayEnding && !els.overlayEnding.classList.contains('hidden')) {
+        event.preventDefault();
+        this.hideEnding();
+        this.els.overlayResult?.classList.remove('hidden');
+        this.els.stage.dataset.screen = 'result';
       } else if (els.overlayAdventure && !els.overlayAdventure.classList.contains('hidden')) {
         event.preventDefault();
         this._closeModal('adventure');
@@ -1141,6 +1256,7 @@ export class GameUI {
       levels: ['LEVEL SELECT', '关卡选择'],
       evo: ['EVOLUTION', '进化'],
       codex: ['COLLECTION', '收藏'],
+      companions: ['COMPANIONS', '伙伴'],
     }[tab] || ['WORLD MAP', '世界地图'];
     if (this.els.advKicker) this.els.advKicker.textContent = meta[0];
     if (this.els.advTitle) this.els.advTitle.textContent = meta[1];
@@ -1153,6 +1269,7 @@ export class GameUI {
     if (tab === 'levels') this.els.advBody.innerHTML = this._advLevelsHtml();
     else if (tab === 'evo') this.els.advBody.innerHTML = this._advEvoHtml();
     else if (tab === 'codex') this.els.advBody.innerHTML = this._advCodexHtml();
+    else if (tab === 'companions') this.els.advBody.innerHTML = this._advCompanionsHtml();
     else this.els.advBody.innerHTML = this._advMapHtml();
     if (tab === 'evo') this._startEvoPreview();
     else this._stopEvoPreview();
@@ -1190,7 +1307,7 @@ export class GameUI {
     }).join('');
     return `
       <div class="world-route">${nodes}</div>
-      <p class="adv-foot">四力共鸣：通关一个世界即可点亮对应的自然共鸣，并解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。终章「生命源境」将在后续大型更新开放。</p>
+      <p class="adv-foot">四力共鸣：通关一个世界即可点亮对应的自然共鸣，并解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。集齐四力后终章「生命源境」开启——带上同行的伙伴，去面对归寂之影 EON。</p>
     `;
   }
 
@@ -1356,6 +1473,37 @@ export class GameUI {
         <div><h3 class="evo-h">冒险徽章</h3><div class="badge-grid">${badges}</div></div>
         <div><h3 class="evo-h">敌人图鉴</h3><div class="codex-grid">${codex}</div></div>
       </div>`;
+  }
+
+  /** 4.0 伙伴手册：四位伙伴的来历、同行助力与加入状态。 */
+  _advCompanionsHtml() {
+    const save = this.save;
+    const list = getCompanionState(save);
+    const joined = list.filter((c) => c.joined).length;
+    const cards = list
+      .map((c) => {
+        const aidMeta = c.aid.key === 'jump' ? '常驻' : `冷却 ${c.aid.cooldown} 秒`;
+        return `
+        <div class="companion-card ${c.joined ? 'is-joined' : 'is-off'}" data-companion="${c.id}" style="--c:${c.color};--c-glow:${c.glow}">
+          <div class="companion-head">
+            <span class="companion-orb" aria-hidden="true"></span>
+            <div class="companion-name"><strong>${c.name}</strong><span>${c.en} · ${c.title}</span></div>
+            <span class="companion-tag">${c.joined ? '已同行' : '未相遇'}</span>
+          </div>
+          <p class="companion-desc">${c.joined ? c.desc : '在旅途中与它相遇之后，它会愿意陪你一起走向生命的源头。'}</p>
+          <div class="companion-aid">
+            <div class="companion-aid-head"><b>${c.aid.name}</b><span>${c.force} · ${aidMeta}</span></div>
+            <p>${c.aid.desc}</p>
+          </div>
+          <div class="companion-join ${c.joined ? 'is-done' : ''}">${c.joined ? '✓ 伙伴已加入队伍，将在终章同行' : c.join}</div>
+        </div>`;
+      })
+      .join('');
+    return `
+      <div class="companions-summary"><span class="unlock-badge">伙伴同行</span><strong>${joined} / ${list.length}</strong> 位伙伴已加入队伍 · 他们会在终章「生命源境」中跟随豆豆并给予助力</div>
+      <div class="companions-grid">${cards}</div>
+      <p class="adv-foot">通关微光森林、冰雪洞穴、远古火山、苍穹之境后，苔苔、霜霜、焰焰、云云会依次加入队伍；云云的「风之托举」让豆豆在任意关卡都能三段跳。</p>
+    `;
   }
 
   _startEvoPreview() {
