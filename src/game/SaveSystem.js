@@ -13,7 +13,7 @@ const LEVEL_RECORD_IDS = ['forest', 'ice', 'volcano', 'sky', 'genesis'];
 const COMPANION_IDS = ['moss', 'frost', 'ember', 'aeri'];
 const MAX_EVO = 3;
 const MAX_UPGRADE_LEVEL = 2;
-const BOSS_HP_CAP = 40;
+const BOSS_HP_CAP = 120;
 
 export function createDefaultSave() {
   return {
@@ -25,11 +25,11 @@ export function createDefaultSave() {
     // 2.0：关卡进度与各关最佳纪录（森林仍沿用上面的 best，避免破坏既有存档与测试口径）
     // 2.1：每关增加 stars（0~3），并按顺序解锁；森林额外记录 cleared 以便统一判断
     levels: {
-      forest: { cleared: false, best: null, stars: 0 },
-      ice: { cleared: false, best: null, stars: 0 },
-      volcano: { cleared: false, best: null, stars: 0 },
-      sky: { cleared: false, best: null, stars: 0 },
-      genesis: { cleared: false, best: null, stars: 0 },
+      forest: { cleared: false, best: null, stars: 0, clears: 0 },
+      ice: { cleared: false, best: null, stars: 0, clears: 0 },
+      volcano: { cleared: false, best: null, stars: 0, clears: 0 },
+      sky: { cleared: false, best: null, stars: 0, clears: 0 },
+      genesis: { cleared: false, best: null, stars: 0, clears: 0 },
     },
     // 2.2：序章故事是否已观看（首次进入首页时播放一次）
     storySeen: false,
@@ -138,6 +138,8 @@ function sanitizeRun(raw) {
     collected,
     defeated,
     crystals,
+    // 6.0：本关内已相遇的同行伙伴（guest，离开关卡后清空；正式加入仍以 save.companions 为准）
+    guests: stringList(raw.guests).filter((id) => COMPANION_IDS.includes(id)).slice(0, 4),
     feathers: clampInt(raw.feathers, 0, 3, 0),
     chestOpened: Boolean(raw.chestOpened),
     bossHp,
@@ -149,10 +151,14 @@ function sanitizeRun(raw) {
 
 function sanitizeLevelRecord(raw, fallbackCleared = false) {
   const rec = isPlainObject(raw) ? raw : null;
+  const cleared = rec ? rec.cleared === true || fallbackCleared : fallbackCleared;
+  // 6.0：clears = 累计通关次数（首次通关记 1；之后每次通关 +1，用于「试炼」难度递增）
+  const rawClears = rec ? clampInt(rec.clears, 0, 99, 0) : 0;
   return {
-    cleared: rec ? rec.cleared === true || fallbackCleared : fallbackCleared,
+    cleared,
     best: rec ? sanitizeBest(rec.best) : null,
     stars: rec ? clampInt(rec.stars, 0, 3, 0) : 0,
+    clears: cleared ? Math.max(1, rawClears) : 0,
   };
 }
 

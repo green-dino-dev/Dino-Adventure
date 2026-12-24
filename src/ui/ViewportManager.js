@@ -110,7 +110,7 @@ export function resolveViewportMetrics({
 }
 
 export class ViewportManager {
-  constructor({ stage, viewport, hint, continueButton, onHintShown, onHintHidden, onTouchChange } = {}) {
+  constructor({ stage, viewport, hint, continueButton, onHintShown, onHintHidden, onTouchChange, onImmersiveChange } = {}) {
     this.stage = stage || null;
     this.viewport = viewport || null;
     this.hint = hint || null;
@@ -118,9 +118,12 @@ export class ViewportManager {
     this.onHintShown = onHintShown || (() => {});
     this.onHintHidden = onHintHidden || (() => {});
     this.onTouchChange = onTouchChange || (() => {});
+    this.onImmersiveChange = onImmersiveChange || (() => {});
 
     this.root = document.documentElement;
     this.isTouch = false;
+    // 6.0 手机适配：全屏 / 横屏锁定状态（所有 API 都做了可用性与失败兜底）
+    this.immersive = { fullscreen: false, locked: false, supported: false, lastAction: '', error: '' };
 
     this._dismissed = false;
     this._hintShown = false;
@@ -182,9 +185,141 @@ export class ViewportManager {
     });
     this._watchMedia('(orientation: portrait)', () => this._onOrientationChange());
 
+    // 6.0 手机适配：全屏状态变化（用户按系统返回键退出全屏、旋转锁定等）时同步按钮文案
+    this._listen(document, 'fullscreenchange', () => this._syncImmersive());
+    this._listen(document, 'webkitfullscreenchange', () => this._syncImmersive());
+
+    // 6.0 手机适配：iOS Safari 会忽略 user-scalable=no，这里用 JS 兜底禁止双指缩放 / 双击放大 / 长按菜单
+    const prevent = (event) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    this._listen(document, 'gesturestart', prevent, { passive: false });
+    this._listen(document, 'gesturechange', prevent, { passive: false });
+    this._listen(document, 'gestureend', prevent, { passive: false });
+    this._listen(document, 'dblclick', prevent, { passive: false });
+    this._listen(document, 'contextmenu', (event) => {
+      if (this.isTouch) prevent(event);
+    }, { passive: false });
+    // 单指拖动只在可滚动面板（手册 / 设置 / 故事）内放行，其余区域一律禁止拖动页面（防下拉刷新与橡皮筋）
+    const SCROLLABLE = '.adv-body, .evo-right, .story-scroll, .panel-scroll';
+    this._listen(document, 'touchmove', (event) => {
+      const touches = event.touches ? event.touches.length : 0;
+      if (touches > 1) {
+        prevent(event);
+        return;
+      }
+      const target = event.target;
+      if (target && typeof target.closest === 'function' && target.closest(SCROLLABLE)) return;
+      prevent(event);
+    }, { passive: false });
+
     this._updateTouchMode(true);
+    this._syncImmersive();
     this.update();
     return this;
+  }
+
+  // ================================================================ 6.0 全屏与横屏锁定
+
+  /** 浏览器是否提供全屏 API（桌面与 Android Chrome 支持；iPhone Safari 不支持）。 */
+  canFullscreen() {
+    const el = this.root;
+    return Boolean(el && (typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function'));
+  }
+
+  isFullscreen() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  getImmersive() {
+    return {
+      fullscreen: this.isFullscreen(),
+      locked: this.immersive.locked,
+      supported: this.canFullscreen(),
+      lastAction: this.immersive.lastAction,
+      error: this.immersive.error,
+    };
+  }
+
+  _syncImmersive() {
+    const fullscreen = this.isFullscreen();
+    const changed = fullscreen !== this.immersive.fullscreen;
+    this.immersive.fullscreen = fullscreen;
+    if (!fullscreen) this.immersive.locked = false;
+    this.immersive.supported = this.canFullscreen();
+    if (changed) {
+      try {
+        this.onImmersiveChange(this.getImmersive());
+      } catch { /* 回调异常不影响视口 */ }
+    }
+  }
+
+  /**
+   * 进入沉浸式横屏：先请求全屏（必须在用户手势中调用），再尝试锁定横屏方向。
+   * 任何一步不支持或失败都安全降级（不会抛出异常），返回最终状态。
+   */
+  async enterImmersive() {
+    let fullscreen = this.isFullscreen();
+    let error = '';
+    if (!fullscreen) {
+      try {
+        const el = this.root;
+        const request = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (typeof request === 'function') {
+          const result = request.call(el, { navigationUI: 'hide' });
+          if (result && typeof result.then === 'function') await result;
+          fullscreen = true;
+        } else {
+          error = 'fullscreen-unsupported';
+        }
+      } catch (err) {
+        error = String((err && err.message) || err || 'fullscreen-failed');
+      }
+    }
+    let locked = false;
+    if (fullscreen) {
+      try {
+        const orientation = typeof screen !== 'undefined' ? screen.orientation : null;
+        if (orientation && typeof orientation.lock === 'function') {
+          const result = orientation.lock('landscape');
+          if (result && typeof result.then === 'function') await result;
+          locked = true;
+        } else {
+          error = error || 'orientation-lock-unsupported';
+        }
+      } catch (err) {
+        error = error || String((err && err.message) || err || 'orientation-lock-failed');
+      }
+    }
+    this.immersive = { fullscreen: this.isFullscreen(), locked, supported: this.canFullscreen(), lastAction: 'enter', error };
+    try {
+      this.onImmersiveChange(this.getImmersive());
+    } catch { /* 忽略 */ }
+    this._scheduleSettle([0, 120, 420]);
+    return this.getImmersive();
+  }
+
+  /** 退出全屏（若当前处于全屏）。 */
+  async exitImmersive() {
+    try {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (this.isFullscreen() && typeof exit === 'function') {
+        const result = exit.call(document);
+        if (result && typeof result.then === 'function') await result;
+      }
+      const orientation = typeof screen !== 'undefined' ? screen.orientation : null;
+      if (orientation && typeof orientation.unlock === 'function') orientation.unlock();
+    } catch { /* 忽略 */ }
+    this.immersive = { fullscreen: this.isFullscreen(), locked: false, supported: this.canFullscreen(), lastAction: 'exit', error: '' };
+    try {
+      this.onImmersiveChange(this.getImmersive());
+    } catch { /* 忽略 */ }
+    this._scheduleSettle([0, 120, 420]);
+    return this.getImmersive();
+  }
+
+  async toggleFullscreen() {
+    return this.isFullscreen() ? this.exitImmersive() : this.enterImmersive();
   }
 
   destroy() {
@@ -361,6 +496,9 @@ export class ViewportManager {
     const scale = valid ? Math.min(safeWidth / STAGE_WIDTH, safeHeight / STAGE_HEIGHT) * STAGE_FILL : 1;
     const stageX = safe.left + safeWidth / 2;
     const stageY = safe.top + safeHeight / 2;
+    // 6.0 手机适配：小屏手机上舞台缩放后虚拟按键会小于 48 CSS px，这里按缩放比例反向放大触控区
+    // （保证最小按键 ≥ 约 48 CSS px；大屏上保持 1 倍不变）
+    const touchBoost = valid ? Math.max(1, Math.min(1.32, 0.7 / Math.max(0.3, scale))) : 1;
 
     const style = this.root.style;
     if (valid) {
@@ -371,9 +509,10 @@ export class ViewportManager {
       style.setProperty('--stage-scale', scale.toFixed(5));
       style.setProperty('--stage-x', `${stageX.toFixed(2)}px`);
       style.setProperty('--stage-y', `${stageY.toFixed(2)}px`);
+      style.setProperty('--tb-boost', touchBoost.toFixed(3));
     } else {
       // 尺寸暂时无法获取：退回纯 CSS 适配，并隐藏遮罩
-      for (const name of ['--app-w', '--app-h', '--app-x', '--app-y', '--stage-scale', '--stage-x', '--stage-y']) {
+      for (const name of ['--app-w', '--app-h', '--app-x', '--app-y', '--stage-scale', '--stage-x', '--stage-y', '--tb-boost']) {
         style.removeProperty(name);
       }
     }
@@ -405,6 +544,7 @@ export class ViewportManager {
       dismissed: this._dismissed,
       safe,
       scale,
+      touchBoost,
       stageX,
       stageY,
       stageWidth: STAGE_WIDTH,

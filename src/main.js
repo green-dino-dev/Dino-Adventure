@@ -20,6 +20,7 @@ game.setUI(ui);
 ui.init();
 // 调试 / 自动化测试用：当前视口状态与纯函数视口尺寸解析
 game.debug.viewport = () => (ui.viewportManager ? ui.viewportManager.getState() : null);
+game.debug.immersive = () => (ui.viewportManager ? ui.viewportManager.getImmersive() : null);
 game.debug.measureViewport = (sample) => resolveViewportMetrics(sample);
 game.start();
 

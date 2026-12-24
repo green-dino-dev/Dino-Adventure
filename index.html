@@ -7,12 +7,16 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#12372a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
     <meta
       name="description"
-      content="Dino Adventure 5.0 · 心声回响 —— 一款原创的像素奇幻史前世界横版冒险网页游戏。和小恐龙豆豆一起穿越微光森林、冰雪洞穴、远古火山、苍穹之境与生命源境，与最多两只同行伙伴边走边聊，帮四位守护者找回初心，与重新成为伙伴的他们一起面对失衡的回声「枯寂」，让四力与归寂 EON 重归循环。"
+      content="Dino Adventure 6.0 · 同行之心 —— 一款原创的像素奇幻史前世界横版冒险网页游戏。和小恐龙豆豆一起穿越微光森林、冰雪洞穴、远古火山、苍穹之境与生命源境：剧情对话时进入「对话阶段」敌人停手，途中遇见伙伴并与之同行，每次通关后开启更高难度的「试炼」，连击与击破手感全面升级，并针对手机横屏触控做了深度适配。"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Dino Adventure · 心声回响</title>
+    <title>Dino Adventure · 同行之心</title>
   </head>
   <body>
     <div id="viewport">
@@ -23,12 +27,12 @@
         <!-- ============================== 首页 ============================== -->
         <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
           <div class="menu-panel">
-            <div class="version-chip"><span class="chip-dot"></span>5.0 · 心声回响</div>
+            <div class="version-chip"><span class="chip-dot"></span>6.0 · 同行之心</div>
             <h1 class="logo" aria-label="Dino Adventure">
               <span class="logo-line logo-dino">DINO</span>
               <span class="logo-line logo-adventure">ADVENTURE</span>
             </h1>
-            <p class="logo-cn">小恐龙的大冒险 · 心声回响</p>
+            <p class="logo-cn">小恐龙的大冒险 · 同行之心</p>
             <p class="logo-tagline">EON — A Tiny Dinosaur, A Big Adventure.</p>
 
             <div class="menu-profile" aria-label="成长信息">
@@ -106,6 +110,7 @@
 
             <div id="hud-center" class="hud-center">
               <div class="zone-chip"><span class="zone-dot"></span><span id="hud-zone-level" class="zone-level"></span><span id="hud-zone-name">阳光森林</span></div>
+              <div id="hud-trial" class="trial-chip hidden" aria-label="试炼难度"><span class="trial-ico" aria-hidden="true">✦</span><span id="hud-trial-text">试炼 Lv.1</span></div>
               <div id="boss-bar" class="boss-bar hidden" aria-label="首领生命值">
                 <div class="boss-name"><span id="boss-name">遗迹守卫 · 苔藓巨像</span><span id="boss-hp-text">18 / 18</span></div>
                 <div class="boss-track"><div id="boss-fill" class="boss-fill"></div></div>
@@ -113,9 +118,15 @@
             </div>
 
             <div class="hud-actions">
+              <button id="btn-fullscreen" class="hud-btn hud-btn-fs" type="button" aria-label="切换全屏" aria-pressed="false">全屏</button>
               <button id="btn-mute" class="hud-btn" type="button" aria-label="切换静音">音效 开</button>
               <button id="btn-pause" class="hud-btn hud-btn-pause" type="button" aria-label="暂停游戏">暂停 Esc</button>
             </div>
+          </div>
+
+          <div id="hud-combo" class="combo-hud hidden" aria-live="off" aria-label="连击计数">
+            <span class="combo-label">连击</span><strong id="hud-combo-count" class="combo-count">×2</strong>
+            <i class="combo-track"><b id="hud-combo-fill" class="combo-fill"></b></i>
           </div>
 
           <div class="skill-hud" aria-label="技能冷却状态">
@@ -148,6 +159,7 @@
 
         <!-- ============================== 心声回响 · 对话框（5.0，非阻塞） ============================== -->
         <div id="dialog" class="dialog hidden" data-kind="narrator" aria-live="polite" aria-label="对话">
+          <div id="dialog-phase" class="dialog-phase hidden" aria-live="polite">对话阶段 · 敌人停手</div>
           <div id="dialog-box" class="dialog-box" role="button" aria-label="对话框：按 E 或点击继续">
             <div id="dialog-avatar-wrap" class="dialog-avatar-wrap" aria-hidden="true">
               <canvas id="dialog-avatar" width="64" height="64"></canvas>
@@ -160,7 +172,10 @@
                 <span id="dialog-progress" class="dialog-progress">1 / 2</span>
               </div>
               <p id="dialog-text" class="dialog-text"></p>
-              <span id="dialog-next" class="dialog-next">继续 ▸</span>
+              <div class="dialog-foot">
+                <span id="dialog-next" class="dialog-next">继续 ▸</span>
+                <button id="dialog-skip" class="dialog-skip" type="button" aria-label="跳过本段对话">跳过本段 ▸▸</button>
+              </div>
             </div>
           </div>
         </div>
@@ -299,7 +314,7 @@
             <button class="panel-close" data-close="help" type="button" aria-label="关闭操作说明">×</button>
             <div class="panel-kicker">HOW TO PLAY</div>
             <h2 id="help-title">操作说明</h2>
-            <p class="panel-desc">电脑用键盘冒险；手机横屏后使用屏幕上的大按钮。</p>
+            <p class="panel-desc">电脑用键盘冒险；手机横屏后使用屏幕上的大按钮，可点「全屏」获得更大的游玩区域。</p>
 
             <div class="help-grid">
               <div class="help-item">
@@ -324,8 +339,8 @@
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">E</span><span class="key-or">/</span><span class="key">点击对话框</span></div>
-                <div class="help-label">对话 · 心声</div>
-                <div class="help-desc">旅途中伙伴、守护者与世界见闻会以对话框出现：按 E 或点击对话框可立即读到下一句，不打断冒险；已收录的对话与故事可在手册「故事」页回看。</div>
+                <div class="help-label">对话 · 对话阶段</div>
+                <div class="help-desc">剧情对话播放时进入「对话阶段」：Boss、小怪与机关全部停手，计时暂停，豆豆不会受伤；按 E 或点击对话框可读到下一句，也可以点「跳过本段」。对话结束后有 0.7 秒无敌缓冲。</div>
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">K</span></div>
@@ -360,6 +375,10 @@
               <span>苍穹巨鹏：俯冲（跳起躲开地面冲击）、羽刃（风刃扇形）、飓风冲锋（跳过或上高台）、雷击（离开预警圈）、旋风（远离旋转气柱），趁它硬直用尾击与火球反击</span>
               <span>生命源境：残响之灵蓄力后会射出追踪残响弹；枯寂 · THE WITHERING 会归寂坠击（跳上高台躲开冲击）、归寂回响（扇形弹幕）、归寂横扫（跳过，等它撞墙硬直）与侵蚀领域（快速离开紫色预警圈），二阶段招式更快更密</span>
               <span>伙伴同行：通关森林 / 冰洞 / 火山 / 天空后，苔苔、霜霜、焰焰、云云会依次加入队伍并自动安排同行；每次出发最多带两只（可在「伙伴」手册随时更换），同行伙伴会在每个世界跟随并和你说话，在终章「生命源境」还会给出治疗 / 庇护 / 余烬援护 / 三段跳等助力</span>
+              <span>途中相遇：每个世界（终章除外）都有一位还没加入的伙伴在途中等着——头顶带着「!」的伙伴，走近就会触发相遇对话；聊完之后它会作为「同行伙伴」陪你走完这一关并一路帮忙，通关后正式加入队伍</span>
+              <span>试炼难度：每一关第一次挑战是标准难度；通关一次后再次挑战会自动进入「试炼 Lv.1」，每再通关一次试炼等级 +1（最高 Lv.5）——敌人与守护者的生命提高，通关金币奖励也随之增加（试炼 Lv.1 起奖励 +30%）</span>
+              <span>爽快战斗：连续命中会累计「连击」（2.4 秒内不断档），连击达到 5 / 10 / 20 / 35 会有赞美飘字与轻微震屏；尾击与冲撞命中会返还少量冷却，击破敌人有顿帧与冲击波，守护者露出「破绽！」时正是输出良机</span>
+              <span>手机适配：横屏后自动显示触控按钮（小屏手机会自动放大按键），支持多指同时移动 + 跳跃；对话时可点「跳过本段」，点 HUD「全屏」或竖屏提示里的「全屏并尝试横屏」可进入全屏并尝试锁定横屏</span>
               <span>守护者的心声：四位守护者都不是恶人，只是把执念攥得太紧，才让四力失衡、让枯寂作为回声出现——留意他们初醒、二阶段与和解时的对话；在手册「故事」页可以回看世界篇章、守护者故事与已收录的对话</span>
               <span>集齐 8 颗星星果实，别漏掉隐藏宝箱；五章全部通关即可完成「四力共鸣」「伙伴同行」与「归寂回响」的终章旅程</span>
             </div>
@@ -397,7 +416,7 @@
               <button id="btn-replay-cinematic" class="btn btn-secondary" type="button">重播开场动画</button>
               <button id="btn-reset-save" class="btn btn-danger-ghost" type="button">重置全部存档</button>
             </div>
-            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录、进行中的冒险、同行的伙伴与已收录的故事。当前版本 5.0 · 心声回响。</p>
+            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录、进行中的冒险、同行的伙伴与已收录的故事。当前版本 6.0 · 同行之心。</p>
           </div>
         </div>
 
@@ -422,7 +441,11 @@
       <strong id="rotate-title">请横屏游玩</strong>
       <p>把手机横过来，和小恐龙一起进入森林冒险吧。</p>
       <p class="rotate-tip">如果已经横过来仍看到这个提示，请检查系统是否开启了“方向锁定”。</p>
-      <button id="btn-rotate-continue" class="rotate-continue" type="button">仍然竖屏继续</button>
+      <p id="rotate-status" class="rotate-status" aria-live="polite"></p>
+      <div class="rotate-actions">
+        <button id="btn-rotate-fullscreen" class="rotate-continue rotate-fullscreen" type="button">全屏并尝试横屏</button>
+        <button id="btn-rotate-continue" class="rotate-continue" type="button">仍然竖屏继续</button>
+      </div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

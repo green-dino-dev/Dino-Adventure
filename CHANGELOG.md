@@ -2,6 +2,64 @@
 
 本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [6.0.0 · 同行之心] - 2026-12-24
+
+在完整保留 5.0 全部内容（五章主线、59 段对话的前 55 段、伙伴出战上限 2 位、守护者三段故事、故事册、结局「归寂回响」）的前提下，6.0「同行之心」解决四件事：**过剧情时敌人停手**（剧情 / 相遇 / 守护者对话进入「对话阶段」，Boss、小怪、机关、敌方弹幕全部冻结，计时暂停，豆豆不受伤，对话结束给 0.7 秒无敌缓冲）；**关卡途中扩展**（四个世界各新增一位尚未加入的伙伴在途中等待，走近触发相遇对话，之后以「同行伙伴 guest」身份陪走完本关、提供助力，通关后正式加入）；**每一关之后难度增加**（首次挑战标准难度，通关后进入「试炼 Lv.1」，每再通关一次 +1、上限 Lv.5，敌人与 Boss 生命 ×(1+0.25t)、通关奖励 ×(1+0.3t)）；**让剧情舒适不影响战斗、战斗更爽**（连击计数 / 连击赞美 / 尾击返还冷却 / 顿帧 / 冲击波 / 击破回馈 / Boss 破绽飘字），并**重点解决手机适配**（全屏与沉浸式横屏、旋转提示双按钮、触屏缩放补偿 `--tb-boost`、小屏对话阶段布局与 ≥48px 触控目标）。功能提交 `{{H1}}`；文档提交 `{{H2}}`；Actions run `{{RUN}}`；本地 **423 / 423**（连续三轮全绿）、线上 **{{ONLINE_PASS}} / {{ONLINE_TOTAL}}** 通过。
+
+### Added（新增）
+
+- **「对话阶段」战斗冻结**（`Game.js` `isDialoguePhase()` / `_prioritizeDialogue()`；`GameUI.js`；`index.html` `#dialog-phase` / `#dialog-skip`；`style.css`）：
+  - 判定：`state === 'playing'` 且正在播放非 `lore`（区域见闻）、非 `transient`（瞬时鼓励）的对话（`story` / `companion` / `boss`）。区域见闻与瞬时鼓励**不冻结**战斗，不显示提示与跳过按钮。
+  - 冻结范围：`updatePlaying` 中计时（`runTime`）、小怪 AI / 移动 / 攻击、Boss 招式循环与弹幕、机关（尖刺 / 滚石 / 落石 / 熔岩 / 冰柱 / 雷云 / 风灵等）全部停手；`damagePlayer()` 直接返回 `false`（豆豆不掉血、不进入受伤状态）。
+  - 界面：对话框上方出现「对话阶段 · 敌人停手」徽章 `.dialog-phase`，底部出现「跳过本段 ▸▸」按钮 `#dialog-skip`（触屏放大到 ≥ 60×28）；舞台 / HUD 加 `is-dialog-phase` 类。
+  - 跳过与缓冲：点击跳过 / 按 `E` 推进结束整段——未读台词不记入已收录；相遇对话被跳过同样让伙伴加入同行；队列播完 / 跳过后给豆豆 0.7 秒无敌（`invulnTimer = max(..., 0.7)`）。
+  - 剧情优先：`_prioritizeDialogue()` 把非 lore 对话排到队列最前；若正在播见闻则立刻收起并接上剧情对话（守护者初醒 `_onBossWake`、二阶段 `_onBossPhase2`、途中相遇 `_updateEncounter` 均调用）；抢先击败 Boss 时 `_skipDialogues([intro, phase2])` 跳过未播完台词（不收录），立刻接上 `boss_*_outro`「和解」并保持对话阶段。
+- **关卡途中相遇与「同行伙伴（guest）」**（`src/game/Encounters.js` 新增；`Dialogues.js` 新增 4 段 `meet_*`；`Game.js` `_updateEncounter` / `_joinGuest` / `_aidList` / `_refreshMaxJumps`；`Renderer.js`；`SaveSystem.js` `run.guests`）：
+  - 四个世界（终章除外）途中各有一位尚未加入的伙伴等待：森林→苔苔 `x=5110`（`meet_forest`）、冰洞→霜霜 `x=3590`（`meet_ice`）、火山→焰焰 `x=2255`（`meet_volcano`）、苍穹→云云 `x=3480`（`meet_sky`）；`ENCOUNTER_RANGE = 78`；`encounter` 状态 `waiting → talking → joined`。已拥有 / 已在同行队伍的伙伴不再生成相遇点。
+  - 渲染：等待中的伙伴在相遇点绘制径向光圈、描边椭圆与伙伴像素形象，头顶「!」气泡；对话结束（或被跳过）后加入同行。
+  - 同行伙伴（`guestCompanions`）：在本关内跟随绘制并提供同行助力（`_aidList()`：终章为出战队伍，其他世界为本关同行伙伴）；若同行伙伴是云云，豆豆可三段跳（`_refreshMaxJumps()`：出战队伍 ∪ 同行伙伴含 `aeri` 即 `maxJumps = 3`）；写入进行中存档 `save.run.guests`（`sanitizeRun` 去重、过滤非法 id、截断 4 位），读档续玩 / 从检查点重来后恢复；通关后由原有 `_syncCompanions` / 加入逻辑正式加入队伍。
+  - 飘字「X 加入了同行！」+ 粒子 + toast「X 加入了同行！本关内它会一直陪着你（——现在可以三段跳了！）」。
+  - 对话总数 55 → **59**（世界 5 / 见闻 15 / 伙伴 24 / 守护者 15；`meet_*` 4 段各 4 句，`category:'companion'`、`companionId`）。
+- **试炼难度（每一关之后难度增加）**（`Progression.js` `MAX_TRIAL_TIER = 5` / `getTrialTier` / `tierHpMul` / `tierRewardMul`；`SaveSystem.js` `clears`；`Levels.js` `difficulty`；`Game.js` `_startFreshRun` / `_beginGame` / `_triggerVictory`；`GameUI.js`；`index.html` `#hud-trial`）：
+  - 每关记录通关次数 `levels[id].clears`（0–99 清洗；已通关但无 `clears` 的旧存档补记 1 次；未通关强制 0）；`trialTier = min(clears, 5)`——首次挑战为标准难度（Lv.0），通关一次后再次挑战进入「试炼 Lv.1」，每再通关一次 +1，上限 Lv.5。
+  - 数值：敌人与 Boss 生命 ×`1 + 0.25t`（Lv.5 为 ×2.25；`BOSS_HP_CAP` 提升到 120），通关奖励 ×`1 + 0.3t`（Lv.5 为 +150%）；试炼加成 `trialBonus = round(基础奖励 × (tierRewardMul - 1))` 计入结算与钱包。
+  - 展示：HUD 试炼徽章 `#hud-trial`（「试炼 Lv.n」，title / aria 写明 ×生命 与 +奖励%）；结算面板新增「试炼 Lv.n +N」；首页记录行「· 试炼 Lv.n」；世界地图已通关节点「最佳 X 分 · 试炼 Lv.n」；关卡选择卡 `.level-trial`（已通关：已通关 n 次 · 当前 试炼 Lv.n（已达最高等级）· 敌人生命 ×X · 通关奖励 +Y%；未通关：首次挑战为标准难度；通关后再次挑战将开启「试炼 Lv.1」，每再通关一次 +1（最高 Lv.5））。
+  - `lastResult` 新增 `trialTier / trialBonus / clears / maxCombo / rewardTotal / wallet`。
+- **爽快战斗反馈**（`Game.js` `_hitEnemy` / `_onEnemyDefeated`；`GameUI.js` `#hud-combo` / `#hud-combo-count` / `#hud-combo-fill`；`style.css`）：
+  - 连击：`combo = { count, timer: 2.4, best }`，命中累加、2.4 秒无命中清零、受伤清零；≥2 连击显示 HUD 连击条「×N」与剩余时间进度条 `scaleX`，≥10 进入炽热态 `is-hot`；5 / 10 / 20 / 35 连弹出赞美飘字（如「连击不断！ ×10」）并轻微震屏。
+  - 打击感：重击（尾击 / 冲刺）命中返还 0.09 秒攻击冷却（0.30 → 0.21）；顿帧 `hitStop`（尾击 0.065 / 冲刺 0.07 / Boss 0.03 / 击破 0.035）；冲击波（小怪 40 / Boss 62 / 冲刺橙色 / 击破 52）；Boss 硬直飘字「破绽！」。
+- **手机适配（重点）**（`ViewportManager.js`；`GameUI.js`；`index.html`；`style.css`）：
+  - 全屏与沉浸式：HUD 新增「全屏」按钮 `#btn-fullscreen`（`toggleFullscreen()`，文案「全屏 / 退出全屏」、`aria-pressed`、`is-on` 高亮）；竖屏旋转提示新增「全屏并尝试横屏」`#btn-rotate-fullscreen`（`enterImmersive()`：全屏 + 尝试锁定横屏）与「仍然竖屏继续」`#btn-rotate-continue`，状态行 `#rotate-status` 写明结果（已进入全屏并锁定横屏 / 已进入全屏——把手机横过来 / 当前浏览器不支持自动全屏或锁定方向，请手动横过来或继续竖屏）；`debug.immersive()` 返回 `{ fullscreen, locked, supported, lastAction, error }`；`debug.viewport()` 增加 `touchBoost / stageX / stageY / stageWidth / stageHeight / safe`。
+  - 触屏缩放补偿：`--tb-boost = clamp(0.7 / scale, 1, 1.32)`——逻辑舞台被缩小时，触控按钮、跳过按钮与 HUD 按钮按比例放大，保证最小可点尺寸。
+  - 小屏横屏布局（`max-height: 420px` 且横屏）：HUD 按钮高 52px（随 `--tb-boost` 放大，最小宽 76px、暂停 92px）；对话阶段对话框移到左上空白区（`top: 98px`），区域名牌避让（`right: 348px`），对话框与名牌 / 右上按钮 / 技能栏互不重叠；触控按钮全部 ≥ 48×48 CSS 像素。
+  - `index.html` 新增移动端 meta（`mobile-web-app-capable`、`apple-mobile-web-app-capable`、`apple-mobile-web-app-status-bar-style: black-translucent`、`format-detection: telephone=no`）。
+- **调试接口**：`debug.viewport()` / `debug.immersive()`（`main.js`）；`snapshot()` 新增 `dialogPhase / combo / trialTier / enemyHpMul / guests / encounter`；`getHudInfo()` 新增 `trial / combo / dialogPhase / guest`。
+- **文档**：新增 `docs/6.0/`（`GAME_DESIGN.md`、`TECHNICAL_PLAN.md`、`DESIGN_RESEARCH.md`、`ART_DIRECTION.md`、`PROJECT_AUDIT.md`、`QA_REPORT.md`、`DELIVERY_REPORT.md`）与 `docs/screenshots/6.0/`（12 张）；`WORLD_BIBLE.md`、`GAME_DESIGN_DOCUMENT.md`、`README.md`、`PROJECT_STATUS.md`、`CHANGELOG.md` 同步。
+
+### Changed（变更）
+
+- `Game.js`：`updatePlaying` 中 `story = isDialoguePhase()` 时跳过计时、敌人 / Boss / 机关 / 敌方弹幕与命中判定；`_showCurrentDialogLine` 传入 `phase`；`_beginGame` 恢复 `guestCompanions` 与 `encounter` 并调用 `_refreshMaxJumps()`；`_startFreshRun` / `_beginGame` 读取 `trialTier` 并对敌人 / Boss 生命应用 `tierHpMul`；`_triggerVictory` 计算试炼加成与通关次数；`_onBossDefeated` 末尾跳过未播完的初醒 / 执念对话、排入「和解」并调用 `_prioritizeDialogue()`；`maxJumps` 统一由 `_refreshMaxJumps()` 计算。
+- `GameUI.js`：`showDialogLine` 按 `info.phase` 决定是否显示对话阶段提示与跳过按钮；`hideDialog` 同步隐藏提示与跳过按钮；`updateHUD` 新增试炼徽章、连击条、对话阶段；结算 / 首页 / 世界地图 / 关卡卡新增试炼展示；`btnFullscreen` / `btnRotateFullscreen` / `dialogSkip` 事件与 `syncFullscreenButton()`。
+- `Renderer.js`：伙伴绘制合并 `[...activeCompanions, ...guestCompanions]`；新增等待中的相遇伙伴绘制（光圈 + 「!」气泡）。
+- `SaveSystem.js`：`createDefaultSave().levels` 每关新增 `clears: 0`；`sanitizeLevelRecord` 清洗 `clears`（已通关至少 1、未通关归 0）；`sanitizeRun` 清洗 `guests`；`BOSS_HP_CAP = 120`。
+- `Levels.js`：每关新增 `difficulty: 1..5`（森林 1 / 冰洞 2 / 火山 3 / 苍穹 4 / 终章 5）；`bossHp` 校准为 18 / 24 / 34 / 36 / 40。
+- `index.html`：标题「Dino Adventure · 同行之心」、首页徽章「6.0 · 同行之心」、HUD 新增试炼徽章 / 连击条 / 全屏按钮、对话框新增对话阶段徽章与跳过按钮、旋转提示新增两个按钮与状态行、帮助与提示新增 4 条；`package.json` 版本 `6.0.0`。
+- 测试口径更新：8c / 8d / 8e / 8f / 8g / 8h 中涉及对话播放的段落统一用 `flushDialog()` 推进后再断言（避免剧情对话进入对话阶段冻结战斗 / 计时）；第 5 节试炼 Lv.1 下 Boss 生命 23、冰霜哨兵 4 点生命等数值按 ×1.25 校准。
+
+### Fixed（修复）
+
+- **区域见闻误冻结战斗**：`isDialoguePhase()` 排除 `lore` 与 `transient`，区域见闻与瞬时鼓励不再暂停战斗 / 计时、不显示跳过按钮；剧情对话到来时由 `_prioritizeDialogue()` 顶掉正在播放的见闻。
+- **抢先击败 Boss 后「和解」被见闻压住**：`_onBossDefeated` 在 `_queueDialogIfNew(outro)` 之后调用 `_prioritizeDialogue()`，保证「和解」立刻成为当前对话。
+- **对话结束后跳过按钮残留**：`GameUI.hideDialog()` 同步给 `#dialog-skip` 加 `hidden`。
+- **三段跳口径**：`maxJumps` 统一由 `_refreshMaxJumps()` 计算（出战队伍 ∪ 同行伙伴含云云即三段跳），修复非终章世界出战云云时失去三段跳的问题。
+- **旧存档 / 脏存档兼容**：`clears` 夹紧 0–99、未通关归零、已通关无 `clears` 补记 1 次；`run.guests` 去重、剔除非伙伴项、截断 4 位；旧存档 `run` 无 `guests` 时安全回退空数组。
+
+### Tests（测试与验收）
+
+- `tests/smoke.mjs` 由 391 项扩至 **423 项**：新增 8i「6.0 同行之心：对话阶段、途中相遇、试炼难度、爽快战斗与手机适配」共 32 项（对话阶段进入 / 冻结 / 跳过 / 结束缓冲 / lore 不冻结 / transient 不冻结 / 守护者初醒顶掉见闻 / Boss 停手 / 抢先击败接和解 / 和解播完；途中相遇 waiting → meet_forest → 跳过 → guests 加入 / toast / run.guests / maxJumps / 正式队伍为空；同行助力治疗；连击 ×2 与 2.4 秒清零隐藏；打击感冷却返还 / 顿帧 / 冲击波 / 10 连赞美 / is-hot / 击破回馈；受伤清连击；首次通关标准难度；重新挑战试炼 Lv.1（Boss 23、史莱姆 3）；Lv.1 再通关奖励加成与 clears 2；首页 / 关卡卡 / 世界地图试炼展示；脏存档清洗；读档续玩恢复同行伙伴与试炼 Lv.5 封顶；568×320 横屏首页 / 对话阶段 / 常规游玩 / 全屏进入与退出；390×844 竖屏旋转提示 / 全屏并尝试横屏 / 仍然竖屏继续）。
+- 本地生产构建预览（`http://127.0.0.1:4173/`）：第 1 轮暴露 lore 冻结战斗与同行对话冻结计时问题并修复；第 2 轮暴露 `maxJumps` 三段跳口径问题并修复（389 / 391）；第 3 轮 414 / 423（9 项失败均在新增 8i，为产品细节与测试口径问题，逐项修复）；第 4 轮 422 / 423（余 1 项：续玩存档新增出战焰焰后自动播放 `travel_forest_ember`，测试口径修正）；第 5 轮 422 / 423（余 1 项为旧用例偶发时序：终章结局默认焦点等待，D9）；**第 6、7、8 轮连续全绿 423 / 423（失败 0，分别 7m29s / 7m27s / 7m34s；0 未捕获异常 / 0 `console.error` / 0 资源加载失败 / 27 个测试页面）**。
+- 公网地址（GitHub Pages，功能提交 `{{H1}}`，Actions run `{{RUN}}`，{{TIME}}）：线上资源 sha256 与本地 `dist/` 一致；线上回归 **{{ONLINE_PASS}} / {{ONLINE_TOTAL}}** 通过。
+
 ## [5.0.0 · 心声回响] - 2026-12-24
 
 在完整保留 4.0 全部内容（五章主线、终章与枯寂 Boss、伙伴同行、结局「归寂回响」）的前提下，5.0「心声回响」把世界观真正贯穿进整个游戏：新增**非阻塞对话框系统**（55 段对话：世界旁白 5 / 区域见闻 15 / 伙伴同行 20 / 守护者故事 15）、**伙伴出战上限 2 位**（手册「伙伴」页可切换同行 / 待命）、**守护者三段故事**（初醒 / 执念 / 释怀，释怀后重新成为豆豆的伙伴）、**手册第 6 页签「故事 / STORY BOOK」**（世界篇章 + 第五种力量 EON + 55 段对话回顾）与**结局尾声卡片**。同时按《最高创作与开发总授权书》正典修订叙事：**枯寂（THE WITHERING）是四位守护者的执念导致四力失衡后自然产生的回声**，不是谁制造出来的怪物，也不是 EON；**归寂 EON 是循环里的第五种力量，从来不是敌人**；四位守护者补齐 ROOTGUARD / FROST TITAN / MAGMA BEAST / SKY SENTINEL 全称、执念与初心。功能提交 `9a6f656`；文档提交 `a61fbc9`；Actions run `51547435592`；本地 **391 / 391**（连续三轮全绿）、线上 **391 / 391** 通过。

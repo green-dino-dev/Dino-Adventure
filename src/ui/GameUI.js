@@ -26,6 +26,7 @@ import {
   listDialogues,
   speakerOf,
 } from '../game/Dialogues.js';
+import { getEncounterByCompanion } from '../game/Encounters.js';
 import { drawDino } from '../game/entities/Dinosaur.js';
 import {
   WORLDS,
@@ -37,6 +38,10 @@ import {
   RESONANCES,
   EVOLUTION_LINEAGE,
   MAX_EVO,
+  MAX_TRIAL_TIER,
+  getTrialTier,
+  tierHpMul,
+  tierRewardMul,
   getWorldByLevel,
   getWorldDef,
   getResonanceState,
@@ -111,6 +116,8 @@ export class GameUI {
       'result-companion', 'ending-epilogue',
       'dialog', 'dialog-box', 'dialog-name', 'dialog-role', 'dialog-text', 'dialog-progress',
       'dialog-next', 'dialog-avatar', 'dialog-glyph', 'dialog-avatar-wrap',
+      'dialog-phase', 'dialog-skip', 'hud-trial', 'hud-trial-text', 'hud-combo', 'hud-combo-count', 'hud-combo-fill',
+      'btn-fullscreen', 'btn-rotate-fullscreen', 'rotate-status',
       'overlay-adventure', 'adv-title', 'adv-kicker', 'adv-wallet', 'adv-evo-chip', 'adv-body',
       'overlay-help', 'overlay-settings', 'overlay-confirm', 'btn-confirm-reset',
       'set-sfx', 'set-sfx-val', 'set-music', 'set-music-val', 'set-muted', 'btn-settings-done', 'btn-reset-save',
@@ -234,6 +241,16 @@ export class GameUI {
       btnResetSave: this._els['btn-reset-save'],
       rotateHint: this._els['rotate-hint'],
       btnRotateContinue: this._els['btn-rotate-continue'],
+      btnRotateFullscreen: this._els['btn-rotate-fullscreen'],
+      rotateStatus: this._els['rotate-status'],
+      dialogPhase: this._els['dialog-phase'],
+      dialogSkip: this._els['dialog-skip'],
+      hudTrial: this._els['hud-trial'],
+      hudTrialText: this._els['hud-trial-text'],
+      hudCombo: this._els['hud-combo'],
+      hudComboCount: this._els['hud-combo-count'],
+      hudComboFill: this._els['hud-combo-fill'],
+      btnFullscreen: this._els['btn-fullscreen'],
     };
 
     this.skillEls = {
@@ -261,9 +278,12 @@ export class GameUI {
       },
       onTouchChange: () => {
         this.setTouchVisible(Boolean(this.game && this.game.state === 'playing'));
+        this.syncFullscreenButton();
       },
+      onImmersiveChange: () => this.syncFullscreenButton(),
     });
     this.viewportManager.init();
+    this.syncFullscreenButton();
 
     // 触屏按钮
     this.input.bindTouch(this.els.touch);
@@ -410,6 +430,17 @@ export class GameUI {
     this.els.touch.classList.toggle('hidden', !(visible && this.isTouch));
   }
 
+  /** 6.0 手机适配：同步 HUD「全屏 / 退出全屏」按钮的文案与按下状态。 */
+  syncFullscreenButton() {
+    const btn = this.els?.btnFullscreen;
+    if (!btn) return;
+    const full = Boolean(this.viewportManager && this.viewportManager.isFullscreen && this.viewportManager.isFullscreen());
+    btn.textContent = full ? '退出全屏' : '全屏';
+    btn.setAttribute('aria-pressed', String(full));
+    btn.classList.toggle('is-on', full);
+    btn.title = full ? '退出全屏' : '全屏游玩（手机横屏更舒适）';
+  }
+
   // ================================================================== 首页
 
   syncHome() {
@@ -461,7 +492,7 @@ export class GameUI {
     if (this.els.iceLockTag) this.els.iceLockTag.hidden = iceUnlocked;
     const iceNewTag = this.els.btnLevelIce?.querySelector('.tag-new');
     if (iceNewTag) iceNewTag.style.display = iceCleared ? 'none' : '';
-    const iceLine = ice?.best ? `<div class="record-sub">冰雪洞穴 最佳 ${ice.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'ice'))}</div>` : '';
+    const iceLine = ice?.best ? `<div class="record-sub">冰雪洞穴 最佳 ${ice.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'ice'))}${iceCleared ? ` · 试炼 Lv.${getTrialTier(save, 'ice')}` : ''}</div>` : '';
 
     // 远古火山：通关冰雪洞穴后解锁
     const volcano = save.levels?.volcano;
@@ -482,7 +513,7 @@ export class GameUI {
     if (this.els.volcanoLockTag) this.els.volcanoLockTag.hidden = volcanoUnlocked;
     const volcanoNewTag = this.els.btnLevelVolcano?.querySelector('.tag-new');
     if (volcanoNewTag) volcanoNewTag.style.display = volcanoCleared || !volcanoUnlocked ? 'none' : '';
-    const volcanoLine = volcano?.best ? `<div class="record-sub">远古火山 最佳 ${volcano.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'volcano'))}</div>` : '';
+    const volcanoLine = volcano?.best ? `<div class="record-sub">远古火山 最佳 ${volcano.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'volcano'))}${volcanoCleared ? ` · 试炼 Lv.${getTrialTier(save, 'volcano')}` : ''}</div>` : '';
 
     // 苍穹之境：通关远古火山后解锁
     const sky = save.levels?.sky;
@@ -503,7 +534,7 @@ export class GameUI {
     if (this.els.skyLockTag) this.els.skyLockTag.hidden = skyUnlocked;
     const skyNewTag = this.els.btnLevelSky?.querySelector('.tag-new');
     if (skyNewTag) skyNewTag.style.display = skyCleared || !skyUnlocked ? 'none' : '';
-    const skyLine = sky?.best ? `<div class="record-sub">苍穹之境 最佳 ${sky.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'sky'))}</div>` : '';
+    const skyLine = sky?.best ? `<div class="record-sub">苍穹之境 最佳 ${sky.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'sky'))}${skyCleared ? ` · 试炼 Lv.${getTrialTier(save, 'sky')}` : ''}</div>` : '';
 
     // 4.0 终章「生命源境」：通关苍穹之境后解锁；通关后显示终章纪录与同行伙伴数量
     const genesis = save.levels?.genesis;
@@ -525,7 +556,7 @@ export class GameUI {
     const genesisNewTag = this.els.btnLevelGenesis?.querySelector('.tag-new');
     if (genesisNewTag) genesisNewTag.style.display = genesisCleared || !genesisUnlocked ? 'none' : '';
     const genesisLine = genesis?.best
-      ? `<div class="record-sub">生命源境 最佳 ${genesis.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'genesis'))}</div>`
+      ? `<div class="record-sub">生命源境 最佳 ${genesis.best.score} 分 · 星级 ${'★'.repeat(getLevelStars(save, 'genesis'))}${genesisCleared ? ` · 试炼 Lv.${getTrialTier(save, 'genesis')}` : ''}</div>`
       : '';
 
     const totalCoins = save.stats?.totalCoins || 0;
@@ -534,7 +565,7 @@ export class GameUI {
     if (best) {
       this.els.homeRecord.innerHTML = `
         <div class="record-line"><span class="record-tag">冒险日志 · 最佳纪录</span><span>${best.score} 分</span></div>
-        <div class="record-sub">用时 ${formatTime(best.time)} · 金币 ${best.coins} · 星星果实 ${best.fruits}/${best.fruitTotal || FRUIT_TOTAL} · ${'★'.repeat(getLevelStars(save, 'forest'))}</div>
+        <div class="record-sub">用时 ${formatTime(best.time)} · 金币 ${best.coins} · 星星果实 ${best.fruits}/${best.fruitTotal || FRUIT_TOTAL} · ${'★'.repeat(getLevelStars(save, 'forest'))} · 试炼 Lv.${getTrialTier(save, 'forest')}</div>
         <div class="record-sub">累计金币 ${totalCoins} · 已通关 ${wins} 次</div>
         ${iceLine}
         ${volcanoLine}
@@ -690,6 +721,55 @@ export class GameUI {
       cache.bossVisible = false;
       els.bossBar.classList.add('hidden');
     }
+
+    // 6.0 试炼徽章（已通关的关卡再次挑战时显示「试炼 Lv.n」）
+    const trial = Math.max(0, Number(info.trial) || 0);
+    if (els.hudTrial && cache.trial !== trial) {
+      cache.trial = trial;
+      els.hudTrial.classList.toggle('hidden', trial <= 0);
+      els.hudCenter?.classList.toggle('has-trial', trial > 0);
+      if (trial > 0) {
+        if (els.hudTrialText) els.hudTrialText.textContent = `试炼 Lv.${trial}`;
+        const hpMul = tierHpMul(trial).toFixed(2).replace(/\.?0+$/, '');
+        const bonus = Math.round((tierRewardMul(trial) - 1) * 100);
+        els.hudTrial.title = `试炼 Lv.${trial}：敌人与守护者生命 ×${hpMul}，通关奖励 +${bonus}%`;
+        els.hudTrial.setAttribute('aria-label', `试炼难度 Lv.${trial}，敌人生命 ×${hpMul}，通关奖励 +${bonus}%`);
+      }
+    }
+
+    // 6.0 连击计数（2.4 秒内连续命中累计；≥2 连击时显示）
+    const combo = info.combo || { count: 0, timer: 0, best: 0 };
+    const comboCount = Math.max(0, Number(combo.count) || 0);
+    const comboOn = comboCount >= 2;
+    if (els.hudCombo && cache.comboOn !== comboOn) {
+      cache.comboOn = comboOn;
+      els.hudCombo.classList.toggle('hidden', !comboOn);
+      els.hudCombo.classList.toggle('is-hot', comboOn && comboCount >= 10);
+    }
+    if (els.hudCombo && comboOn) {
+      if (cache.comboCount !== comboCount) {
+        cache.comboCount = comboCount;
+        if (els.hudComboCount) els.hudComboCount.textContent = `×${comboCount}`;
+        els.hudCombo.classList.toggle('is-hot', comboCount >= 10);
+        els.hudCombo.dataset.count = String(comboCount);
+      }
+      const ratio = Math.max(0, Math.min(1, (Number(combo.timer) || 0) / 2.4)).toFixed(2);
+      if (cache.comboRatio !== ratio) {
+        cache.comboRatio = ratio;
+        if (els.hudComboFill) els.hudComboFill.style.transform = `scaleX(${ratio})`;
+      }
+    } else if (els.hudCombo) {
+      cache.comboCount = 0;
+    }
+
+    // 6.0 对话阶段提示（剧情对话播放中：敌人 / 机关停手，计时暂停）
+    const dialogPhase = Boolean(info.dialogPhase);
+    if (cache.dialogPhase !== dialogPhase) {
+      cache.dialogPhase = dialogPhase;
+      els.dialogPhase?.classList.toggle('hidden', !dialogPhase);
+      els.hud?.classList.toggle('is-dialog-phase', dialogPhase);
+      els.stage?.classList.toggle('is-dialog-phase', dialogPhase);
+    }
   }
 
   // ================================================================== 提示与横幅
@@ -776,6 +856,11 @@ export class GameUI {
     if (this.els.dialogText) this.els.dialogText.textContent = info.text || '';
     if (this.els.dialogProgress) this.els.dialogProgress.textContent = `${(info.index ?? 0) + 1} / ${info.total ?? 1}`;
     if (this.els.dialogNext) this.els.dialogNext.textContent = (info.index ?? 0) < (info.total ?? 1) - 1 ? '继续 ▸' : '好的 ✓';
+    // 6.0：处于「对话阶段」的对话（剧情 / 相遇 / 守护者）显示「对话阶段 · 敌人停手」提示与「跳过本段」按钮；
+    // 区域见闻（lore，自动播放）与瞬时鼓励台词不冻结战斗，不显示提示与跳过按钮
+    const storyPhase = info.phase !== undefined ? Boolean(info.phase) : !info.transient;
+    this.els.dialogPhase?.classList.toggle('hidden', !storyPhase);
+    this.els.dialogSkip?.classList.toggle('hidden', !storyPhase);
     box.classList.remove('is-in');
     void box.offsetWidth;
     box.classList.add('is-in');
@@ -788,6 +873,8 @@ export class GameUI {
     wrap.classList.add('hidden');
     delete wrap.dataset.dialogId;
     delete wrap.dataset.speaker;
+    this.els.dialogPhase?.classList.add('hidden');
+    this.els.dialogSkip?.classList.add('hidden');
     if (this.els.dialogName) this.els.dialogName.textContent = '';
     if (this.els.dialogText) this.els.dialogText.textContent = '';
     if (this.els.dialogProgress) this.els.dialogProgress.textContent = '';
@@ -895,6 +982,7 @@ export class GameUI {
       `;
       const rewardParts = [`通关 +${result.clearBonus ?? 0}`, `星级 +${result.starBonus ?? 0}`];
       if (result.firstClearBonus) rewardParts.push(`首通 +${result.firstClearBonus}`);
+      if (result.trialBonus) rewardParts.push(`试炼 Lv.${result.trialTier} +${result.trialBonus}`);
       this.els.resultScore.innerHTML = `
         <span>${isIce || isVolcano || isSky || isGenesis ? '本关得分' : '总得分'}</span><strong>${result.score}</strong>
         ${result.isNewBest
@@ -1243,6 +1331,43 @@ export class GameUI {
       this.audio.click();
       this.game.advanceDialog?.();
     });
+    // 6.0：跳过当前整段对话（未读台词不收录；相遇对话被跳过时伙伴同样加入同行）
+    els.dialogSkip?.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.audio.click();
+      this.game.skipActiveDialogue?.();
+    });
+
+    // 6.0 手机适配：全屏切换（HUD 按钮）与「全屏并尝试横屏」（竖屏提示里的兜底入口）
+    els.btnFullscreen?.addEventListener('click', async () => {
+      this._blurActive();
+      this.audio.click();
+      const vp = this.viewportManager;
+      if (!vp) return;
+      const result = await vp.toggleFullscreen();
+      this.syncFullscreenButton();
+      if (!result.fullscreen && !result.supported) {
+        this.toast('当前浏览器不支持全屏，把手机横过来也能直接游玩', 'info', 2400);
+      }
+    });
+    els.btnRotateFullscreen?.addEventListener('click', async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.audio.click();
+      const vp = this.viewportManager;
+      if (!vp) return;
+      if (els.rotateStatus) els.rotateStatus.textContent = '正在进入全屏…';
+      const result = await vp.enterImmersive();
+      this.syncFullscreenButton();
+      if (els.rotateStatus) {
+        els.rotateStatus.textContent = result.locked
+          ? '已进入全屏并锁定横屏——如果画面没有转过来，请把手机横过来。'
+          : result.fullscreen
+            ? '已进入全屏——现在把手机横过来就能全屏游玩。'
+            : '当前浏览器不支持自动全屏 / 锁定方向，请手动把手机横过来，或点「仍然竖屏继续」。';
+      }
+    });
 
     // HUD
     els.btnPause.addEventListener('click', () => {
@@ -1437,7 +1562,7 @@ export class GameUI {
       const statusText = state === 'cleared' ? '已通关' : state === 'open' ? (current === w.levelId ? '当前目标' : '可进入') : state === 'locked' ? '未解锁' : '开发中';
       const cond =
         state === 'cleared'
-          ? `最佳 ${best?.score ?? 0} 分`
+          ? `最佳 ${best?.score ?? 0} 分 · 试炼 Lv.${getTrialTier(save, w.levelId)}`
           : state === 'open'
             ? '点击出发'
             : w.unlock?.text || '';
@@ -1483,6 +1608,11 @@ export class GameUI {
       const stars = getLevelStars(save, w.levelId);
       const best = getBestRecord(save, w.levelId);
       const state = cleared ? 'cleared' : unlocked ? 'open' : 'locked';
+      const trialTier = getTrialTier(save, w.levelId);
+      const clears = Math.max(0, Number(save.levels?.[w.levelId]?.clears) || 0);
+      const trialLine = cleared
+        ? `<div class="level-trial" data-trial="${trialTier}"><b>试炼难度</b> 已通关 ${clears} 次 · 当前 <strong>试炼 Lv.${trialTier}</strong>${trialTier >= MAX_TRIAL_TIER ? '（已达最高等级）' : ''} · 敌人生命 ×${tierHpMul(trialTier).toFixed(2).replace(/\.?0+$/, '')} · 通关奖励 +${Math.round((tierRewardMul(trialTier) - 1) * 100)}%</div>`
+        : `<div class="level-trial is-fresh" data-trial="0"><b>试炼难度</b> 首次挑战为标准难度；通关后再次挑战将开启「试炼 Lv.1」，每再通关一次试炼等级 +1（最高 Lv.${MAX_TRIAL_TIER}）</div>`;
       return `
         <div class="level-card is-${state}" data-level="${def.id}">
           <div class="level-card-top">
@@ -1496,6 +1626,7 @@ export class GameUI {
             <span class="level-stars-label">${cleared ? `星级 ${stars}/3` : '尚未通关'}</span>
           </div>
           <div class="level-best">${best ? `最高成绩 ${best.score} 分 · ${formatTime(best.time)} · 果实 ${best.fruits}/${best.fruitTotal || FRUIT_TOTAL}` : '最高成绩 ——'}</div>
+          ${trialLine}
           <div class="level-special"><b>特殊挑战</b> ${def.special || ''}</div>
           <button class="btn ${state === 'locked' ? 'btn-ghost' : 'btn-primary'} btn-level-enter" data-adv-action="enter-level" data-level="${def.id}" type="button">${cleared ? '重玩本关' : state === 'open' ? '进入关卡' : '未解锁'}</button>
           ${state === 'locked' ? `<div class="level-lock">${w.unlock?.text || ''}</div>` : ''}
@@ -1636,6 +1767,9 @@ export class GameUI {
         const inParty = partySet.has(c.id);
         const aidMeta = c.aid.key === 'jump' ? '常驻' : `冷却 ${c.aid.cooldown} 秒`;
         const tag = !c.joined ? '未相遇' : inParty ? '同行中' : '待命';
+        const enc = getEncounterByCompanion(c.id);
+        const encWorld = enc ? getWorldByLevel(enc.worldId) : null;
+        const encText = encWorld ? `在「${encWorld.name}」途中等着你：头顶带着「!」的伙伴，走近就会触发相遇对话，聊完之后它会以同行伙伴的身份陪你走完这一关，通关后正式加入。` : '';
         const cls = !c.joined ? 'is-off' : inParty ? 'is-joined is-party' : 'is-joined is-resting';
         const actionBtn = c.joined
           ? `<button class="btn ${inParty ? 'btn-secondary' : 'btn-primary'} companion-party-btn" data-adv-action="toggle-party" data-companion="${c.id}" type="button" aria-pressed="${inParty}">${inParty ? '同行中 · 点此回营火' : '邀请同行'}</button>`
@@ -1647,7 +1781,7 @@ export class GameUI {
             <div class="companion-name"><strong>${c.name}</strong><span>${c.en} · ${c.title}</span></div>
             <span class="companion-tag">${tag}</span>
           </div>
-          <p class="companion-desc">${c.joined ? c.desc : '在旅途中与它相遇之后，它会愿意陪你一起走向生命的源头。'}</p>
+          <p class="companion-desc">${c.joined ? c.desc : `${c.desc}<br /><em class="companion-wait">${encText || '在旅途中与它相遇之后，它会愿意陪你一起走向生命的源头。'}</em>`}</p>
           ${c.joined ? `<p class="companion-story">${c.story}</p><p class="companion-quote">“${c.quote}”</p>` : ''}
           <div class="companion-aid">
             <div class="companion-aid-head"><b>${c.aid.name}</b><span>${c.force} · ${aidMeta}</span></div>
@@ -1662,7 +1796,7 @@ export class GameUI {
     return `
       <div class="companions-summary"><span class="unlock-badge">伙伴同行</span><div class="companions-summary-body"><strong>${joined} / ${list.length}</strong> 位伙伴已相遇 · 同行 <strong>${party.length} / ${PARTY_LIMIT}</strong>（${names || '暂无'}）<span>每次出发最多带 ${PARTY_LIMIT} 位伙伴同行；她们会在每个世界跟随、对话，并在终章「生命源境」中给予助力。</span></div></div>
       <div class="companions-grid">${cards}</div>
-      <p class="adv-foot">通关微光森林、冰雪洞穴、远古火山、苍穹之境后，苔苔、霜霜、焰焰、云云会依次加入队伍并自动安排同行；与云云同行时豆豆可三段跳。在「伙伴」页可随时更换同行的至多两只伙伴，伙伴的故事与对话可在「故事」页回看。</p>
+      <p class="adv-foot">每个世界（终章除外）的途中都有一位还没加入的伙伴在等你：走近它、聊完天，它会作为「同行伙伴」陪你走完这一关并提供助力，通关后正式加入队伍。通关微光森林、冰雪洞穴、远古火山、苍穹之境后，苔苔、霜霜、焰焰、云云会依次加入并自动安排同行；与云云同行时豆豆可三段跳。在「伙伴」页可随时更换同行的至多两只伙伴，伙伴的故事与对话可在「故事」页回看。</p>
     `;
   }
 

@@ -338,14 +338,17 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 6b) 5.0 同行的伙伴：在所有世界中都会跟在豆豆身边（地面伙伴站在脚下地面，云云在上方飞行）
-    //     出战上限为 2 只（save.party / g.activeCompanions），画面更清爽。
-    if (g.activeCompanions && g.activeCompanions.length && g.dino) {
+    // 6b) 同行的伙伴：已出战伙伴（activeCompanions）+ 6.0 本关相遇的同行伙伴（guestCompanions）都会跟在豆豆身边
+    //     （地面伙伴站在脚下地面，云云在上方飞行）；出战上限为 2 只（save.party），画面更清爽。
+    const followerIds = [];
+    for (const id of g.activeCompanions || []) if (!followerIds.includes(id)) followerIds.push(id);
+    for (const id of g.guestCompanions || []) if (!followerIds.includes(id)) followerIds.push(id);
+    if (followerIds.length && g.dino) {
       const d = g.dino;
       const dir = d.facing >= 0 ? 1 : -1;
       const footX = d.x + d.width / 2;
       const footY = d.y + d.height;
-      for (const id of g.activeCompanions) {
+      for (const id of followerIds) {
         const slot = COMPANION_SLOTS[id];
         if (!slot) continue;
         const px = footX + slot.dx * dir;
@@ -357,6 +360,53 @@ export class Renderer {
           py = surf !== null && surf - footY < 240 ? surf : footY;
         }
         drawCompanion(ctx, id, px, py, time, dir, 2, { fly: slot.fly, phase: slot.phase });
+      }
+    }
+
+    // 6c) 6.0 在关卡途中等待相遇的伙伴：脚下柔和光圈 + 头顶跳动的「!」提示，走近即触发相遇对话
+    const enc = g.encounter;
+    if (enc && (enc.state === 'waiting' || enc.state === 'talking') && level.id !== 'genesis') {
+      const ex = enc.x;
+      const ey = WORLD.groundY;
+      const slot = COMPANION_SLOTS[enc.companionId] || { fly: false, phase: 0 };
+      const pulse = 0.5 + 0.5 * Math.sin(time * 3.2);
+      // 光圈
+      ctx.save();
+      ctx.globalAlpha = enc.state === 'waiting' ? 0.35 + 0.25 * pulse : 0.2;
+      const ring = ctx.createRadialGradient(ex, ey - 6, 2, ex, ey - 6, 46 + pulse * 6);
+      ring.addColorStop(0, 'rgba(255,240,170,0.55)');
+      ring.addColorStop(1, 'rgba(255,240,170,0)');
+      ctx.fillStyle = ring;
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 44 + pulse * 6, 12 + pulse * 2, 0, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = '#fff1a8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 26 + pulse * 5, 8 + pulse * 1.5, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+      // 伙伴本体（面向豆豆）
+      const facing = g.dino && g.dino.centerX > ex ? 1 : -1;
+      drawCompanion(ctx, enc.companionId, ex, ey, time, facing, 2, { fly: slot.fly, phase: slot.phase });
+      // 头顶「!」提示气泡
+      if (enc.state === 'waiting') {
+        const by = ey - (slot.fly ? 86 : 58) + Math.sin(time * 4.2) * 4;
+        ctx.save();
+        ctx.fillStyle = 'rgba(20,28,40,0.72)';
+        ctx.beginPath();
+        ctx.arc(ex, by, 13, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = '#ffe27a';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#ffe27a';
+        ctx.font = 'bold 17px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', ex, by + 1);
+        ctx.restore();
       }
     }
 

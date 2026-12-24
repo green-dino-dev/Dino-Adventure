@@ -306,6 +306,8 @@ try {
     check('初始敌人包含 4 史莱姆 + 3 飞行怪 + Boss', s.enemiesAlive.length === 8 && ['slime_1', 'slime_4', 'bat_1', 'bat_3', 'boss'].every((id) => s.enemiesAlive.some((e) => e.id === id)), s.enemiesAlive.map((e) => e.id).join(','));
     check('HUD 显示 5 颗心', (await page.locator('#hud-hearts .heart').count()) === 5 && (await page.locator('#hud-hearts .heart.empty').count()) === 0);
     check('区域横幅初始显示阳光森林', (await text(page, '#hud-zone-name')).trim() === '阳光森林');
+    // 6.0：踏入世界时的旁白对话会让世界进入「对话阶段」（敌人与机关停手）；本节验证角色操作与敌人受击，先走完旁白对话
+    await page.evaluate(() => window.__DINO__.debug.flushDialog());
     await page.waitForTimeout(350);
     check('角色落地待机状态为 idle', (await snap(page)).player.state === 'idle', (await snap(page)).player.state);
     await shot(page, '04-game-start.png');
@@ -715,9 +717,11 @@ try {
     await page.click('#btn-result-retry');
     await waitFn(page, () => window.__DINO__.state === 'playing', null, 2000);
     await blur(page);
+    // 6.0：通关后苔苔加入队伍，重新挑战时会先播放「苔苔 · 微光森林」同行对话（对话阶段计时暂停）；先走完对话再验证计时与暂停
+    await page.evaluate(() => window.__DINO__.debug.flushDialog());
     await page.waitForTimeout(150);
     s = await snap(page);
-    check('结算界面“重新挑战”开始全新一局', s.state === 'playing' && s.hp === 5 && s.coins === 0 && s.fruits === 0 && s.time < 0.9 && s.checkpointIndex === 0 && s.bossHp === 18 && s.bossDefeated === false && s.barrierOpen === false && s.chestOpened === false && s.fruitsOnMap === 8 && s.enemiesAlive.length === 8, JSON.stringify({ hp: s.hp, coins: s.coins, time: +s.time.toFixed(2), enemies: s.enemiesAlive.length }));
+    check('结算界面“重新挑战”开始全新一局，且因本关已通关一次进入「试炼 Lv.1」（Boss 18 → 23 生命、小怪生命 ×1.25）', s.state === 'playing' && s.hp === 5 && s.coins === 0 && s.fruits === 0 && s.time < 0.9 && s.checkpointIndex === 0 && s.bossHp === 23 && s.trialTier === 1 && s.enemyHpMul === 1.25 && s.bossDefeated === false && s.barrierOpen === false && s.chestOpened === false && s.fruitsOnMap === 8 && s.enemiesAlive.length === 8, JSON.stringify({ hp: s.hp, coins: s.coins, time: +s.time.toFixed(2), enemies: s.enemiesAlive.length, bossHp: s.bossHp, trial: s.trialTier, mul: s.enemyHpMul }));
     check('重新挑战保留累计金币、最佳成绩与通关次数', s.saveCompleted === true && s.saveBest.score === winScore && s.saveStats.wins === 1 && s.saveStats.totalCoins >= winResult.coins && s.saveRunActive === true, `totalCoins=${s.saveStats.totalCoins} winCoins=${winResult.coins}`);
     await page.waitForTimeout(250);
     await shot(page, '15-fresh-retry.png');
@@ -1284,6 +1288,8 @@ try {
     await ip.click('#btn-level-ice');
     await waitFn(ip, () => window.__DINO__.state === 'playing', null, 3000);
     await ip.waitForTimeout(600);
+    // 6.0：进入世界时的旁白 / 同行对话会让世界进入「对话阶段」（敌人与机关停手）；本段验证冰洞机关与 Boss，先走完对话再开始
+    await ip.evaluate(() => window.__DINO__.debug.flushDialog());
     const st0 = await snap(ip);
     check(
       '点击冰雪洞穴进入冰洞关卡（主题/区域/宽度）',
@@ -1410,6 +1416,17 @@ try {
     // 先清除附近驻守的冰霜哨兵，并先传送后锁血，避免上一环节冰晶弹在锁血与传送之间命中干扰断言
     await ip.evaluate(() => window.__DINO__.debug.hurtEnemy('frost_2', 99));
     await tp(ip, 3660);
+    // 6.0：冰洞的途中相遇点（霜霜）就在检查点 3 旁，传送后先走完相遇对话；随后清掉同行伙伴，避免 2.0 冰洞基线的护盾 / 受伤断言被同行助力干扰
+    await ip.evaluate(() => window.__DINO__.debug.flushDialog());
+    await ip.evaluate(() => {
+      const g = window.__DINO__;
+      if (!g) return;
+      g.guestCompanions = [];
+      g.encounter = null;
+      g.companionTimers = {};
+      if (g.dino) g.dino.shieldTimer = 0;
+    });
+    await ip.waitForTimeout(80);
     await setHp(ip, 5);
     let platIcicleGone = false;
     try {
@@ -1514,6 +1531,8 @@ try {
       bossAwake && bossInfo.barVisible && bossInfo.name.includes('冰霜巨兽') && bossInfo.hpText.startsWith('24'),
       JSON.stringify({ bossAwake, ...bossInfo })
     );
+    // 6.0：Boss 苏醒时先进入「对话阶段」（Boss 停手先说话），走完初醒对话后再观察招式循环
+    await ip.evaluate(() => window.__DINO__.debug.flushDialog());
     const seenAttacks = new Set();
     let sawTelegraph = false;
     let sawBossShard = false;
@@ -1665,6 +1684,9 @@ try {
     await mp2.tap('#btn-level-ice');
     await waitFn(mp2, () => window.__DINO__.state === 'playing', null, 3000);
     await mp2.waitForTimeout(400);
+    // 6.0：首次踏入冰洞的旁白对话会进入「对话阶段」（触屏下 HUD 会临时让位）；先走完对话再测量常规 HUD 布局
+    await mp2.evaluate(() => window.__DINO__.debug.flushDialog());
+    await mp2.waitForTimeout(120);
     const mIce = await snap(mp2);
     const touchLayout = await mp2.evaluate(() => {
       const vw = innerWidth, vh = innerHeight;
@@ -1921,6 +1943,9 @@ try {
     const storyNoRepeat = await ap.evaluate(() => ({ storyHidden: document.getElementById('overlay-story').classList.contains('hidden'), level: window.__DINO__.debug.snapshot().levelId }));
     check('2.2 已阅读故事后点击「开始冒险」不再重复弹出，直接进入当前目标关卡', storyNoRepeat.storyHidden && storyNoRepeat.level === 'forest', JSON.stringify(storyNoRepeat));
     await ap.waitForTimeout(250);
+    // 6.0：首次踏入微光森林的旁白对话会进入「对话阶段」（Boss 唤醒与战斗停手）；先走完对话再传送到 Boss 区
+    await ap.evaluate(() => window.__DINO__.debug.flushDialog());
+    await ap.waitForTimeout(80);
     await tp(ap, 6100);
     try {
       await waitFn(ap, () => window.__DINO__.debug.snapshot().bossAwake === true, null, 1500);
@@ -1981,6 +2006,9 @@ try {
     await ap.click('#btn-result-next');
     await waitFn(ap, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'ice', null, 3000);
     await ap.waitForTimeout(400);
+    // 6.0：首次进入冰雪洞穴的旁白对话会进入「对话阶段」（坠坑不掉血）；先走完对话再做失败结算测试
+    await ap.evaluate(() => window.__DINO__.debug.flushDialog());
+    await ap.waitForTimeout(80);
     const cont = await snap(ap);
     check(
       '2.1 点击「继续冒险」直接进入新解锁的第二章冰雪洞穴',
@@ -2206,6 +2234,8 @@ try {
     await bp.click('#btn-level-ice');
     await waitFn(bp, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'ice', null, 3000);
     await bp.waitForTimeout(450);
+    // 6.0：冰洞已通关，再次进入为「试炼 Lv.1」（小怪生命 ×1.25）；先走完开场对话（对话阶段敌人 / 机关停手）再验证护盾与强化吐息
+    await bp.evaluate(() => window.__DINO__.debug.flushDialog());
     const shieldHud0 = await bp.evaluate(() => ({ hidden: document.getElementById('skill-shield').classList.contains('hidden'), state: document.querySelector('#skill-shield .skill-state')?.textContent.trim() }));
     check('2.1 进化 Lv.3 后 HUD 显示护盾技能条（就绪）', shieldHud0.hidden === false && shieldHud0.state === '就绪', JSON.stringify(shieldHud0));
 
@@ -2275,7 +2305,7 @@ try {
     const sh4 = await snap(bp);
     check('2.1 护盾耗尽且无敌结束后，冰刺会造成正常伤害（生命 6 → 5）', hurtAfter && sh4.hp === 5 && sh4.damageTaken === 1, JSON.stringify({ hurtAfter, hp: sh4.hp, damageTaken: sh4.damageTaken }));
 
-    // 吐息强化：3 点伤害一发击败 3 点生命的冰霜哨兵
+    // 吐息强化：3 点伤害一发打掉试炼 Lv.1 冰霜哨兵（3 × 1.25 → 4 点生命）3 点生命，再补一记真实尾击击败并记入图鉴
     try {
       await waitFn(bp, () => window.__DINO__.debug.snapshot().player.state !== 'hurt', null, 2500);
     } catch {}
@@ -2283,14 +2313,34 @@ try {
     await place(bp, 2040, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
     await bp.waitForTimeout(200);
     await blur(bp);
+    const f1Before = (await snap(bp)).enemiesAlive.find((e) => e.id === 'frost_1');
     await bp.keyboard.press('KeyK');
-    let breathKill = false;
+    let breathHit = false;
     try {
-      await waitFn(bp, () => window.__DINO__.debug.snapshot().defeatedIds.includes('frost_1'), null, 2600);
-      breathKill = true;
+      await waitFn(bp, () => {
+        const e = window.__DINO__.debug.snapshot().enemiesAlive.find((x) => x.id === 'frost_1');
+        return !e || e.hp <= 1;
+      }, null, 2600);
+      breathHit = true;
     } catch {}
+    const f1Mid = (await snap(bp)).enemiesAlive.find((e) => e.id === 'frost_1') || null;
+    // 补一记真实尾击收尾（frost_1 剩 1 点生命）
+    let breathKill = false;
+    if (f1Mid) {
+      await place(bp, f1Mid.x - 46, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+      await bp.waitForTimeout(70);
+      await bp.keyboard.press('KeyJ');
+      try {
+        await waitFn(bp, () => window.__DINO__.debug.snapshot().defeatedIds.includes('frost_1'), null, 1800);
+        breathKill = true;
+      } catch {}
+    }
     const sh5 = await snap(bp);
-    check('2.1 吐息强化生效：强化后的火球（3 点伤害）一击击败 3 点生命的冰霜哨兵并记入图鉴', breathKill && sh5.defeatedIds.includes('frost_1') && (sh5.codex || []).includes('frost') && sh5.mods.fireDamage === 3, JSON.stringify({ breathKill, defeated: sh5.defeatedIds.includes('frost_1'), codex: sh5.codex }));
+    check(
+      '2.1 / 6.0 吐息强化生效：强化后的火球（3 点伤害）一发打掉试炼 Lv.1 冰霜哨兵（3 × 1.25 → 4 点生命）3 点生命（4 → 1），补一记尾击击败并记入图鉴',
+      f1Before?.hp === 4 && breathHit && f1Mid?.hp === 1 && breathKill && sh5.defeatedIds.includes('frost_1') && (sh5.codex || []).includes('frost') && sh5.mods.fireDamage === 3,
+      JSON.stringify({ before: f1Before?.hp, hit: breathHit, mid: f1Mid?.hp, kill: breathKill, defeated: sh5.defeatedIds.includes('frost_1'), codex: sh5.codex })
+    );
 
     // 暂停返回首页 → 重置存档
     await bp.keyboard.press('Escape');
@@ -2457,6 +2507,9 @@ try {
     await dp.tap('#btn-level-ice');
     await waitFn(dp, () => window.__DINO__.state === 'playing', null, 3000);
     await dp.waitForTimeout(450);
+    // 6.0：先走完踏入冰洞的旁白对话（对话阶段技能栏会变暗），再验证护盾触控
+    await dp.evaluate(() => window.__DINO__.debug.flushDialog());
+    await dp.waitForTimeout(120);
     const mPlay = await snap(dp);
     const mHud = await dp.evaluate(() => {
       const el = document.getElementById('skill-shield');
@@ -2527,6 +2580,8 @@ try {
     await vp.click('#btn-level-volcano');
     await waitFn(vp, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'volcano', null, 3000);
     await vp.waitForTimeout(500);
+    // 6.0：踏入火山时的旁白 / 同行对话会让世界进入「对话阶段」（敌人与机关停手）；本段验证小怪、机关与 Boss 战，先走完对话
+    await vp.evaluate(() => window.__DINO__.debug.flushDialog());
     const v0 = await snap(vp);
     const countType = (t) => v0.enemiesAlive.filter((e) => e.type === t).length;
     const boss0 = v0.enemiesAlive.find((e) => e.id === 'boss');
@@ -2799,6 +2854,8 @@ try {
       woke && bossHud.bar && bossHud.name === '熔岩巨龙' && bossHud.hp === '34 / 34' && wakeToast.includes('熔岩巨龙苏醒了') && wakeToast.includes('跳砸') && wakeToast.includes('烈焰吐息') && wakeToast.includes('冲锋') && wakeToast.includes('熔岩弹幕') && wakeToast.includes('地脉喷发'),
       JSON.stringify({ woke, hud: bossHud, toast: wakeToast })
     );
+    // 6.0：熔岩巨龙苏醒时先进入「对话阶段」（Boss 停手先说话），走完初醒对话后再观察招式循环
+    await vp.evaluate(() => window.__DINO__.debug.flushDialog());
 
     // —— Boss 招式循环：跳砸 / 烈焰吐息（正面火柱伤害）/ 冲锋 / 熔岩弹幕（熔岩弹）/ 地脉喷发；以及硬直窗口
     // 页面内 16ms 采样器记录每一帧的 attack + telegraph 状态，避免轮询循环在截图/等吐息期间漏掉短前摇（如跳砸 0.4s）
@@ -2999,6 +3056,9 @@ try {
     await tp2.click('#btn-level-volcano');
     await waitFn(tp2, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'volcano', null, 3000);
     await tp2.waitForTimeout(350);
+    // 6.0：先走完踏入火山的旁白对话，再验证吐息特效
+    await tp2.evaluate(() => window.__DINO__.debug.flushDialog());
+    await tp2.waitForTimeout(80);
     await tp(tp2, 760);
     await place(tp2, 760, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
     await tp2.waitForTimeout(160);
@@ -3214,6 +3274,8 @@ try {
     await ps.click('#btn-level-sky');
     await waitFn(ps, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'sky', null, 3500);
     await ps.waitForTimeout(500);
+    // 6.0：踏入天空时的旁白 / 同行对话会让世界进入「对话阶段」（气流 / 云台 / 敌人 / 雷云停手）；本段验证关卡机制与 Boss，先走完对话
+    await ps.evaluate(() => window.__DINO__.debug.flushDialog());
     const k0 = await snap(ps);
     const skyGroundY = k0.player.y;
     const skyCount = (t) => k0.enemiesAlive.filter((e) => e.type === t).length;
@@ -3408,6 +3470,8 @@ try {
       skyWakeToast.includes('苍穹巨鹏苏醒了') && skyWakeToast.includes('俯冲') && skyWakeToast.includes('羽刃') && skyWakeToast.includes('飓风冲锋') && skyWakeToast.includes('雷击') && skyWakeToast.includes('旋风'),
       JSON.stringify({ skyWoke, hud: skyBossHud, toast: skyWakeToast })
     );
+    // 6.0：苍穹巨鹏苏醒时先进入「对话阶段」（Boss 停手先说话），走完初醒对话后再观察招式循环
+    await ps.evaluate(() => window.__DINO__.debug.flushDialog());
 
     // —— Boss 招式循环：俯冲 / 羽刃 / 飓风冲锋 / 雷击 / 旋风；并验证站在落雷预警圈内会被雷击命中
     const skyFlags = { boltHit: false };
@@ -3870,6 +3934,8 @@ try {
     await pg.click('#btn-level-genesis');
     await waitFn(pg, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'genesis', null, 4000);
     await pg.waitForTimeout(460);
+    // 6.0：踏入终章时的旁白 / 同行对话会让世界进入「对话阶段」（敌人与枯寂停手）；本段验证终章机制与 Boss 战，先走完对话
+    await pg.evaluate(() => window.__DINO__.debug.flushDialog());
     const g0 = await snap(pg);
     const gHud = await pg.evaluate(() => ({
       level: document.getElementById('hud-zone-level').textContent.trim(),
@@ -4219,6 +4285,8 @@ try {
     const genRes = gEnd.lastResult || {};
     await waitFn(pg, () => !document.getElementById('overlay-ending').classList.contains('hidden'), null, 4000);
     await pg.waitForTimeout(260);
+    // 结局默认焦点由 showEnding 的 30ms 定时器落焦；机器负载高时可能晚于 260ms，先等焦点落定再断言
+    await waitFn(pg, () => document.activeElement?.id === 'btn-ending-home', null, 2000).catch(() => {});
     const endingInfo = await pg.evaluate(() => {
       const g = window.__DINO__;
       const ov = document.getElementById('overlay-ending');
@@ -4354,8 +4422,8 @@ try {
     await pg.waitForTimeout(360);
     const reenter = await snap(pg);
     check(
-      '5.0 通关后仍可从首页终章入口重玩「生命源境」：出战队伍为焰焰与云云（2 位同行）、枯寂 40 生命重新沉睡、星星果实与金币重置',
-      reenter.levelId === 'genesis' && reenter.bossState === 'sleep' && reenter.bossHp === 40 && reenter.companions.length === 2 && reenter.companions.includes('ember') && reenter.companions.includes('aeri') && reenter.fruitsOnMap === 8 && reenter.coins === 0 && reenter.checkpointIndex === 0,
+      '5.0 / 6.0 通关后仍可从首页终章入口重玩「生命源境」：出战队伍为焰焰与云云（2 位同行），因已通关一次进入「试炼 Lv.1」——枯寂 40 → 50 生命重新沉睡，星星果实与金币重置',
+      reenter.levelId === 'genesis' && reenter.bossState === 'sleep' && reenter.bossHp === 50 && reenter.trialTier === 1 && reenter.enemyHpMul === 1.25 && reenter.companions.length === 2 && reenter.companions.includes('ember') && reenter.companions.includes('aeri') && reenter.fruitsOnMap === 8 && reenter.coins === 0 && reenter.checkpointIndex === 0,
       JSON.stringify({ id: reenter.levelId, boss: reenter.bossState, hp: reenter.bossHp, fruits: reenter.fruitsOnMap, coins: reenter.coins })
     );
     await gctx3.close();
@@ -4555,9 +4623,9 @@ try {
       return { flushed, seen: d.seen, seenCount: d.seenCount, total: d.total, hidden: document.getElementById('dialog').classList.contains('hidden'), save: JSON.parse(localStorage.getItem('dino-adventure-save-v1') || 'null')?.dialogSeen || [] };
     });
     check(
-      '5.0 对话收录：走完的开场对话记入存档 dialogSeen（world_forest / travel_forest_aeri / travel_forest_frost），未出战的苔苔与焰焰不会触发（没有 travel_forest_moss / travel_forest_ember），收录 3 / 55 并立即写入 localStorage',
+      '5.0 对话收录：走完的开场对话记入存档 dialogSeen（world_forest / travel_forest_aeri / travel_forest_frost），未出战的苔苔与焰焰不会触发（没有 travel_forest_moss / travel_forest_ember），收录 3 / 59 并立即写入 localStorage',
       afterFlush.seen.includes('world_forest') && afterFlush.seen.includes('travel_forest_aeri') && afterFlush.seen.includes('travel_forest_frost') && !afterFlush.seen.includes('travel_forest_moss') && !afterFlush.seen.includes('travel_forest_ember') &&
-      afterFlush.seenCount === 3 && afterFlush.total === 55 && afterFlush.hidden === true &&
+      afterFlush.seenCount === 3 && afterFlush.total === 59 && afterFlush.hidden === true &&
       afterFlush.save.length === 3 && afterFlush.save.includes('travel_forest_frost'),
       JSON.stringify({ flushed: afterFlush.flushed, seen: afterFlush.seen, seenCount: afterFlush.seenCount, save: afterFlush.save })
     );
@@ -4668,13 +4736,13 @@ try {
     });
     const storyFresh = await readStory();
     check(
-      '5.0 故事册（新存档）：第 6 个页签「故事 / STORY BOOK」汇总「已收录对话 N / 55」（与已收录数量一致），5 张世界篇章卡片（微光森林 / 冰雪洞穴 / 远古火山 / 苍穹之境 / 生命源境）各带守护者故事与 0/3 进度，另有第五种力量「EON · 归寂之力」卡片，未收录的对话显示「尚未触发」，页脚点明「枯寂不是敌人」',
-      storyFresh.title === '故事' && storyFresh.kicker.includes('STORY') && storyFresh.activeTab === 'story' && storyFresh.summary.includes(`已收录对话 ${storyFresh.seen} / 55`) && storyFresh.bodyIn === true && storyFresh.scrollable === true &&
+      '5.0 故事册（新存档）：第 6 个页签「故事 / STORY BOOK」汇总「已收录对话 N / 59」（与已收录数量一致），5 张世界篇章卡片（微光森林 / 冰雪洞穴 / 远古火山 / 苍穹之境 / 生命源境）各带守护者故事与 0/3 进度，另有第五种力量「EON · 归寂之力」卡片，未收录的对话显示「尚未触发」，页脚点明「枯寂不是敌人」',
+      storyFresh.title === '故事' && storyFresh.kicker.includes('STORY') && storyFresh.activeTab === 'story' && storyFresh.summary.includes(`已收录对话 ${storyFresh.seen} / 59`) && storyFresh.bodyIn === true && storyFresh.scrollable === true &&
       storyFresh.cards.length === 5 && ['forest', 'ice', 'volcano', 'sky', 'genesis'].every((w) => storyFresh.cards.some((c) => c.world === w)) &&
       ['微光森林', '冰雪洞穴', '远古火山', '苍穹之境', '生命源境'].every((n) => storyFresh.cards.some((c) => c.name === n && c.chapter.length >= 2 && c.en.length > 3 && c.storyLen > 40)) &&
       ['moss', 'frost', 'lava', 'sky', 'eon'].every((b) => storyFresh.cards.some((c) => c.boss === b && c.bossName.length > 2 && c.bossEpithet.length > 3 && c.bossStoryLen > 40 && c.bossQuote.startsWith('“') && c.bossProgress === '对话 0/3')) &&
       Boolean(storyFresh.eonCard) && storyFresh.eonCard.name.includes('EON') && storyFresh.eonCard.en.includes('FIFTH FORCE') && storyFresh.eonCard.storyLen > 80 && storyFresh.eonCard.quote.startsWith('“') &&
-      storyFresh.entries.length === 55 && storyFresh.entries.filter((e) => e.unlocked).length === storyFresh.seen && storyFresh.entries.filter((e) => e.locked).length === 55 - storyFresh.seen &&
+      storyFresh.entries.length === 59 && storyFresh.entries.filter((e) => e.unlocked).length === storyFresh.seen && storyFresh.entries.filter((e) => e.locked).length === 59 - storyFresh.seen &&
       storyFresh.entries.filter((e) => e.locked).every((e) => !e.unlocked && e.state === '尚未触发' && e.lockedText.includes('尚未触发')) &&
       storyFresh.foot.includes('枯寂不是敌人') && storyFresh.foot.includes('愿意倾听'),
       JSON.stringify({ title: storyFresh.title, kicker: storyFresh.kicker, summary: storyFresh.summary, seen: storyFresh.seen, cards: storyFresh.cards.map((c) => [c.world, c.boss, c.bossProgress, c.bossStoryLen]), eon: storyFresh.eonCard && [storyFresh.eonCard.name, storyFresh.eonCard.storyLen], entries: storyFresh.entries.length, bodyIn: storyFresh.bodyIn })
@@ -4697,9 +4765,10 @@ try {
     const travelEmber = storyFull.entries.find((e) => e.id === 'travel_volcano_ember');
     const bossWhos = new Set(storyFull.entries.filter((e) => e.cat === '守护者').flatMap((e) => e.lines.map((l) => l.who)));
     check(
-      '5.0 故事册（全部收录）：已收录对话 55 / 55，55 段对话全部解锁（世界 5 / 见闻 15 / 伙伴 20 / 守护者 15），五位 Boss 进度全部 3/3，回看台词带说话者（boss_eon_outro「……四力……又连上了……」、boss_moss_intro 6 句、travel_volcano_ember 焰焰「这里我可熟了」）',
-      markAll.ids === 55 && markAll.n === 55 && storyFull.summary.includes('已收录对话 55 / 55') && storyFull.entries.length === 55 && storyFull.entries.every((e) => e.unlocked && !e.locked && e.state === '已收录' && e.lockedText === '' && e.lines.length >= 1 && e.lines.every((l) => l.who && l.name && l.text)) &&
-      catCount['世界'] === 5 && catCount['见闻'] === 15 && catCount['伙伴'] === 20 && catCount['守护者'] === 15 &&
+      '5.0 / 6.0 故事册（全部收录）：已收录对话 59 / 59，59 段对话全部解锁（世界 5 / 见闻 15 / 伙伴 24 / 守护者 15，含 6.0 新增的 4 段途中相遇对话 meet_forest / meet_ice / meet_volcano / meet_sky），五位 Boss 进度全部 3/3，回看台词带说话者（boss_eon_outro「……四力……又连上了……」、boss_moss_intro 6 句、travel_volcano_ember 焰焰「这里我可熟了」）',
+      markAll.ids === 59 && markAll.n === 59 && storyFull.summary.includes('已收录对话 59 / 59') && storyFull.entries.length === 59 && storyFull.entries.every((e) => e.unlocked && !e.locked && e.state === '已收录' && e.lockedText === '' && e.lines.length >= 1 && e.lines.every((l) => l.who && l.name && l.text)) &&
+      catCount['世界'] === 5 && catCount['见闻'] === 15 && catCount['伙伴'] === 24 && catCount['守护者'] === 15 &&
+      ['meet_forest', 'meet_ice', 'meet_volcano', 'meet_sky'].every((id) => storyFull.entries.some((e) => e.id === id && e.cat === '伙伴' && e.lines.length === 4)) &&
       storyFull.cards.every((c) => c.bossProgress === '对话 3/3') &&
       ['boss_moss', 'boss_frost', 'boss_lava', 'boss_sky', 'boss_eon', 'dino', 'narrator'].every((w) => bossWhos.has(w)) &&
       Boolean(eonOutro) && eonOutro.cat === '守护者' && eonOutro.lines.length === 5 && eonOutro.lines[1].who === 'boss_eon' && eonOutro.lines[1].name === '枯寂 · THE WITHERING' && eonOutro.lines[1].text.includes('四力……又连上了') && eonOutro.lines[2].who === 'dino' && eonOutro.lines[2].name === '豆豆' &&
@@ -4760,6 +4829,703 @@ try {
       JSON.stringify({ active: dirtyDlg.active?.id, queued: dirtyDlg.queued, seen: dirtyDlg.seen, companions: dirtyDlg.companions, maxJumps: dirtyDlg.maxJumps })
     );
     await dctx2.close();
+  });
+
+  // ================================================================ 8i. 6.0 同行之心
+  await step('8i. 6.0 同行之心：对话阶段、途中相遇、试炼难度、爽快战斗与手机适配', async () => {
+    // ---------- (A) 桌面 1280×720：全新存档
+    const freshSave = {
+      version: 1,
+      settings: { sfx: 0.6, music: 0.3, muted: false },
+      stats: { totalCoins: 0, wins: 0, runsStarted: 0 },
+      storySeen: true,
+      openingSeen: true,
+      run: null,
+    };
+    const actx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await actx.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, freshSave);
+    const pa = await actx.newPage();
+    watch(pa);
+    await gotoRetry(pa, BASE, { waitUntil: 'networkidle' });
+    await waitFn(pa, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await pa.waitForTimeout(420);
+
+    const readPhaseUi = () => pa.evaluate(() => {
+      const g = window.__DINO__;
+      const d = g.debug.dialog();
+      const s = g.debug.snapshot();
+      const phase = document.getElementById('dialog-phase');
+      const skip = document.getElementById('dialog-skip');
+      const pr = phase.getBoundingClientRect();
+      const sr = skip.getBoundingClientRect();
+      return {
+        phase: s.dialogPhase,
+        active: d.active ? { id: d.active.id, category: d.active.category, index: d.active.index, total: d.active.total } : null,
+        queued: d.queued,
+        seen: d.seen,
+        stagePhase: document.getElementById('stage').classList.contains('is-dialog-phase'),
+        hudPhase: document.getElementById('hud').classList.contains('is-dialog-phase'),
+        phaseHidden: phase.classList.contains('hidden'),
+        phaseText: phase.textContent.trim(),
+        skipHidden: skip.classList.contains('hidden'),
+        skipVisible: sr.width > 0 && sr.height > 0 && getComputedStyle(skip).display !== 'none',
+        dialogHidden: document.getElementById('dialog').classList.contains('hidden'),
+        dialogId: document.getElementById('dialog').dataset.dialogId || '',
+        invuln: s.player.invulnTimer,
+        trial: s.trialTier,
+        mul: s.enemyHpMul,
+        bossHp: s.bossHp,
+        hp: s.hp,
+        time: s.time,
+        comboHudHidden: document.getElementById('hud-combo').classList.contains('hidden'),
+        trialHidden: document.getElementById('hud-trial').classList.contains('hidden'),
+      };
+    });
+    const enemyPos = (s) => s.enemiesAlive.map((e) => `${e.id}@${e.x},${e.y}`).join('|');
+
+    // —— (A1) 对话阶段：剧情对话冻结战斗
+    await pa.click('#btn-level-forest');
+    await waitFn(pa, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'forest', null, 4000);
+    await pa.waitForTimeout(260);
+    const ph1 = await readPhaseUi();
+    check(
+      '6.0 对话阶段：踏入微光森林播放旁白 world_forest 时进入对话阶段——对话框 / 「对话阶段 · 敌人停手」提示 / 「跳过本段」按钮出现，舞台进入 is-dialog-phase，连击条隐藏；首次挑战为标准难度（试炼 Lv.0、敌人生命 ×1、Boss 18 生命）',
+      ph1.phase === true && ph1.active?.id === 'world_forest' && ph1.active?.category === 'story' && ph1.stagePhase === true && ph1.hudPhase === true && ph1.phaseHidden === false && ph1.phaseText.includes('对话阶段') && ph1.phaseText.includes('敌人停手') && ph1.skipHidden === false && ph1.skipVisible === true && ph1.dialogHidden === false && ph1.dialogId === 'world_forest' && ph1.comboHudHidden === true && ph1.trial === 0 && ph1.mul === 1 && ph1.bossHp === 18 && ph1.trialHidden === true,
+      JSON.stringify({ active: ph1.active, stagePhase: ph1.stagePhase, phaseHidden: ph1.phaseHidden, skipVisible: ph1.skipVisible, trial: ph1.trial, mul: ph1.mul, bossHp: ph1.bossHp })
+    );
+    await shot(pa, '80-6.0-dialog-phase.png');
+
+    const t0 = await snap(pa);
+    const hurtInPhase = await pa.evaluate(() => {
+      const g = window.__DINO__;
+      g.dino.invulnTimer = 0;
+      g.dino.hurtTimer = 0;
+      const ok = g.damagePlayer(1, g.dino.centerX + 10, 'enemy');
+      return { ok, hp: g.hp };
+    });
+    await pa.waitForTimeout(700);
+    const t1 = await snap(pa);
+    check(
+      '6.0 对话阶段：剧情对话播放期间计时冻结（0.7 秒内 runTime 不变）、小怪原地停手（位置不变）、豆豆不会受伤（damagePlayer 返回 false 且生命不变）',
+      t0.time < 0.05 && Math.abs(t1.time - t0.time) < 0.001 && enemyPos(t1) === enemyPos(t0) && t1.enemiesAlive.length === t0.enemiesAlive.length && hurtInPhase.ok === false && hurtInPhase.hp === 5 && t1.hp === 5 && t1.dialogPhase === true,
+      JSON.stringify({ t0: t0.time, t1: t1.time, hurt: hurtInPhase, enemies: t1.enemiesAlive.length })
+    );
+
+    // —— (A2) 跳过本段：不收录、退出对话阶段、0.7 秒无敌缓冲
+    await pa.click('#dialog-skip');
+    await pa.waitForTimeout(120);
+    const skip1 = await readPhaseUi();
+    check(
+      '6.0 跳过本段：点击「跳过本段」立即结束当前对话——world_forest 未读台词不记入已收录、对话阶段结束、对话框隐藏、舞台退出 is-dialog-phase，并给豆豆 0.7 秒无敌缓冲（invulnTimer 在 0.4～0.7 之间）',
+      skip1.active === null && skip1.seen.includes('world_forest') === false && skip1.phase === false && skip1.dialogHidden === true && skip1.stagePhase === false && skip1.phaseHidden === true && skip1.skipHidden === true && skip1.invuln > 0.4 && skip1.invuln <= 0.7,
+      JSON.stringify({ active: skip1.active, seen: skip1.seen, phase: skip1.phase, invuln: skip1.invuln, hidden: skip1.dialogHidden, skipHidden: skip1.skipHidden, phaseHidden: skip1.phaseHidden })
+    );
+
+    // —— (A3) 对话结束缓冲：播完（收录）后给 0.7 秒无敌
+    const flush1 = await pa.evaluate(() => {
+      const g = window.__DINO__;
+      g.dino.invulnTimer = 0;
+      g.debug.startDialog('world_forest');
+      const done = g.debug.flushDialog();
+      return { done, invuln: g.dino.invulnTimer, phase: g.debug.snapshot().dialogPhase };
+    });
+    await pa.waitForTimeout(100);
+    const afterFlush = await readPhaseUi();
+    check(
+      '6.0 对话结束缓冲：旁白播完（收录 world_forest）后退出对话阶段、对话框与提示隐藏，并获得约 0.7 秒无敌缓冲（避免恢复战斗的瞬间被偷袭）',
+      flush1.done.includes('world_forest') && flush1.phase === false && flush1.invuln >= 0.69 && afterFlush.seen.includes('world_forest') && afterFlush.phase === false && afterFlush.dialogHidden === true && afterFlush.stagePhase === false && afterFlush.phaseHidden === true && afterFlush.skipHidden === true && afterFlush.invuln > 0.4,
+      JSON.stringify({ flush: flush1, invuln: afterFlush.invuln, seen: afterFlush.seen, skipHidden: afterFlush.skipHidden, phaseHidden: afterFlush.phaseHidden })
+    );
+    await pa.waitForTimeout(750);
+
+    // —— (A4) 区域见闻（lore）不冻结战斗
+    const lore0 = await pa.evaluate(() => {
+      window.__DINO__.debug.startDialog('lore_ice_frostfield');
+      return window.__DINO__.debug.dialog().active;
+    });
+    await pa.waitForTimeout(120);
+    const loreA = await readPhaseUi();
+    await pa.waitForTimeout(520);
+    const loreB = await readPhaseUi();
+    check(
+      '6.0 区域见闻不冻结战斗：自动播放的见闻 lore_ice_frostfield 显示时 dialogPhase 仍为 false——不显示「对话阶段」提示与「跳过本段」按钮，计时继续走（0.5 秒内 runTime 明显增加）',
+      lore0?.id === 'lore_ice_frostfield' && lore0?.category === 'lore' && loreA.phase === false && loreA.dialogHidden === false && loreA.dialogId === 'lore_ice_frostfield' && loreA.phaseHidden === true && loreA.skipHidden === true && loreA.stagePhase === false && loreB.time - loreA.time > 0.35 && loreB.phase === false,
+      JSON.stringify({ active: lore0?.id, phase: loreA.phase, phaseHidden: loreA.phaseHidden, skipHidden: loreA.skipHidden, dt: +(loreB.time - loreA.time).toFixed(2) })
+    );
+    await pa.evaluate(() => window.__DINO__.debug.flushDialog());
+    await pa.waitForTimeout(120);
+
+    // —— (A5) 瞬时鼓励台词（transient）不冻结战斗
+    const trans = await pa.evaluate(() => {
+      const g = window.__DINO__;
+      g.queueDialog({ id: 'cheer_test', category: 'companion', title: '测试鼓励', lines: [{ who: 'moss', text: '加油！' }], transient: true, onlyOnce: false });
+      return g.debug.dialog().active;
+    });
+    await pa.waitForTimeout(120);
+    const transUi = await readPhaseUi();
+    check(
+      '6.0 瞬时鼓励台词不冻结战斗：Boss 二阶段的伙伴鼓励（transient）显示时 dialogPhase 为 false，不显示对话阶段提示与跳过按钮',
+      trans?.id === 'cheer_test' && transUi.active?.id === 'cheer_test' && transUi.phase === false && transUi.dialogHidden === false && transUi.phaseHidden === true && transUi.skipHidden === true && transUi.stagePhase === false,
+      JSON.stringify({ active: transUi.active, phase: transUi.phase, phaseHidden: transUi.phaseHidden, skipHidden: transUi.skipHidden })
+    );
+    await pa.evaluate(() => window.__DINO__.debug.flushDialog());
+    await pa.waitForTimeout(120);
+
+    // —— (A6) 途中相遇 + 剧情对话优先于区域见闻
+    const enc0 = await snap(pa);
+    await pa.evaluate(() => window.__DINO__.debug.startDialog('lore_ice_frostfield'));
+    await pa.waitForTimeout(80);
+    await tp(pa, 5110);
+    await waitFn(pa, () => window.__DINO__.debug.dialog().active?.id === 'meet_forest', null, 1500).catch(() => {});
+    await pa.waitForTimeout(200);
+    const encUi = await readPhaseUi();
+    const encSnap = await snap(pa);
+    const encDom = await pa.evaluate(() => ({
+      category: document.getElementById('dialog').dataset.category || '',
+      dialogId: document.getElementById('dialog').dataset.dialogId || '',
+      text: document.getElementById('dialog-text')?.textContent.trim() || '',
+      name: document.getElementById('dialog-name')?.textContent.trim() || '',
+      progress: document.getElementById('dialog-progress')?.textContent.trim() || '',
+    }));
+    check(
+      '6.0 途中相遇：走到微光森林的相遇点（苔苔 x=5110）触发 meet_forest——剧情对话优先于区域见闻（正在播的见闻被收起），对话框显示相遇第 1 句（伙伴 / 1 / 4），对话阶段生效（提示与跳过按钮出现），encounter.state 变为 talking、尚未加入同行',
+      enc0.encounter?.companionId === 'moss' && enc0.encounter?.x === 5110 && enc0.encounter?.state === 'waiting' && encUi.active?.id === 'meet_forest' && encUi.active?.category === 'companion' && encUi.phase === true && encUi.stagePhase === true && encUi.phaseHidden === false && encUi.skipHidden === false && encUi.dialogHidden === false && encDom.category === 'companion' && encDom.dialogId === 'meet_forest' && encDom.progress === '1 / 4' && encDom.text.length > 0 && encSnap.encounter?.state === 'talking' && encSnap.guests.length === 0,
+      JSON.stringify({ enc0: enc0.encounter, active: encUi.active, queued: encUi.queued, phase: encUi.phase, dom: encDom, state: encSnap.encounter?.state })
+    );
+    await shot(pa, '81-6.0-encounter-dialog.png');
+
+    // —— (A7) 跳过相遇对话：伙伴同样加入同行（guest）+ 写入进行中存档
+    await pa.click('#dialog-skip');
+    await pa.waitForTimeout(150);
+    const joinUi = await readPhaseUi();
+    const joinSnap = await snap(pa);
+    const joinDom = await pa.evaluate(() => ({
+      toast: document.getElementById('toast').textContent.trim(),
+      saved: JSON.parse(localStorage.getItem('dino-adventure-save-v1') || 'null'),
+    }));
+    check(
+      '6.0 同行伙伴（跳过相遇对话）：跳过 meet_forest 后苔苔仍以同行伙伴身份加入——guests 含 moss、encounter.state 变为 joined、提示「苔苔加入了同行！本关内它会一直陪着你」、退出对话阶段、未读台词不收录；同行伙伴写入进行中存档 save.run.guests（出战队伍仍为空，只有二段跳）',
+      joinUi.active?.id !== 'meet_forest' && joinUi.phase === false && joinUi.seen.includes('meet_forest') === false && joinSnap.guests.length === 1 && joinSnap.guests[0] === 'moss' && joinSnap.encounter?.state === 'joined' && joinDom.toast.includes('苔苔加入了同行') && joinDom.toast.includes('本关内它会一直陪着你') && Array.isArray(joinDom.saved?.run?.guests) && joinDom.saved.run.guests.includes('moss') && joinSnap.maxJumps === 2 && joinSnap.companions.length === 0,
+      JSON.stringify({ active: joinUi.active?.id, phase: joinUi.phase, guests: joinSnap.guests, state: joinSnap.encounter?.state, toast: joinDom.toast, savedGuests: joinDom.saved?.run?.guests, maxJumps: joinSnap.maxJumps })
+    );
+    await pa.evaluate(() => window.__DINO__.debug.flushDialog());
+    await pa.waitForTimeout(120);
+
+    // —— (A8) 同行伙伴助力：非终章关卡同样生效（苔苔治疗）
+    const aid = await pa.evaluate(() => {
+      const g = window.__DINO__;
+      g.hp = 3;
+      g.debug.setCompanionTimer('moss', 0);
+      g.debug.companionTick(0.4);
+      const s = g.debug.snapshot();
+      return { hp: g.hp, timer: s.companionTimer.moss, guests: s.guests, companions: s.companions };
+    });
+    check(
+      '6.0 同行伙伴助力：非终章关卡里，本关相遇的同行伙伴（苔苔）同样提供助力——生命 3 时计时器归零后立刻治疗 +1（生命 4），冷却重置为 24 秒；出战队伍为空也不影响',
+      aid.hp === 4 && aid.timer > 22 && aid.timer <= 24 && aid.guests.includes('moss') && aid.companions.length === 0,
+      JSON.stringify(aid)
+    );
+
+    // —— (A9) 爽快战斗·连击：真实尾击连续命中
+    await tp(pa, 1000);
+    await pa.waitForTimeout(120);
+    let cs = await snap(pa);
+    const slimeA = cs.enemiesAlive.find((e) => e.id === 'slime_1');
+    await pa.evaluate(() => {
+      const g = window.__DINO__;
+      const e = g.level.enemies.find((x) => x.id === 'slime_1');
+      if (e) { e.hp = 14; e.maxHp = Math.max(e.maxHp || 1, 14); }
+      g.dino.invulnTimer = 2.6;
+      g.dino.shieldTimer = 0;
+      g.combo = { count: 0, timer: 0, best: 0 };
+    });
+    await place(pa, slimeA.x - 58, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await pa.waitForTimeout(50);
+    await pa.keyboard.press('KeyJ');
+    await waitFn(pa, () => window.__DINO__.debug.snapshot().combo.count >= 1, null, 900);
+    await waitFn(pa, () => window.__DINO__.debug.snapshot().player.attackCooldown <= 0.02, null, 1600);
+    cs = await snap(pa);
+    const slimeB = cs.enemiesAlive.find((e) => e.id === 'slime_1');
+    if (slimeB) await place(pa, slimeB.x - 58, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await pa.waitForTimeout(50);
+    await pa.keyboard.press('KeyJ');
+    await waitFn(pa, () => window.__DINO__.debug.snapshot().combo.count >= 2, null, 900);
+    await pa.waitForTimeout(110);
+    const comboSnap = await snap(pa);
+    const comboHud = await pa.evaluate(() => {
+      const el = document.getElementById('hud-combo');
+      const fill = document.getElementById('hud-combo-fill');
+      const cnt = document.getElementById('hud-combo-count');
+      return { hidden: el.classList.contains('hidden'), hot: el.classList.contains('is-hot'), count: cnt.textContent.trim(), dataset: el.dataset.count || '', fill: fill.style.transform || '' };
+    });
+    check(
+      '6.0 爽快战斗·连击：真实尾击连续命中史莱姆累积连击（×2，2.4 秒计时），HUD 连击条出现并显示「×2」与剩余时间进度条（scaleX）',
+      comboSnap.combo.count === 2 && comboSnap.combo.best >= 2 && comboSnap.combo.timer > 1.4 && comboHud.hidden === false && comboHud.hot === false && comboHud.count === '×2' && comboHud.dataset === '2' && /^scaleX\(/.test(comboHud.fill),
+      JSON.stringify({ combo: comboSnap.combo, hud: comboHud })
+    );
+    await shot(pa, '82-6.0-combo.png');
+
+    await pa.waitForTimeout(2750);
+    const comboGone = await snap(pa);
+    const comboHidden = await pa.evaluate(() => document.getElementById('hud-combo').classList.contains('hidden'));
+    check(
+      '6.0 爽快战斗·连击：2.4 秒内没有新的命中，连击清零且 HUD 连击条自动隐藏（最佳连击记录保留）',
+      comboGone.combo.count === 0 && comboGone.combo.best >= 2 && comboHidden === true,
+      JSON.stringify({ combo: comboGone.combo, hidden: comboHidden })
+    );
+
+    // —— (A10) 爽快战斗·打击感：返还冷却、顿帧、冲击波、连击赞美、击破回馈
+    const feel = await pa.evaluate(() => {
+      const g = window.__DINO__;
+      const enemy = g.level.enemies.find((e) => e.alive && e.type !== 'boss' && e.id !== 'slime_1');
+      if (!enemy) return null;
+      enemy.hp = 80;
+      enemy.maxHp = Math.max(enemy.maxHp || 1, 80);
+      g.combo = { count: 0, timer: 0, best: 0 };
+      g.dino.attackCooldown = 0.3;
+      const beforeCd = g.dino.attackCooldown;
+      const beforeShock = g.shockwaves.length;
+      g.hitStop = 0;
+      g._hitEnemy(enemy, 1, 1, 'melee');
+      const afterCd = g.dino.attackCooldown;
+      const heavyStop = g.hitStop;
+      const heavyShock = g.shockwaves.length - beforeShock;
+      const heavyRadius = g.shockwaves[g.shockwaves.length - 1]?.maxRadius || 0;
+      for (let i = 0; i < 9; i += 1) g._hitEnemy(enemy, 1, 1, 'melee');
+      const count10 = g.combo.count;
+      const praise10 = g.floatingTexts.some((t) => String(t.text).includes('连击不断！') && String(t.text).includes('×10'));
+      g.hitStop = 0;
+      const beforeKill = g.shockwaves.length;
+      enemy.hp = 1;
+      g._hitEnemy(enemy, 5, 1, 'melee');
+      const killStop = g.hitStop;
+      const killShock = g.shockwaves[g.shockwaves.length - 1] || {};
+      const killShockCount = g.shockwaves.length - beforeKill;
+      return {
+        beforeCd, afterCd, heavyStop, heavyShock, heavyRadius, count10, praise10,
+        killStop, killShockRadius: killShock.maxRadius || 0, killShockCount, killed: enemy.alive === false, countAfterKill: g.combo.count, enemyId: enemy.id,
+      };
+    });
+    await pa.waitForTimeout(130);
+    const hotHud = await pa.evaluate(() => {
+      const el = document.getElementById('hud-combo');
+      const cnt = document.getElementById('hud-combo-count');
+      return { hidden: el.classList.contains('hidden'), hot: el.classList.contains('is-hot'), count: cnt.textContent.trim(), dataset: el.dataset.count || '' };
+    });
+    check(
+      '6.0 爽快战斗·打击感：尾击命中返还 0.09 秒冷却（0.30 → 0.21）、触发顿帧（hitStop > 0）与冲击波（maxRadius 40）；连续命中 10 次弹出「连击不断！ ×10」，HUD 连击条进入炽热态（is-hot，≥ ×10）',
+      Boolean(feel) && Math.abs((feel.beforeCd - feel.afterCd) - 0.09) < 0.002 && feel.heavyStop > 0.05 && feel.heavyShock >= 1 && feel.heavyRadius === 40 && feel.count10 === 10 && feel.praise10 === true && hotHud.hidden === false && hotHud.hot === true && /^×\d+$/.test(hotHud.count) && Number(hotHud.dataset) >= 10,
+      JSON.stringify({ feel, hotHud })
+    );
+    check(
+      '6.0 爽快战斗·击破回馈：击败小怪触发收尾顿帧（hitStop ≥ 0.035）与扩散冲击波（maxRadius 52），连击计数继续累加（11 连击）',
+      Boolean(feel) && feel.killed === true && feel.killStop >= 0.035 && feel.killShockRadius === 52 && feel.killShockCount >= 1 && feel.countAfterKill === 11,
+      JSON.stringify({ killed: feel?.killed, killStop: feel?.killStop, radius: feel?.killShockRadius, count: feel?.countAfterKill, id: feel?.enemyId })
+    );
+
+    // —— (A11) 受伤中断连击
+    const hurtCombo = await pa.evaluate(() => {
+      const g = window.__DINO__;
+      g.dino.invulnTimer = 0;
+      g.dino.hurtTimer = 0;
+      g.dino.dashTimer = 0;
+      g.dino.shieldTimer = 0;
+      g.hp = 5;
+      const before = g.combo.count;
+      const ok = g.damagePlayer(1, g.dino.centerX + 12, 'enemy');
+      return { ok, before, hp: g.hp, combo: g.combo.count, timer: g.combo.timer };
+    });
+    check(
+      '6.0 爽快战斗·连击中断：豆豆受伤时连击清零（11 → 0），生命 5 → 4',
+      hurtCombo.before === 11 && hurtCombo.ok === true && hurtCombo.hp === 4 && hurtCombo.combo === 0 && hurtCombo.timer === 0,
+      JSON.stringify(hurtCombo)
+    );
+    await pa.evaluate(() => { const g = window.__DINO__; g.hp = 5; g.dino.invulnTimer = 1.2; g.dino.hurtTimer = 0; });
+
+    // —— (A12) 守护者初醒顶掉区域见闻；对话阶段 Boss 停手；抢先击败时跳过初醒直接接上「和解」
+    await pa.evaluate(() => window.__DINO__.debug.startDialog('lore_volcano_frontier'));
+    await pa.waitForTimeout(80);
+    await tp(pa, 6100);
+    await waitFn(pa, () => window.__DINO__.debug.snapshot().bossAwake === true, null, 1500);
+    await waitFn(pa, () => window.__DINO__.debug.dialog().active?.id === 'boss_moss_intro', null, 1200).catch(() => {});
+    await pa.waitForTimeout(160);
+    const bossUi = await readPhaseUi();
+    const bossSnap = await snap(pa);
+    check(
+      '6.0 守护者初醒：唤醒遗迹守卫时 boss_moss_intro 立刻顶掉正在播放的区域见闻（剧情对话优先），对话阶段生效、提示与跳过按钮出现，Boss 进入战斗状态（18 / 18，标准难度）',
+      bossUi.active?.id === 'boss_moss_intro' && bossUi.active?.category === 'boss' && bossUi.phase === true && bossUi.stagePhase === true && bossUi.phaseHidden === false && bossUi.skipHidden === false && bossSnap.bossAwake === true && bossSnap.bossHp === 18 && bossSnap.trialTier === 0 && bossUi.queued.every((id) => !id.startsWith('boss_')),
+      JSON.stringify({ active: bossUi.active, phase: bossUi.phase, bossAwake: bossSnap.bossAwake, bossHp: bossSnap.bossHp, queued: bossUi.queued })
+    );
+    await shot(pa, '83-6.0-boss-dialog.png');
+    const bossT0 = await snap(pa);
+    await pa.waitForTimeout(600);
+    const bossT1 = await snap(pa);
+    check(
+      '6.0 对话阶段：守护者初醒对话播放期间 Boss 停手（0.6 秒内攻击保持 idle、生命不变、豆豆不受伤），计时继续冻结',
+      bossT1.bossAttack === 'idle' && bossT1.bossHp === bossT0.bossHp && bossT1.hp === 5 && Math.abs(bossT1.time - bossT0.time) < 0.001 && bossT1.dialogPhase === true,
+      JSON.stringify({ atk: [bossT0.bossAttack, bossT1.bossAttack], hp: bossT1.hp, dt: +(bossT1.time - bossT0.time).toFixed(3) })
+    );
+    await pa.evaluate(() => window.__DINO__.debug.hurtBoss(999));
+    await pa.waitForTimeout(200);
+    const outroUi = await readPhaseUi();
+    const outroSnap = await snap(pa);
+    check(
+      '6.0 守护者和解优先：抢先击败 Boss 时，未播完的 boss_moss_intro 被跳过（不收录），立刻接上 boss_moss_outro「和解」并保持对话阶段',
+      outroSnap.bossDefeated === true && outroUi.active?.id === 'boss_moss_outro' && outroUi.phase === true && outroUi.seen.includes('boss_moss_intro') === false && outroUi.queued.every((id) => !id.startsWith('boss_')),
+      JSON.stringify({ active: outroUi.active?.id, phase: outroUi.phase, seen: outroUi.seen, queued: outroUi.queued, defeated: outroSnap.bossDefeated })
+    );
+    await pa.evaluate(() => window.__DINO__.debug.flushDialog());
+    await pa.waitForTimeout(100);
+    const outroDone = await readPhaseUi();
+    check(
+      '6.0 守护者和解：播完 boss_moss_outro 后收录该段、退出对话阶段并给 0.7 秒无敌缓冲',
+      outroDone.seen.includes('boss_moss_outro') === true && outroDone.seen.includes('boss_moss_intro') === false && outroDone.phase === false && outroDone.dialogHidden === true && outroDone.invuln > 0.4,
+      JSON.stringify({ seen: outroDone.seen, phase: outroDone.phase, invuln: outroDone.invuln })
+    );
+
+    // —— (A13) 首次通关（标准难度）：无试炼加成；重新挑战进入「试炼 Lv.1」
+    await tp(pa, 6950);
+    await blur(pa);
+    await pa.keyboard.down('ArrowRight');
+    await waitFn(pa, () => ['victory', 'result'].includes(window.__DINO__.state), null, 2500);
+    await pa.keyboard.up('ArrowRight');
+    await waitFn(pa, () => window.__DINO__.state === 'result', null, 4000);
+    await pa.waitForTimeout(320);
+    const win1 = await snap(pa);
+    const win1Ui = await pa.evaluate(() => ({
+      score: document.getElementById('result-score').innerText.replace(/\s+/g, ' ').trim(),
+      clears: window.__DINO__.save.levels?.forest?.clears,
+    }));
+    const w1 = win1.lastResult || {};
+    check(
+      '6.0 试炼难度·首次通关：标准难度（试炼 Lv.0）通关微光森林——结算无试炼加成（trialBonus 0）、通关次数记为 1、奖励 = 金币 + 通关 + 星级 + 首通，结算面板不出现「试炼 Lv.」条目，苔苔正式加入队伍',
+      win1.state === 'result' && w1.won === true && w1.trialTier === 0 && w1.trialBonus === 0 && w1.clears === 1 && w1.rewardTotal === w1.clearBonus + w1.starBonus + w1.firstClearBonus + w1.coins && win1Ui.clears === 1 && !win1Ui.score.includes('试炼 Lv.') && win1.saveLevels?.forest?.clears === 1 && win1.saveLevels?.forest?.cleared === true && win1.companionOwned?.includes('moss'),
+      JSON.stringify({ trialTier: w1.trialTier, trialBonus: w1.trialBonus, clears: w1.clears, total: w1.rewardTotal, parts: [w1.clearBonus, w1.starBonus, w1.firstClearBonus, w1.coins], score: win1Ui.score.slice(0, 160) })
+    );
+
+    await pa.click('#btn-result-retry');
+    await waitFn(pa, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'forest', null, 4000);
+    await pa.waitForTimeout(300);
+    const retryDlg = await pa.evaluate(() => window.__DINO__.debug.dialog());
+    await pa.evaluate(() => window.__DINO__.debug.flushDialog());
+    await pa.waitForTimeout(140);
+    const trial1 = await snap(pa);
+    const trial1Ui = await pa.evaluate(() => {
+      const chip = document.getElementById('hud-trial');
+      const txt = document.getElementById('hud-trial-text');
+      return {
+        hidden: chip.classList.contains('hidden'),
+        text: txt.textContent.trim(),
+        title: chip.getAttribute('title') || '',
+        aria: chip.getAttribute('aria-label') || '',
+        centerTrial: document.getElementById('hud-center').classList.contains('has-trial'),
+      };
+    });
+    const slimeT1 = trial1.enemiesAlive.find((e) => e.id === 'slime_1');
+    check(
+      '6.0 试炼难度·Lv.1：通关一次后重新挑战微光森林——先播放新同行苔苔的专属对话 travel_forest_moss，之后进入试炼 Lv.1（敌人与 Boss 生命 ×1.25：Boss 18 → 23、史莱姆 2 → 3），HUD 出现「试炼 Lv.1」徽章（title / aria 写明 ×1.25 与通关奖励 +30%）',
+      retryDlg.active?.id === 'travel_forest_moss' && retryDlg.queued.length === 0 && trial1.trialTier === 1 && trial1.enemyHpMul === 1.25 && trial1.bossHp === 23 && slimeT1?.hp === 3 && trial1Ui.hidden === false && trial1Ui.text === '试炼 Lv.1' && trial1Ui.title.includes('×1.25') && trial1Ui.title.includes('+30%') && trial1Ui.aria.includes('试炼难度 Lv.1') && trial1Ui.centerTrial === true,
+      JSON.stringify({ dlg: retryDlg.active?.id, tier: trial1.trialTier, mul: trial1.enemyHpMul, bossHp: trial1.bossHp, slimeHp: slimeT1?.hp, hud: trial1Ui })
+    );
+    await shot(pa, '84-6.0-trial-hud.png');
+
+    // —— (A14) 试炼 Lv.1 再通关：结算出现试炼加成、通关次数累计
+    await tp(pa, 6100);
+    await waitFn(pa, () => window.__DINO__.debug.snapshot().bossAwake === true, null, 1500);
+    await pa.waitForTimeout(200);
+    const bossDlg2 = await pa.evaluate(() => window.__DINO__.debug.dialog().active?.id || '');
+    await pa.evaluate(() => window.__DINO__.debug.flushDialog());
+    await pa.waitForTimeout(100);
+    await pa.evaluate(() => window.__DINO__.debug.hurtBoss(999));
+    await pa.waitForTimeout(220);
+    await pa.evaluate(() => window.__DINO__.debug.flushDialog());
+    await pa.waitForTimeout(100);
+    await tp(pa, 6950);
+    await blur(pa);
+    await pa.keyboard.down('ArrowRight');
+    await waitFn(pa, () => ['victory', 'result'].includes(window.__DINO__.state), null, 2500);
+    await pa.keyboard.up('ArrowRight');
+    await waitFn(pa, () => window.__DINO__.state === 'result', null, 4000);
+    await pa.waitForTimeout(320);
+    const win2 = await snap(pa);
+    const win2Ui = await pa.evaluate(() => ({
+      score: document.getElementById('result-score').innerText.replace(/\s+/g, ' ').trim(),
+      clears: window.__DINO__.save.levels?.forest?.clears,
+      wallet: window.__DINO__.save.wallet,
+    }));
+    const w2 = win2.lastResult || {};
+    const base2 = (w2.rewardTotal || 0) - (w2.trialBonus || 0);
+    check(
+      '6.0 试炼难度·Lv.1 奖励：试炼 Lv.1 下再次通关微光森林——结算出现「试炼 Lv.1 +N」加成（N = round(基础奖励 × 30%)）、奖励合计 = 通关 + 星级 + 本局金币 + 试炼加成并计入钱包、通关次数累计为 2（下一轮试炼 Lv.2）',
+      bossDlg2 === 'boss_moss_intro' && win2.state === 'result' && w2.trialTier === 1 && w2.trialBonus > 0 && w2.trialBonus === Math.round(base2 * 0.3) && w2.rewardTotal === w2.clearBonus + w2.starBonus + w2.coins + w2.trialBonus && w2.clears === 2 && win2Ui.score.includes(`试炼 Lv.1 +${w2.trialBonus}`) && win2Ui.clears === 2 && win2Ui.wallet === w2.wallet && win2.saveLevels?.forest?.clears === 2,
+      JSON.stringify({ bossDlg2, tier: w2.trialTier, bonus: w2.trialBonus, base: base2, total: w2.rewardTotal, clears: w2.clears, parts: [w2.clearBonus, w2.starBonus, w2.coins, w2.firstClearBonus], score: win2Ui.score.slice(0, 200) })
+    );
+    await shot(pa, '85-6.0-trial-result.png');
+
+    // —— (A15) 首页 / 关卡选择 / 世界地图的试炼展示
+    await pa.click('#btn-result-home');
+    await waitFn(pa, () => window.__DINO__.state === 'menu', null, 3000);
+    await pa.waitForTimeout(460);
+    const homeTrial = await pa.evaluate(() => ({
+      subs: Array.from(document.querySelectorAll('.record-sub')).map((n) => n.textContent.replace(/\s+/g, ' ').trim()),
+    }));
+    await pa.click('#btn-map');
+    await pa.waitForSelector('#overlay-adventure', { state: 'visible' });
+    await pa.waitForTimeout(260);
+    await pa.click('.adv-tab[data-tab="levels"]');
+    await pa.waitForTimeout(240);
+    const levelUi = await pa.evaluate(() => Array.from(document.querySelectorAll('.level-card')).map((c) => ({
+      id: c.dataset.level || '',
+      trial: c.querySelector('.level-trial')?.getAttribute('data-trial') ?? '',
+      trialCls: c.querySelector('.level-trial')?.className || '',
+      trialText: c.querySelector('.level-trial')?.textContent.replace(/\s+/g, ' ').trim() || '',
+      status: c.querySelector('.level-status')?.textContent.trim() || '',
+    })));
+    await shot(pa, '86-6.0-trial-cards.png');
+    await pa.click('.adv-tab[data-tab="map"]');
+    await pa.waitForTimeout(240);
+    const mapUi = await pa.evaluate(() => Array.from(document.querySelectorAll('.world-node')).map((n) => ({ world: n.dataset.world || '', cond: n.querySelector('.world-cond')?.textContent.trim() || '' })));
+    const forestCard = levelUi.find((c) => c.id === 'forest');
+    const iceCard = levelUi.find((c) => c.id === 'ice');
+    check(
+      '6.0 试炼难度·界面：首页记录行与关卡选择卡显示「已通关 2 次 · 试炼 Lv.2（敌人生命 ×1.5 · 通关奖励 +60%）」；未通关的冰雪洞穴标注「首次挑战为标准难度…最高 Lv.5」；世界地图森林节点显示「试炼 Lv.2」',
+      homeTrial.subs.some((t) => t.includes('试炼 Lv.2')) && forestCard && forestCard.trial === '2' && forestCard.trialText.includes('已通关 2 次') && forestCard.trialText.includes('试炼 Lv.2') && forestCard.trialText.includes('×1.5') && forestCard.trialText.includes('+60%') && iceCard && iceCard.trial === '0' && iceCard.trialCls.includes('is-fresh') && iceCard.trialText.includes('首次挑战为标准难度') && iceCard.trialText.includes('试炼 Lv.1') && iceCard.trialText.includes('最高 Lv.5') && mapUi.find((n) => n.world === 'forest')?.cond.includes('试炼 Lv.2'),
+      JSON.stringify({ subs: homeTrial.subs, forest: forestCard, ice: iceCard, map: mapUi.map((n) => [n.world, n.cond]) })
+    );
+    await actx.close();
+
+    // ---------- (B) 脏存档：试炼等级封顶 / 旧存档补 clears / 未通关清零 / run.guests 清洗
+    const dNow = Date.now();
+    const dBest = (score) => ({ score, time: 80, coins: 20, fruits: 8, fruitTotal: 8, completedAt: dNow });
+    const dirtySave = {
+      version: 1,
+      settings: { sfx: 0.6, music: 0.3, muted: false },
+      stats: { totalCoins: 100, wins: 2, runsStarted: 2 },
+      storySeen: true,
+      openingSeen: true,
+      levels: {
+        forest: { cleared: true, stars: 3, best: dBest(2400), clears: 9 },
+        ice: { cleared: false, stars: 0, best: null, clears: 5 },
+        volcano: { cleared: true, stars: 2, best: dBest(1800) },
+      },
+      companions: ['moss', 'frost'],
+      party: ['moss', 'frost'],
+      dialogSeen: ['world_forest', 'world_ice', 'world_volcano', 'travel_forest_moss', 'travel_forest_frost'],
+      run: { active: true, levelId: 'forest', guests: ['moss', 'moss', 'ghost', 42, 'frost', 'ember', 'aeri'], coins: 3, hp: 4, checkpointIndex: 0, fruits: 0, time: 12, collected: [], defeated: [] },
+    };
+    const dctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await dctx.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, dirtySave);
+    const pd = await dctx.newPage();
+    watch(pd);
+    await gotoRetry(pd, BASE, { waitUntil: 'networkidle' });
+    await waitFn(pd, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await pd.waitForTimeout(380);
+    const dClean = await pd.evaluate(() => {
+      const s = window.__DINO__.save;
+      return {
+        forest: s.levels.forest, ice: s.levels.ice, volcano: s.levels.volcano, sky: s.levels.sky, genesis: s.levels.genesis,
+        guests: s.run?.guests || null, runActive: Boolean(s.run?.active),
+      };
+    });
+    check(
+      '6.0 脏存档清洗：clears 夹紧到 0–99（森林 9 次 → 试炼 Lv.5 封顶）；未通关的冰洞 clears 归零（5 → 0）；旧存档已通关但无 clears 的火山补记为 1 次（试炼 Lv.1）；run.guests 去重、剔除非伙伴项并截断到 4 位（moss / frost / ember / aeri）',
+      dClean.forest.clears === 9 && dClean.ice.clears === 0 && dClean.ice.cleared === false && dClean.volcano.clears === 1 && dClean.volcano.cleared === true && dClean.sky.clears === 0 && dClean.genesis.clears === 0 && Array.isArray(dClean.guests) && dClean.guests.length === 4 && dClean.guests.join(',') === 'moss,frost,ember,aeri' && dClean.runActive === true,
+      JSON.stringify({ forest: dClean.forest.clears, ice: [dClean.ice.cleared, dClean.ice.clears], volcano: dClean.volcano.clears, guests: dClean.guests })
+    );
+    await pd.click('#btn-continue');
+    await waitFn(pd, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'forest', null, 4000);
+    await pd.waitForTimeout(320);
+    const dRun = await pd.evaluate(() => {
+      const g = window.__DINO__;
+      const s = g.debug.snapshot();
+      const chip = document.getElementById('hud-trial');
+      return {
+        guests: s.guests, maxJumps: s.maxJumps, companions: s.companions, companionsOwned: s.companionOwned, trialTier: s.trialTier, mul: s.enemyHpMul, bossHp: s.bossHp,
+        slimeHp: s.enemiesAlive.find((e) => e.id === 'slime_1')?.hp ?? 0,
+        encounter: s.encounter, dialog: s.dialog?.id || '',
+        chipHidden: chip.classList.contains('hidden'), chipText: document.getElementById('hud-trial-text').textContent.trim(), chipTitle: chip.getAttribute('title') || '',
+        timer: s.companionTimer,
+      };
+    });
+    check(
+      '6.0 读档续玩·同行伙伴与试炼封顶：继续森林存档——火山已通关自动补齐焰焰并接替最早加入的苔苔出战（出战 霜霜 / 焰焰，苔苔仍在队伍中），同行伙伴恢复为存档中剩余的苔苔与云云并可三段跳（maxJumps 3），不再生成相遇点；新出战但未收录专属对话的焰焰自动播放 travel_forest_ember（对话阶段）；试炼 Lv.5 封顶（敌人与 Boss 生命 ×2.25：Boss 18 → 41、史莱姆 2 → 5），HUD 徽章显示「试炼 Lv.5」与 ×2.25 / +150%',
+      dRun.guests.join(',') === 'moss,aeri' && dRun.maxJumps === 3 && dRun.companions.join(',') === 'frost,ember' && dRun.companionsOwned.includes('moss') && dRun.encounter === null && dRun.trialTier === 5 && dRun.mul === 2.25 && dRun.bossHp === 41 && dRun.slimeHp === 5 && dRun.chipHidden === false && dRun.chipText === '试炼 Lv.5' && dRun.chipTitle.includes('×2.25') && dRun.chipTitle.includes('+150%') && dRun.dialog === 'travel_forest_ember' && typeof dRun.timer.moss === 'number' && typeof dRun.timer.aeri === 'number',
+      JSON.stringify({ guests: dRun.guests, maxJumps: dRun.maxJumps, companions: dRun.companions, owned: dRun.companionsOwned, trial: [dRun.trialTier, dRun.mul, dRun.bossHp], slimeHp: dRun.slimeHp, chip: [dRun.chipText, dRun.chipTitle], timer: dRun.timer, enc: dRun.encounter, dialog: dRun.dialog })
+    );
+    await shot(pd, '87-6.0-trial-lv5.png');
+    await dctx.close();
+
+    // ---------- (C) 手机横屏 568×320（触屏）：布局、触控目标尺寸、全屏切换与对话阶段
+    const mobOpts = {
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 1,
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36',
+    };
+    const mobCtx = await browser.newContext({ viewport: { width: 568, height: 320 }, ...mobOpts });
+    await mobCtx.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, freshSave);
+    const pm = await mobCtx.newPage();
+    watch(pm);
+    await gotoRetry(pm, BASE, { waitUntil: 'networkidle' });
+    await waitFn(pm, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await pm.waitForTimeout(560);
+    const mobHome = await pm.evaluate(() => {
+      const r = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+      const vp = window.__DINO__.debug.viewport();
+      const tb = getComputedStyle(document.documentElement).getPropertyValue('--tb-boost').trim();
+      const hint = document.getElementById('rotate-hint');
+      return {
+        vw: window.innerWidth, vh: window.innerHeight, scrollW: document.documentElement.scrollWidth, scrollH: document.documentElement.scrollHeight,
+        start: r('#btn-start'), panel: r('.menu-panel'), touchCls: document.body.classList.contains('is-touch'),
+        vp, tb, rotateHidden: hint.getAttribute('aria-hidden') === 'true' && !hint.classList.contains('is-visible'),
+      };
+    });
+    check(
+      '6.0 手机适配·568×320 横屏首页：无横向 / 纵向溢出（scrollWidth = 568、scrollHeight = 320），首页面板与「开始冒险」按钮完整落在视口内，旋转提示隐藏；触屏缩放补偿 --tb-boost = clamp(0.7 / scale) 生效（≈1.213）并与 viewport().touchBoost 一致',
+      mobHome.scrollW <= mobHome.vw + 1 && mobHome.scrollH <= mobHome.vh + 1 && mobHome.panel && mobHome.panel.l >= 0 && mobHome.panel.t >= 0 && mobHome.panel.r <= mobHome.vw && mobHome.panel.b <= mobHome.vh && mobHome.start && mobHome.start.w >= 180 && mobHome.start.h >= 20 && mobHome.touchCls === true && mobHome.rotateHidden === true && mobHome.vp.orientation === 'landscape' && mobHome.vp.scale < 0.7 && mobHome.vp.touchBoost > 1.15 && mobHome.vp.touchBoost <= 1.32 && mobHome.tb === mobHome.vp.touchBoost.toFixed(3),
+      JSON.stringify({ scroll: [mobHome.scrollW, mobHome.scrollH], panel: mobHome.panel, start: mobHome.start, vp: { scale: mobHome.vp.scale, boost: mobHome.vp.touchBoost }, tb: mobHome.tb })
+    );
+
+    await pm.tap('#btn-start');
+    await waitFn(pm, () => window.__DINO__.state === 'playing' && window.__DINO__.debug.snapshot().levelId === 'forest', null, 4000);
+    await pm.waitForTimeout(320);
+    const mobDialog = await pm.evaluate(() => {
+      const r = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+      const s = window.__DINO__.debug.snapshot();
+      const overlap = (a, b) => Boolean(a && b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1);
+      const dlg = r('#dialog'), skip = r('#dialog-skip'), phaseBadge = r('#dialog-phase'), stats = r('.hud-stats'), center = r('#hud-center'), actions = r('.hud-actions'), skill = r('.skill-hud');
+      return {
+        phase: s.dialogPhase, active: s.dialog?.id || '', vw: window.innerWidth, vh: window.innerHeight,
+        dlg, skip, phaseBadge, stats, center, actions, skill,
+        ov: { dlgCenter: overlap(dlg, center), dlgActions: overlap(dlg, actions), dlgSkip: overlap(dlg, skip), phaseDlg: overlap(phaseBadge, dlg), phaseSkill: overlap(phaseBadge, skill), phaseActions: overlap(phaseBadge, actions), skipStats: overlap(skip, stats), centerActions: overlap(center, actions), dlgStats: overlap(dlg, stats), dlgSkill: overlap(dlg, skill) },
+        inView: Boolean(dlg && dlg.l >= 0 && dlg.t >= 0 && dlg.r <= window.innerWidth && dlg.b <= window.innerHeight),
+        phaseHidden: document.getElementById('dialog-phase').classList.contains('hidden'),
+        skipHidden: document.getElementById('dialog-skip').classList.contains('hidden'),
+        skipText: document.getElementById('dialog-skip').textContent.trim(),
+        dialogVisible: !document.getElementById('dialog').classList.contains('hidden'),
+        stagePhase: document.getElementById('stage').classList.contains('is-dialog-phase'),
+      };
+    });
+    check(
+      '6.0 手机适配·568×320 对话阶段：对话框移到左上空白区并完整落在视口内，「对话阶段 · 敌人停手」徽章在对话框上方不遮挡；对话框与区域名牌 / 右上按钮 / 技能栏 / 跳过按钮互不重叠；「跳过本段」按钮放大到 60×28 以上便于点按',
+      mobDialog.phase === true && mobDialog.active === 'world_forest' && mobDialog.dialogVisible === true && mobDialog.stagePhase === true && mobDialog.phaseHidden === false && mobDialog.skipHidden === false && mobDialog.inView === true && mobDialog.skip && mobDialog.skip.w >= 60 && mobDialog.skip.h >= 28 && mobDialog.skipText.includes('跳过本段') && mobDialog.phaseBadge && mobDialog.phaseBadge.h >= 10 && !mobDialog.ov.dlgCenter && !mobDialog.ov.dlgActions && !mobDialog.ov.phaseDlg && !mobDialog.ov.phaseSkill && !mobDialog.ov.phaseActions && !mobDialog.ov.skipStats && !mobDialog.ov.centerActions && !mobDialog.ov.dlgStats && !mobDialog.ov.dlgSkill,
+      JSON.stringify({ active: mobDialog.active, dlg: mobDialog.dlg, skip: mobDialog.skip, phaseBadge: mobDialog.phaseBadge, center: mobDialog.center, actions: mobDialog.actions, skill: mobDialog.skill, ov: mobDialog.ov })
+    );
+    await shot(pm, '88-6.0-mobile-dialog.png');
+
+    await pm.evaluate(() => window.__DINO__.debug.flushDialog());
+    await pm.waitForTimeout(200);
+    const mobPlay = await pm.evaluate(() => {
+      const r = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+      const overlap = (a, b) => Boolean(a && b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1);
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const touch = Array.from(document.querySelectorAll('#touch-controls [data-action]')).map((el) => {
+        const b = el.getBoundingClientRect();
+        return { action: el.dataset.action, w: Math.round(b.width), h: Math.round(b.height), inView: b.left >= -0.5 && b.top >= -0.5 && b.right <= vw + 0.5 && b.bottom <= vh + 0.5 };
+      });
+      const stats = r('.hud-stats'), center = r('#hud-center'), actions = r('.hud-actions'), fs = r('#btn-fullscreen'), skill = r('.skill-hud');
+      const s = window.__DINO__.debug.snapshot();
+      return {
+        phase: s.dialogPhase, dialogHidden: document.getElementById('dialog').classList.contains('hidden'), stagePhase: document.getElementById('stage').classList.contains('is-dialog-phase'),
+        touchVisible: !document.getElementById('touch-controls').classList.contains('hidden'), touch, stats, center, actions, fs, skill,
+        ov: { statsCenter: overlap(stats, center), centerActions: overlap(center, actions), statsActions: overlap(stats, actions), skillStats: overlap(skill, stats) },
+        scrollW: document.documentElement.scrollWidth, vw, vh,
+        fsText: document.getElementById('btn-fullscreen').textContent.trim(), fsAria: document.getElementById('btn-fullscreen').getAttribute('aria-pressed'),
+        imm: window.__DINO__.debug.immersive(),
+      };
+    });
+    const tActions = ['left', 'right', 'jump', 'attack', 'dash', 'fire'];
+    check(
+      '6.0 手机适配·568×320 常规游玩：对话结束后 HUD 恢复正常布局（统计栏 / 区域名牌 / 右上按钮互不重叠），触控按钮 6 个全部显示、完整落在视口内且放大后均不小于 48×48 CSS 像素；无横向溢出；全屏按钮初始为「全屏」（≥ 48×32）',
+      mobPlay.phase === false && mobPlay.dialogHidden === true && mobPlay.stagePhase === false && mobPlay.touchVisible === true && tActions.every((a) => { const t = mobPlay.touch.find((x) => x.action === a); return t && t.inView && t.w >= 48 && t.h >= 48; }) && mobPlay.touch.length === 6 && mobPlay.stats && mobPlay.center && mobPlay.actions && !mobPlay.ov.statsCenter && !mobPlay.ov.centerActions && !mobPlay.ov.statsActions && !mobPlay.ov.skillStats && mobPlay.center.l >= 0 && mobPlay.actions.r <= mobPlay.vw && mobPlay.fs && mobPlay.fs.w >= 48 && mobPlay.fs.h >= 32 && mobPlay.scrollW <= mobPlay.vw + 1 && mobPlay.fsText === '全屏' && mobPlay.fsAria === 'false' && mobPlay.imm.fullscreen === false && mobPlay.imm.lastAction === '',
+      JSON.stringify({ touch: mobPlay.touch, stats: mobPlay.stats, center: mobPlay.center, actions: mobPlay.actions, fs: mobPlay.fs, ov: mobPlay.ov, imm: mobPlay.imm })
+    );
+    await shot(pm, '89-6.0-mobile-play.png');
+    await pm.tap('#btn-fullscreen');
+    await pm.waitForTimeout(450);
+    const immOn = await pm.evaluate(() => ({ imm: window.__DINO__.debug.immersive(), text: document.getElementById('btn-fullscreen').textContent.trim(), aria: document.getElementById('btn-fullscreen').getAttribute('aria-pressed'), on: document.getElementById('btn-fullscreen').classList.contains('is-on') }));
+    check(
+      '6.0 手机适配·全屏切换：点击 HUD「全屏」按钮进入全屏（debug.immersive().lastAction = enter、supported = true），按钮文案变为「退出全屏」、aria-pressed = true 并带 is-on 高亮',
+      immOn.imm.lastAction === 'enter' && immOn.imm.supported === true && immOn.imm.fullscreen === true && immOn.text === '退出全屏' && immOn.aria === 'true' && immOn.on === true,
+      JSON.stringify(immOn)
+    );
+    await shot(pm, '90-6.0-mobile-fullscreen.png');
+    await pm.tap('#btn-fullscreen');
+    await pm.waitForTimeout(450);
+    const immOff = await pm.evaluate(() => ({ imm: window.__DINO__.debug.immersive(), text: document.getElementById('btn-fullscreen').textContent.trim(), aria: document.getElementById('btn-fullscreen').getAttribute('aria-pressed'), on: document.getElementById('btn-fullscreen').classList.contains('is-on') }));
+    check(
+      '6.0 手机适配·退出全屏：再次点击按钮退出全屏（lastAction = exit、fullscreen = false），文案恢复「全屏」、aria-pressed = false、is-on 移除',
+      immOff.imm.lastAction === 'exit' && immOff.imm.fullscreen === false && immOff.text === '全屏' && immOff.aria === 'false' && immOff.on === false,
+      JSON.stringify(immOff)
+    );
+    await mobCtx.close();
+
+    // ---------- (D) 手机竖屏 390×844：旋转提示、全屏并尝试横屏、仍然竖屏继续
+    const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, ...mobOpts });
+    await pctx.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, freshSave);
+    const pp = await pctx.newPage();
+    watch(pp);
+    await gotoRetry(pp, BASE, { waitUntil: 'networkidle' });
+    await waitFn(pp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await pp.waitForTimeout(620);
+    const por = await pp.evaluate(() => {
+      const r = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+      const hint = document.getElementById('rotate-hint');
+      const hr = hint.getBoundingClientRect();
+      const vp = window.__DINO__.debug.viewport();
+      return {
+        hintVisible: hint.classList.contains('is-visible') && hint.getAttribute('aria-hidden') === 'false' && hr.width >= window.innerWidth - 1 && hr.height >= window.innerHeight - 1,
+        btnFs: r('#btn-rotate-fullscreen'), btnCont: r('#btn-rotate-continue'), status: document.getElementById('rotate-status').textContent.trim(),
+        fsText: document.getElementById('btn-rotate-fullscreen').textContent.trim(), contText: document.getElementById('btn-rotate-continue').textContent.trim(),
+        vp: { orientation: vp.orientation, showHint: vp.showHint, dismissed: vp.dismissed, scale: vp.scale, boost: vp.touchBoost }, vw: window.innerWidth, vh: window.innerHeight,
+      };
+    });
+    check(
+      '6.0 手机适配·竖屏 390×844：旋转提示遮罩铺满视口，viewport().showHint 为 true、orientation 为 portrait；「全屏并尝试横屏」与「仍然竖屏继续」两个按钮完整落在视口内且高度不小于 40 CSS 像素',
+      por.hintVisible === true && por.vp.orientation === 'portrait' && por.vp.showHint === true && por.btnFs && por.btnFs.l >= 0 && por.btnFs.r <= por.vw && por.btnFs.h >= 40 && por.btnCont && por.btnCont.l >= 0 && por.btnCont.r <= por.vw && por.btnCont.h >= 40 && por.fsText === '全屏并尝试横屏' && por.contText === '仍然竖屏继续' && por.status === '',
+      JSON.stringify(por)
+    );
+    await shot(pp, '91-6.0-portrait-hint.png');
+    await pp.tap('#btn-rotate-fullscreen');
+    await pp.waitForTimeout(500);
+    const porFs = await pp.evaluate(() => {
+      const h = document.getElementById('rotate-hint');
+      return {
+        status: document.getElementById('rotate-status').textContent.trim(),
+        imm: window.__DINO__.debug.immersive(),
+        hintVisible: h.classList.contains('is-visible') && h.getAttribute('aria-hidden') === 'false',
+      };
+    });
+    check(
+      '6.0 手机适配·竖屏「全屏并尝试横屏」：点击后进入全屏（方向锁定不可用时给出说明），状态行写明结果（已进入全屏——把手机横过来 / 当前浏览器不支持自动全屏），并保持旋转提示可见',
+      porFs.imm.lastAction === 'enter' && porFs.imm.fullscreen === true && /已进入全屏|当前浏览器不支持/.test(porFs.status) && porFs.status.includes('手机横过来') && porFs.hintVisible === true,
+      JSON.stringify(porFs)
+    );
+    await shot(pp, '92-6.0-portrait-fullscreen.png');
+    await pp.tap('#btn-rotate-continue');
+    await pp.waitForTimeout(420);
+    const porAfter = await pp.evaluate(() => {
+      const h = document.getElementById('rotate-hint');
+      return {
+        hintHidden: !h.classList.contains('is-visible') && h.getAttribute('aria-hidden') === 'true',
+        vp: window.__DINO__.debug.viewport(),
+        scrollW: document.documentElement.scrollWidth, vw: window.innerWidth,
+      };
+    });
+    check(
+      '6.0 手机适配·竖屏「仍然竖屏继续」：点击后关闭旋转提示（showHint = false、dismissed = true），页面保持竖屏可操作且无横向溢出',
+      porAfter.hintHidden === true && porAfter.vp.showHint === false && porAfter.vp.dismissed === true && porAfter.scrollW <= porAfter.vw + 1,
+      JSON.stringify({ hidden: porAfter.hintHidden, showHint: porAfter.vp.showHint, dismissed: porAfter.vp.dismissed, scrollW: porAfter.scrollW, vw: porAfter.vw })
+    );
+    await pctx.close();
   });
 
   // ================================================================ 9. 运行期错误汇总

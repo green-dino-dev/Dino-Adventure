@@ -57,6 +57,7 @@ body {
 
 button {
   font-family: var(--font-ui);
+  touch-action: manipulation;
 }
 
 .hidden {
@@ -70,6 +71,7 @@ button {
   top: var(--app-y, 0px);
   width: var(--app-w, 100vw);
   height: var(--app-h, 100vh);
+  height: var(--app-h, 100dvh);
   overflow: hidden;
   touch-action: none;
   background:
@@ -1010,6 +1012,8 @@ body.is-touch .touch-controls:not(.hidden) {
   bottom: 12px;
   display: flex;
   gap: 14px;
+  transform: scale(var(--tb-boost, 1));
+  transform-origin: left bottom;
 }
 
 .touch-right {
@@ -1018,6 +1022,8 @@ body.is-touch .touch-controls:not(.hidden) {
   bottom: 8px;
   width: 300px;
   height: 196px;
+  transform: scale(var(--tb-boost, 1));
+  transform-origin: right bottom;
 }
 
 .tbtn {
@@ -1970,7 +1976,8 @@ body.is-touch .zone-level {
   body.is-touch .hud-center,
   body.is-touch .hud-center.has-level {
     left: auto;
-    right: 182px;
+    /* 6.0：右侧按钮（全屏 / 音效 / 暂停）在小屏手机上放大到更好点按的尺寸，区域名牌相应左移避让 */
+    right: 348px;
     transform: none;
     align-items: flex-end;
   }
@@ -2445,6 +2452,8 @@ body.is-touch .skill {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 2px 4px 4px 2px;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .adv-body::-webkit-scrollbar,
@@ -3025,6 +3034,8 @@ body.is-touch .skill {
   overflow-y: auto;
   padding-right: 4px;
   max-height: 356px;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .evo-h {
@@ -3373,6 +3384,8 @@ body.is-touch .skill {
   padding: 4px 10px 4px 4px;
   overflow-y: auto;
   text-align: left;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .story-scroll p {
@@ -5187,5 +5200,394 @@ body.is-touch .dialog-text {
   }
   .result-companion {
     padding: 4px 8px;
+  }
+}
+
+/* ==========================================================================
+   6.0 · 同行之心：对话阶段、连击、试炼难度与手机适配
+   ========================================================================== */
+
+/* -------------------------------------------------------------------------- 对话阶段提示（贴在对话框右上角） */
+.dialog-phase {
+  position: absolute;
+  right: 10px;
+  top: -26px;
+  padding: 3px 10px;
+  border: 1.5px solid #9af7ff;
+  border-radius: 999px;
+  background: rgba(8, 30, 36, 0.94);
+  box-shadow: 0 0 12px rgba(154, 247, 255, 0.35);
+  color: #c4fbff;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: dialogPhasePulse 1.5s ease-in-out infinite;
+}
+
+@keyframes dialogPhasePulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(154, 247, 255, 0.25); }
+  50% { box-shadow: 0 0 16px rgba(154, 247, 255, 0.6); }
+}
+
+.dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 18px;
+}
+
+.dialog-skip {
+  flex: none;
+  padding: 2px 9px;
+  border: 1.5px solid rgba(255, 226, 122, 0.55);
+  border-radius: 999px;
+  background: rgba(255, 226, 122, 0.1);
+  color: #ffe27a;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.07s ease, background 0.07s ease;
+}
+
+.dialog-skip:active {
+  transform: scale(0.95);
+  background: rgba(255, 226, 122, 0.26);
+}
+
+.dialog-skip:focus-visible {
+  outline: 2px solid #fff6d8;
+  outline-offset: 1px;
+}
+
+body.is-touch .dialog-phase {
+  top: -25px;
+  right: 6px;
+  padding: 2px 8px;
+  font-size: 10px;
+}
+
+body.is-touch .dialog-skip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(44px * var(--tb-boost, 1));
+  padding: calc(6px * var(--tb-boost, 1)) calc(13px * var(--tb-boost, 1));
+  font-size: calc(12.5px * var(--tb-boost, 1));
+}
+
+/* 对话阶段：技能栏与连击条变暗 / 隐藏，提示玩家此刻是安全时间 */
+#stage.is-dialog-phase .skill-hud {
+  opacity: 0.55;
+}
+
+#stage.is-dialog-phase .combo-hud {
+  opacity: 0;
+}
+
+/* 触屏设备进入对话阶段：对话框移到左上方的整块空白区（更宽的阅读宽度），
+   区域名牌 / 试炼徽章 / Boss 血条临时让到右侧按钮下方，避免小屏上互相遮挡 */
+body.is-touch #stage.is-dialog-phase .dialog {
+  left: 10px;
+  top: 100px;
+  width: min(560px, 58%);
+  transform: none;
+}
+
+body.is-touch #stage.is-dialog-phase .hud-center,
+body.is-touch #stage.is-dialog-phase .hud-center.has-level {
+  left: auto;
+  right: 10px;
+  top: 98px;
+  transform: none;
+  align-items: flex-end;
+}
+
+body.is-touch #stage.is-dialog-phase .hud-actions {
+  opacity: 0.92;
+}
+
+/* -------------------------------------------------------------------------- 连击计数 */
+.combo-hud {
+  position: absolute;
+  left: 14px;
+  top: 100px;
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px 4px 10px;
+  border: 2.5px solid #ffe066;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(58, 36, 12, 0.92) 0%, rgba(34, 20, 8, 0.94) 100%);
+  box-shadow: 0 3px 0 rgba(10, 6, 2, 0.8), 0 0 16px rgba(255, 211, 77, 0.28);
+  pointer-events: none;
+  animation: comboPop 0.16s ease both;
+}
+
+@keyframes comboPop {
+  0% { transform: scale(0.86); opacity: 0.4; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.combo-label {
+  color: #ffe27a;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.combo-count {
+  color: #fff7dd;
+  font-family: var(--font-pixel);
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 2px 0 #7d4b12;
+}
+
+.combo-track {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 4px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.combo-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffd34d, #ff7a4d);
+  transform-origin: left center;
+  transform: scaleX(1);
+  transition: transform 0.06s linear;
+}
+
+.combo-hud.is-hot {
+  border-color: #ff9a3f;
+  box-shadow: 0 3px 0 rgba(10, 6, 2, 0.8), 0 0 20px rgba(255, 138, 76, 0.55);
+}
+
+.combo-hud.is-hot .combo-count {
+  color: #ffd166;
+}
+
+.combo-hud.is-hot .combo-label {
+  color: #ffb347;
+}
+
+body.is-touch .combo-hud {
+  left: 10px;
+  top: 96px;
+  height: 34px;
+  padding: 0 12px 4px 8px;
+}
+
+body.is-touch .combo-count {
+  font-size: 19px;
+}
+
+/* -------------------------------------------------------------------------- 试炼徽章 */
+.trial-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border: 2px solid #ffd166;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(84, 44, 12, 0.94) 0%, rgba(48, 24, 8, 0.95) 100%);
+  box-shadow: 0 2px 0 rgba(10, 6, 2, 0.75), 0 0 12px rgba(255, 180, 71, 0.35);
+  color: #ffe27a;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.trial-ico {
+  color: #ffb347;
+  font-size: 11px;
+}
+
+/* -------------------------------------------------------------------------- HUD 全屏按钮 */
+.hud-btn-fs {
+  min-width: 86px;
+  text-align: center;
+}
+
+.hud-btn-fs.is-on {
+  border-color: #9af7ff;
+  color: #c4fbff;
+}
+
+/* -------------------------------------------------------------------------- 冒险手册：试炼说明与伙伴等待提示 */
+.level-trial {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border: 1px dashed #d2b27b;
+  border-radius: 8px;
+  background: #f6eed8;
+  color: #5d4a30;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.level-trial b {
+  margin-right: 4px;
+  color: #8d511c;
+  font-weight: 900;
+}
+
+.level-trial strong {
+  color: #c2410c;
+  font-weight: 900;
+}
+
+.level-trial.is-fresh {
+  background: #f3f6e8;
+  border-color: #b9cfa0;
+  color: #4d6337;
+}
+
+.level-trial.is-fresh b {
+  color: #3f7a2e;
+}
+
+.companion-wait {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: rgba(255, 209, 102, 0.2);
+  color: #8a5a12;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+/* -------------------------------------------------------------------------- 竖屏提示：全屏并尝试横屏 */
+.rotate-status {
+  min-height: 20px;
+  max-width: 320px;
+  margin: 4px 0 0 !important;
+  color: #ffe27a !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.45 !important;
+}
+
+.rotate-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.rotate-actions .rotate-continue {
+  margin-top: 0;
+  min-width: 200px;
+}
+
+.rotate-fullscreen {
+  border-color: #2b1a0e;
+  background: linear-gradient(180deg, #ffe978 0%, #ffd34d 48%, #f5aa2a 100%);
+  color: #2b1a0e;
+  box-shadow: 0 3px 0 #7d4b12;
+}
+
+.rotate-fullscreen:active {
+  background: linear-gradient(180deg, #ffe978 0%, #ffd34d 48%, #f5aa2a 100%);
+}
+
+/* -------------------------------------------------------------------------- 小屏手机横屏（如 568×320 / 667×375）微调 */
+@media (max-height: 420px) and (orientation: landscape) {
+  body.is-touch .dialog {
+    top: 92px;
+    width: min(520px, 60%);
+  }
+
+  body.is-touch .dialog-box {
+    padding: 5px 9px 5px 7px;
+  }
+
+  body.is-touch .dialog-avatar-wrap,
+  body.is-touch .dialog-avatar-wrap canvas {
+    width: 34px;
+    height: 34px;
+  }
+
+  body.is-touch .dialog-text {
+    font-size: 11.5px;
+    line-height: 1.38;
+    min-height: 16px;
+  }
+
+  body.is-touch .dialog-skip {
+    min-height: calc(44px * var(--tb-boost, 1));
+    padding: calc(5px * var(--tb-boost, 1)) calc(11px * var(--tb-boost, 1));
+    font-size: calc(12px * var(--tb-boost, 1));
+  }
+
+  /* 6.0：小屏手机上把右上角按钮放大（随 --tb-boost 补偿舞台缩放），保证好点按；区域名牌已在上方左移避让 */
+  body.is-touch .hud-btn {
+    height: calc(52px * var(--tb-boost, 1));
+    min-height: calc(52px * var(--tb-boost, 1));
+    min-width: calc(76px * var(--tb-boost, 1));
+    padding: 0 calc(9px * var(--tb-boost, 1));
+    font-size: calc(12.5px * var(--tb-boost, 1));
+    border-radius: 14px;
+  }
+
+  body.is-touch .hud-btn-pause {
+    min-width: calc(92px * var(--tb-boost, 1));
+  }
+
+  body.is-touch .hud-actions {
+    gap: calc(8px * var(--tb-boost, 1));
+  }
+
+  .hud-btn-fs {
+    min-width: calc(76px * var(--tb-boost, 1));
+  }
+
+  body.is-touch .skill-hud {
+    top: 54px;
+    gap: 4px;
+  }
+
+  body.is-touch .skill {
+    height: 28px;
+    padding: 0 5px 3px 4px;
+  }
+
+  body.is-touch .combo-hud {
+    top: 88px;
+    height: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-phase,
+  .combo-hud {
+    animation: none;
   }
 }

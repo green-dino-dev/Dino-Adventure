@@ -18,10 +18,14 @@ import { DEFAULT_LEVEL_ID, getLevelDef } from './levels/Levels.js';
 import {
   computeVictoryRewards,
   getPlayerMods,
+  getTrialTier,
   isLevelUnlocked,
   isLevelCleared,
   getWorldByLevel,
+  tierHpMul,
+  tierRewardMul,
 } from './Progression.js';
+import { ENCOUNTER_RANGE, getEncounter } from './Encounters.js';
 import {
   COMPANION_IDS,
   COMPANION_SLOTS,
@@ -151,6 +155,13 @@ export class Game {
     // 5.0 心声回响：对话队列（非阻塞，自动推进；玩家可按 E / 点击对话框继续）
     this.dialog = { queue: [], active: null, index: 0, time: 0, duration: 0 };
     this.bossPhase2Announced = false;
+    // 6.0 同行之心：关卡内相遇的同行伙伴（guest）、相遇点、连击与试炼难度
+    this.guestCompanions = [];
+    this.encounter = null;
+    this.pendingGuest = null;
+    this.combo = { count: 0, timer: 0, best: 0 };
+    this.trialTier = 0;
+    this.enemyHpMul = 1;
 
     this.dyingTimer = 0;
     this.victoryTimer = 0;
@@ -341,9 +352,13 @@ export class Game {
     this.levelDef = def;
     this._syncCompanions();
     this._refreshMods();
+    // 6.0：已通关的关卡再次挑战时自动进入「试炼」难度（每通关一次试炼等级 +1）
+    const tier = getTrialTier(this.save, def.id);
+    const baseBossHp = def.hasBoss ? (def.bossHp || BOSS.maxHp) : 0;
     const freshRun = {
       active: true,
       levelId: def.id,
+      guests: [],
       checkpointIndex: 0,
       coins: 0,
       fruits: 0,
@@ -355,7 +370,7 @@ export class Game {
       defeated: [],
       crystals: [],
       chestOpened: false,
-      bossHp: def.hasBoss ? (def.bossHp || BOSS.maxHp) : 0,
+      bossHp: def.hasBoss ? Math.round(baseBossHp * tierHpMul(tier)) : 0,
       bossDefeated: false,
       damageTaken: 0,
       updatedAt: Date.now(),
@@ -390,7 +405,10 @@ export class Game {
     this.fruits = clamp(run.fruits || 0, 0, FRUIT_TOTAL);
     this.checkpointIndex = clamp(run.checkpointIndex || 0, 0, this.level.checkpoints.length - 1);
     this.bossDefeated = def.hasBoss ? Boolean(run.bossDefeated) : false;
-    const bossMaxHp = def.bossHp || BOSS.maxHp;
+    // 6.0：试炼难度——已通关的关卡再次挑战时敌人与 Boss 的生命按试炼等级提升
+    this.trialTier = getTrialTier(this.save, def.id);
+    this.enemyHpMul = tierHpMul(this.trialTier);
+    const bossMaxHp = Math.round((def.bossHp || BOSS.maxHp) * this.enemyHpMul);
     this.bossHpCache = def.hasBoss
       ? this.bossDefeated
         ? 0
@@ -428,7 +446,12 @@ export class Game {
         }
         return !this.defeatedIds.has(def.id);
       })
-      .map((def) => new Enemy(def, { bossHp: def.id === 'boss' ? this.bossHpCache : undefined }));
+      .map((d) => {
+        const scaled = d.type === 'boss'
+          ? { ...d, hp: bossMaxHp }
+          : { ...d, hp: Math.max(1, Math.round((Number(d.hp) || 1) * this.enemyHpMul)) };
+        return new Enemy(scaled, { bossHp: d.id === 'boss' ? this.bossHpCache : undefined });
+      });
 
     // 检查点：恢复已点亮的灯笼
     for (let i = 0; i < this.level.checkpoints.length; i += 1) {
@@ -471,8 +494,21 @@ export class Game {
     }
     this.companionBolts = [];
     this._eonEvents = [];
-    // 云云的「风之托举」：与云云同行时，豆豆可以三段跳
-    this.maxJumps = 2 + (this.activeCompanions.includes('aeri') ? 1 : 0);
+    // 6.0 同行之心：本关内已相遇的同行伙伴（guest）与相遇点（伙伴尚未正式加入时在途中等待）
+    const guestRaw = Array.isArray(run.guests) ? run.guests : [];
+    this.guestCompanions = guestRaw.filter((cid) => COMPANION_IDS.includes(cid) && !this.activeCompanions.includes(cid));
+    for (const cid of this.guestCompanions) {
+      const aid = getCompanionDef(cid)?.aid;
+      this.companionTimers[cid] = aid && aid.cooldown > 0 ? aid.cooldown : 0;
+    }
+    this.pendingGuest = null;
+    const encDef = getEncounter(def.id);
+    this.encounter = encDef && !(Array.isArray(this.save.companions) && this.save.companions.includes(encDef.companionId)) && !this.guestCompanions.includes(encDef.companionId)
+      ? { ...encDef, state: 'waiting' }
+      : null;
+    this.combo = { count: 0, timer: 0, best: 0 };
+    // 云云的「风之托举」：与云云同行（出战或本关相遇）时，豆豆可以三段跳
+    this._refreshMaxJumps();
     if (this.level.erosions) this.level.erosions = [];
     // Boss 阶段播报：从存档恢复时若已过半血则视为已播报，避免重复触发
     const bossAtStart = this.level.enemies.find((e) => e.id === 'boss');
@@ -507,6 +543,50 @@ export class Game {
     this.dialog.time = 0;
     this.dialog.duration = 0;
     this.ui?.hideDialog?.();
+  }
+
+  /**
+   * 6.0：当前是否处于「对话阶段」——剧情 / 伙伴 / 守护者对话播放期间，敌人 / Boss / 机关停手、计时暂停。
+   * 瞬时鼓励台词（transient）与自动播放的区域见闻（lore）不冻结战斗：见闻只是氛围卡片，不打断战斗节奏。
+   */
+  isDialoguePhase() {
+    const active = this.dialog && this.dialog.active;
+    return Boolean(this.state === 'playing' && active && !active.transient && active.category !== 'lore');
+  }
+
+  /**
+   * 6.0：让剧情 / 伙伴 / 守护者对话优先于区域见闻（lore）。
+   * 队列中非 lore 对话排到最前；若此刻正在播见闻，则立刻收起见闻并接上排在最前的剧情对话。
+   */
+  _prioritizeDialogue() {
+    const d = this.dialog;
+    if (!d) return;
+    if (d.queue.length) {
+      const nonLore = d.queue.filter((q) => q && q.category !== 'lore');
+      if (nonLore.length) {
+        const lore = d.queue.filter((q) => !q || q.category === 'lore');
+        d.queue = [...nonLore, ...lore];
+      }
+    }
+    if (d.active && d.active.category === 'lore' && d.queue.length && d.queue[0] && d.queue[0].category !== 'lore') {
+      this._finishActiveDialog();
+    }
+  }
+
+  /** 6.0：当前生效同行助力的伙伴——终章为出战队伍；其他世界为本关相遇的同行伙伴（guest）。 */
+  _aidList() {
+    if (this.levelId === 'genesis') return this.activeCompanions || [];
+    return this.guestCompanions || [];
+  }
+
+  /**
+   * 6.0：云云的「风之托举」——与云云同行（出战伙伴，或本关途中相遇的同行伙伴）时，豆豆可以三段跳。
+   * 与「助力」不同，三段跳对任何世界都生效，不局限于终章。
+   */
+  _refreshMaxJumps() {
+    const hasAeri = (this.activeCompanions || []).includes('aeri') || (this.guestCompanions || []).includes('aeri');
+    this.maxJumps = 2 + (hasAeri ? 1 : 0);
+    return this.maxJumps;
   }
 
   _dialogSeenSet() {
@@ -596,6 +676,9 @@ export class Game {
       dialogId: def.id || '',
       title: def.title || '',
       category: def.category || 'story',
+      transient: Boolean(def.transient),
+      // 6.0：当前这句是否处于「对话阶段」（区域见闻 lore 与瞬时鼓励台词不冻结战斗，不显示对话阶段提示）
+      phase: this.isDialoguePhase(),
     });
     this.audio.dialogBlip?.(speaker.kind);
   }
@@ -619,6 +702,50 @@ export class Game {
     return true;
   }
 
+  /** 6.0：跳过当前整段对话（触屏「跳过本段」按钮）：未读的台词不收录，直接结束当前对话并接上队列里的下一段。 */
+  skipActiveDialogue() {
+    const d = this.dialog;
+    if (!d || !d.active) return false;
+    const def = d.active;
+    d.active = null;
+    d.index = 0;
+    d.time = 0;
+    d.duration = 0;
+    // 相遇对话被跳过时同样让伙伴加入同行
+    if (def && this.pendingGuest && this.encounter && def.id === this.encounter.dialogueId) this._joinGuest(this.pendingGuest);
+    if (d.queue.length) {
+      this._advanceDialogQueue();
+    } else {
+      this.ui?.hideDialog?.();
+      if (this.state === 'playing' && this.dino) this.dino.invulnTimer = Math.max(this.dino.invulnTimer, 0.7);
+    }
+    return true;
+  }
+
+  /** 6.0：移除队列中（以及正在播放的）指定对话，不记入已收录——用于 Boss 被击败时让「和解」立刻接上。 */
+  _skipDialogues(ids) {
+    const d = this.dialog;
+    if (!d) return false;
+    const set = new Set(ids || []);
+    let changed = false;
+    for (let i = d.queue.length - 1; i >= 0; i -= 1) {
+      if (d.queue[i] && set.has(d.queue[i].id)) {
+        d.queue.splice(i, 1);
+        changed = true;
+      }
+    }
+    if (d.active && set.has(d.active.id)) {
+      d.active = null;
+      d.index = 0;
+      d.time = 0;
+      d.duration = 0;
+      changed = true;
+      if (d.queue.length) this._advanceDialogQueue();
+      else this.ui?.hideDialog?.();
+    }
+    return changed;
+  }
+
   _finishActiveDialog() {
     const d = this.dialog;
     const def = d.active;
@@ -627,8 +754,15 @@ export class Game {
     d.time = 0;
     d.duration = 0;
     if (def && !def.transient && def.id && getDialogue(def.id)) this._markDialogueSeen(def.id);
-    if (d.queue.length) this._advanceDialogQueue();
-    else this.ui?.hideDialog?.();
+    // 6.0：相遇对话结束 → 伙伴以「同行伙伴（guest）」身份陪豆豆走完本关
+    if (def && this.pendingGuest && this.encounter && def.id === this.encounter.dialogueId) this._joinGuest(this.pendingGuest);
+    if (d.queue.length) {
+      this._advanceDialogQueue();
+    } else {
+      this.ui?.hideDialog?.();
+      // 对话阶段结束：给豆豆一小段无敌缓冲，避免恢复战斗的瞬间被偷袭
+      if (this.state === 'playing' && this.dino) this.dino.invulnTimer = Math.max(this.dino.invulnTimer, 0.7);
+    }
   }
 
   _updateDialog(dt) {
@@ -672,7 +806,59 @@ export class Game {
     d.active = null;
     d.queue.length = 0;
     this.ui?.hideDialog?.();
+    if (this.pendingGuest && this.encounter) this._joinGuest(this.pendingGuest);
+    if (this.state === 'playing' && this.dino) this.dino.invulnTimer = Math.max(this.dino.invulnTimer, 0.7);
     return done;
+  }
+
+  // ================================================================== 6.0 同行之心：关卡内相遇与同行伙伴
+
+  /** 豆豆走近等待中的伙伴时触发相遇对话（对话阶段内敌人停手；对话结束后伙伴临时同行）。 */
+  _updateEncounter() {
+    const enc = this.encounter;
+    const d = this.dino;
+    if (!enc || !d || enc.state !== 'waiting') return;
+    if (Math.abs(d.centerX - enc.x) > ENCOUNTER_RANGE) return;
+    enc.state = 'talking';
+    this.pendingGuest = enc.companionId;
+    this.queueDialog(enc.dialogueId);
+    this._prioritizeDialogue();
+  }
+
+  /** 相遇对话结束（或跳过）后，伙伴以「同行伙伴（guest）」身份陪豆豆走完本关：跟随 + 同行助力。 */
+  _joinGuest(cid) {
+    if (!cid || !COMPANION_IDS.includes(cid)) return false;
+    this.pendingGuest = null;
+    if (this.encounter && this.encounter.companionId === cid) this.encounter.state = 'joined';
+    if (!Array.isArray(this.guestCompanions)) this.guestCompanions = [];
+    if (!this.guestCompanions.includes(cid) && !(this.activeCompanions || []).includes(cid)) {
+      this.guestCompanions.push(cid);
+      const def = getCompanionDef(cid);
+      const aid = def?.aid;
+      if (!this.companionTimers) this.companionTimers = {};
+      this.companionTimers[cid] = aid && aid.cooldown > 0 ? aid.cooldown : 0;
+      this._refreshMaxJumps();
+      if (this.dino) {
+        this.addFloatingText(this.dino.centerX, this.dino.y - 18, `${def?.name || ''}加入了同行！`, '#ffe27a', 18);
+        this.spawnBurst(this.dino.centerX, this.dino.y + 12, 18, ['#ffe27a', '#ffffff', '#b6f5a8', '#d5f4ff'], 150, {
+          gravity: -50,
+          lifeMin: 0.3,
+          lifeMax: 0.7,
+          sizeMin: 3,
+          sizeMax: 6,
+          glow: true,
+        });
+      }
+      this.ui?.toast(
+        `${def?.name || '伙伴'}加入了同行！本关内它会一直陪着你${cid === 'aeri' ? '——现在可以三段跳了！' : '，并为你提供助力。'}`,
+        'success',
+        2800
+      );
+      this._syncRun();
+      this.persist();
+      this._updateHud();
+    }
+    return true;
   }
 
   /** 5.0：切换出战伙伴并立即生效（测试与界面共用；界面会先写入 save 再调用 refreshParty）。 */
@@ -691,7 +877,7 @@ export class Game {
         this.companionTimers[cid] = aid && aid.cooldown > 0 ? aid.cooldown : 0;
       }
     }
-    this.maxJumps = 2 + (this.activeCompanions.includes('aeri') ? 1 : 0);
+    this._refreshMaxJumps();
     this.saveSystem.save(this.save);
     this._updateHud();
     return [...this.activeCompanions];
@@ -756,15 +942,17 @@ export class Game {
   updatePlaying(dt) {
     const d = this.dino;
     const level = this.level;
+    // 6.0：剧情对话阶段——世界照常绘制、豆豆照常行动，但敌人 / Boss / 机关 / 敌方弹幕全部停手，计时暂停
+    const story = this.isDialoguePhase();
 
     this.worldTime += dt;
-    this.runTime += dt;
+    if (!story) this.runTime += dt;
 
     // 1) 主角
     d.update(dt, this.input, this);
 
-    // 1b) 天空关卡机制：上升气流托举、移动云台带着站在上面的角色一起移动
-    if (this.state === 'playing') {
+    // 1b) 天空关卡机制：上升气流托举、移动云台带着站在上面的角色一起移动（对话阶段暂停）
+    if (this.state === 'playing' && !story) {
       this._updateUpdrafts(dt);
       this._updateSkyPlatforms(dt);
     }
@@ -791,7 +979,7 @@ export class Game {
 
     // 3) 唤醒 Boss（森林：越过石门；冰洞：取得冰晶钥匙后踏入圣殿竞技场；火山：踏入火山口竞技场）
     const boss = level.enemies.find((e) => e.id === 'boss');
-    if (boss && boss.alive && boss.state === 'sleep') {
+    if (boss && boss.alive && boss.state === 'sleep' && !story) {
       const iceBoss = boss.variant === 'frost';
       const lavaBoss = boss.variant === 'lava';
       const skyBoss = boss.variant === 'sky';
@@ -816,39 +1004,52 @@ export class Game {
       return;
     }
 
-    // 6) 敌人 AI 与接触伤害
-    for (const enemy of level.enemies) {
-      if (enemy.alive) enemy.update(dt, this);
-    }
-    // 5.0：守护者生命降到一半进入二阶段时，说出「执念」台词（每个 Boss 每场战斗一次）
-    if (this.state === 'playing' && boss && boss.alive && boss.state === 'active' && boss.phase2 && !this.bossPhase2Announced) {
-      this.bossPhase2Announced = true;
-      this._onBossPhase2(boss);
-    }
-    if (this.state === 'playing') this._checkEnemyContacts();
-    if (this.state === 'playing') this._updateEnemyProjectiles(dt);
-    // 终章：侵蚀领域（枯寂）与伙伴余烬弹
-    if (this.state === 'playing') this._updateEonFields(dt);
-    if (this.state === 'playing') this._updateCompanionBolts(dt);
-    if (this.state !== 'playing') {
-      this._updateEffects(dt);
-      this._updateHud();
-      return;
-    }
+    // 6) 敌人 AI、接触伤害、敌方弹幕与机关（对话阶段全部停手：敌人与 Boss 不会攻击，机关不会伤人）
+    //    唤醒 Boss / 触发二阶段对话的那一帧起就进入对话阶段（Boss 醒来先说话，不会偷袭）
+    if (!story && !this.isDialoguePhase()) {
+      for (const enemy of level.enemies) {
+        if (enemy.alive) enemy.update(dt, this);
+      }
+      // 5.0：守护者生命降到一半进入二阶段时，说出「执念」台词（每个 Boss 每场战斗一次）
+      if (this.state === 'playing' && boss && boss.alive && boss.state === 'active' && boss.phase2 && !this.bossPhase2Announced) {
+        this.bossPhase2Announced = true;
+        this._onBossPhase2(boss);
+      }
+      if (this.state === 'playing') this._checkEnemyContacts();
+      if (this.state === 'playing') this._updateEnemyProjectiles(dt);
+      // 终章：侵蚀领域（枯寂）与伙伴余烬弹
+      if (this.state === 'playing') this._updateEonFields(dt);
+      if (this.state === 'playing') this._updateCompanionBolts(dt);
+      if (this.state !== 'playing') {
+        this._updateEffects(dt);
+        this._updateHud();
+        return;
+      }
 
-    // 7) 移动荆棘球/雪球/熔岩巨石、尖刺与熔岩池、坠落冰柱/落石、地脉喷口与 Boss 地脉喷发
-    this._updateMovers(dt);
-    if (this.state === 'playing') this._checkHazards();
-    if (this.state === 'playing') this._updateIcicles(dt);
-    if (this.state === 'playing') this._updateVents(dt);
-    if (this.state === 'playing') this._updateEruptions(dt);
-    if (this.state === 'playing') this._updateSkyBolts(dt);
-    if (this.state === 'playing') this._updateCyclones(dt);
-    if (this.state === 'playing') this._updateCompanions(dt);
-    if (this.state !== 'playing') {
-      this._updateEffects(dt);
-      this._updateHud();
-      return;
+      // 7) 移动荆棘球/雪球/熔岩巨石、尖刺与熔岩池、坠落冰柱/落石、地脉喷口与 Boss 地脉喷发
+      this._updateMovers(dt);
+      if (this.state === 'playing') this._checkHazards();
+      if (this.state === 'playing') this._updateIcicles(dt);
+      if (this.state === 'playing') this._updateVents(dt);
+      if (this.state === 'playing') this._updateEruptions(dt);
+      if (this.state === 'playing') this._updateSkyBolts(dt);
+      if (this.state === 'playing') this._updateCyclones(dt);
+      if (this.state === 'playing') this._updateCompanions(dt);
+      if (this.state === 'playing') this._updateEncounter();
+      if (this.state !== 'playing') {
+        this._updateEffects(dt);
+        this._updateHud();
+        return;
+      }
+
+      // 6.0 连击计时：2.4 秒内没有新的命中就清零
+      if (this.combo && this.combo.count > 0) {
+        this.combo.timer -= dt;
+        if (this.combo.timer <= 0) {
+          this.combo.count = 0;
+          this.combo.timer = 0;
+        }
+      }
     }
 
     // 8) 收集物、冰晶钥匙、风之羽、检查点、区域、终点
@@ -1078,6 +1279,22 @@ export class Game {
     const cx = enemy.centerX;
     const cy = enemy.centerY;
     const heavy = source === 'melee' || source === 'dash';
+    // 6.0 战斗手感：连击计数（2.4 秒内连续命中累积）+ 尾击 / 冲撞命中返还少量冷却，让连段更顺手
+    if (source !== 'debug') {
+      if (!this.combo) this.combo = { count: 0, timer: 0, best: 0 };
+      this.combo.count += 1;
+      this.combo.timer = 2.4;
+      this.combo.best = Math.max(this.combo.best || 0, this.combo.count);
+      if (this.dino && heavy) this.dino.attackCooldown = Math.max(0, this.dino.attackCooldown - 0.09);
+      const praise = this.combo.count === 5 ? '好手感！' : this.combo.count === 10 ? '连击不断！' : this.combo.count === 20 ? '势不可挡！' : this.combo.count === 35 ? '传说级连击！' : '';
+      if (praise) {
+        this.addFloatingText(cx, enemy.y - 30, `${praise} ×${this.combo.count}`, '#ffe27a', 20);
+        this.camera.addShake(4, 0.12);
+      }
+      if (enemy.isBoss && (enemy.stunTimer > 0 || enemy.state === 'stunned' || enemy.state === 'recover')) {
+        this.addFloatingText(cx + 12, cy - 24, '破绽！', '#ffd166', 16);
+      }
+    }
     const groundY = Math.min(GROUND_TOP, enemy.y + enemy.h);
     if (heavy) {
       // 打击感：顿帧 + 更快更重的屏震
@@ -1132,6 +1349,11 @@ export class Game {
     }
     this.audio.enemyDie();
     this.camera.addShake(enemy.isBoss ? 16 : 5, enemy.isBoss ? 0.55 : 0.22);
+    if (!enemy.isBoss) {
+      // 6.0：小怪击败的收尾顿帧与扩散冲击波，让每一次击破都更有回馈
+      this.hitStop = Math.max(this.hitStop || 0, 0.035);
+      this.shockwaves.push({ x: enemy.centerX, y: Math.min(GROUND_TOP, enemy.y + enemy.h), age: 0, life: 0.28, maxRadius: 52, color: '#fff1a8' });
+    }
 
     const burstColors = enemy.isBoss
       ? enemy.variant === 'lava'
@@ -1260,6 +1482,7 @@ export class Game {
     // 5.0 心声回响：守护者「初醒」的自白——它不是恶，只是把自己的执念攥得太紧、忘了为何而守
     this.bossPhase2Announced = false;
     this._queueDialogIfNew(`boss_${boss.variant || 'moss'}_intro`);
+    this._prioritizeDialogue();
     this._syncRun();
     this.persist();
   }
@@ -1273,6 +1496,7 @@ export class Game {
     this.addFloatingText(boss.centerX, boss.y - 20, cry, color, 24);
     this._queueDialogIfNew(`boss_${code}_phase2`);
     for (const cid of this.activeCompanions || []) this._queueCheerLine(cid, code);
+    this._prioritizeDialogue();
     this._syncRun();
     this.persist();
   }
@@ -1337,7 +1561,11 @@ export class Game {
     }
 
     // 5.0 心声回响：守护者「和解」——卸下执念、重归平静（非阻塞对话框；终章为枯寂退回循环）
+    // 6.0：若它的「初醒 / 执念」对话还没播完（玩家抢先击败），跳过剩余台词，让「和解」立刻接上
+    this._skipDialogues([`boss_${boss.variant || 'moss'}_intro`, `boss_${boss.variant || 'moss'}_phase2`]);
     this._queueDialogIfNew(`boss_${boss.variant || 'moss'}_outro`);
+    // 6.0：若队列里还有区域见闻在播，立刻让「和解」顶到最前（剧情优先）
+    this._prioritizeDialogue();
     this._syncRun();
     this.persist();
   }
@@ -2333,11 +2561,13 @@ export class Game {
 
   /** 伙伴同行：仅终章「生命源境」生效。按各自助力冷却为豆豆提供治疗 / 庇护 / 余烬援护。 */
   _updateCompanions(dt) {
-    if (this.levelId !== 'genesis' || !this.activeCompanions || !this.activeCompanions.length) return;
+    // 6.0：终章为出战队伍提供助力；其他世界由本关相遇的同行伙伴（guest）提供助力
+    const aidList = this._aidList();
+    if (!aidList.length) return;
     const d = this.dino;
     if (!d) return;
     if (!this.companionTimers) this.companionTimers = {};
-    for (const id of this.activeCompanions) {
+    for (const id of aidList) {
       const def = getCompanionDef(id);
       if (!def || !def.aid) continue;
       const aid = def.aid;
@@ -2752,6 +2982,8 @@ export class Game {
 
   damagePlayer(amount, sourceX, source = 'enemy') {
     if (this.state !== 'playing') return false;
+    // 6.0：剧情对话阶段豆豆不会受伤（敌人与机关都在停手）
+    if (this.isDialoguePhase()) return false;
     const d = this.dino;
     if (!d || d.isInvulnerable()) return false;
 
@@ -2777,6 +3009,8 @@ export class Game {
 
     this.damageTaken += amount;
     this.hp = Math.max(0, this.hp - amount);
+    // 6.0：受伤会中断连击
+    if (this.combo) { this.combo.count = 0; this.combo.timer = 0; }
     this.addFloatingText(d.centerX, d.y - 8, `-${amount}`, '#ff8f8f', 18);
     this.spawnBurst(d.centerX, d.y + 16, 8, ['#ff8f8f', '#ffd0c2', '#ffffff'], 150, {
       gravity: 260,
@@ -2944,9 +3178,15 @@ export class Game {
     };
     if (levelId === 'forest' && isNewBest) this.save.best = record;
 
-    // 金币经济：本次拾取金币 + 通关奖励 + 星级奖励 + 首通奖励
+    // 6.0 试炼难度：已通关的关卡再次通关时，按试炼等级追加奖励；并累计通关次数（下一次试炼等级 +1）
+    const trialTier = this.trialTier || 0;
+    const trialBonus = trialTier > 0 ? Math.round(rewards.totalReward * (tierRewardMul(trialTier) - 1)) : 0;
+    const totalReward = rewards.totalReward + trialBonus;
+    const clears = (Number(prevLevelRec.clears) || 0) + 1;
+    this.save.levels[levelId] = { ...this.save.levels[levelId], clears };
+    // 金币经济：本次拾取金币 + 通关奖励 + 星级奖励 + 首通奖励（+ 试炼奖励）
     const walletBefore = Math.max(0, Number(this.save.wallet) || 0);
-    this.save.wallet = Math.min(999999, walletBefore + rewards.totalReward);
+    this.save.wallet = Math.min(999999, walletBefore + totalReward);
     // 徽章收藏
     this.save.collection = this.save.collection || { badges: [], enemies: [] };
     const badges = new Set(this.save.collection.badges || []);
@@ -3007,7 +3247,11 @@ export class Game {
       clearBonus: rewards.clearBonus,
       starBonus: rewards.starBonus,
       firstClearBonus: rewards.firstClearBonus,
-      rewardTotal: rewards.totalReward,
+      rewardTotal: totalReward,
+      trialTier,
+      trialBonus,
+      clears,
+      maxCombo: this.combo?.best || 0,
       wallet: this.save.wallet,
       badgesEarned: rewards.badges,
       nextLevelId: rewards.nextLevelId,
@@ -3724,6 +3968,7 @@ export class Game {
       ? Array.from(this.collectedIds).filter((id) => id.startsWith('crystal_'))
       : [];
     run.feathers = this.feathers || 0;
+    run.guests = [...(this.guestCompanions || [])];
     run.chestOpened = Boolean(this.level.chest.opened);
     run.damageTaken = this.damageTaken;
     run.bossDefeated = Boolean(this.bossDefeated);
@@ -3820,6 +4065,11 @@ export class Game {
         ready: (this.companionTimers?.[id] ?? 0) <= 0,
         left: Math.max(0, this.companionTimers?.[id] ?? 0),
       })),
+      // 6.0：试炼等级、连击、对话阶段与本关同行伙伴
+      trial: this.trialTier || 0,
+      combo: this.combo ? { count: this.combo.count, timer: this.combo.timer, best: this.combo.best } : { count: 0, timer: 0, best: 0 },
+      dialogPhase: this.isDialoguePhase(),
+      guest: [...(this.guestCompanions || [])],
     };
   }
 
@@ -3924,6 +4174,8 @@ export class Game {
       },
       /** 5.0：立即推进一句（等同按 E / 点击对话框）。 */
       advanceDialog: () => this.advanceDialog(),
+      /** 6.0：跳过当前整段对话（等同触屏「跳过本段」按钮）。 */
+      skipDialog: () => this.skipActiveDialogue(),
       /** 5.0：立即播完全部排队对话并全部收录（测试用于跳过叙事、继续流程）。 */
       flushDialog: () => this.flushDialogues(),
       /** 5.0：手动触发一段对话（用于回放 / 测试）。 */
@@ -4055,6 +4307,13 @@ export class Game {
             : null,
           dialogQueued: this.dialog ? this.dialog.queue.map((q) => q.id || '').filter(Boolean) : [],
           dialogSeen: Array.isArray(this.save.dialogSeen) ? [...this.save.dialogSeen] : [],
+          // 6.0 同行之心：对话阶段、连击、试炼难度与关卡内同行伙伴
+          dialogPhase: this.isDialoguePhase(),
+          combo: { count: this.combo?.count || 0, timer: Math.round((this.combo?.timer || 0) * 100) / 100, best: this.combo?.best || 0 },
+          trialTier: this.trialTier || 0,
+          enemyHpMul: this.enemyHpMul || 1,
+          guests: [...(this.guestCompanions || [])],
+          encounter: this.encounter ? { companionId: this.encounter.companionId, x: this.encounter.x, state: this.encounter.state } : null,
           bossPhase2Announced: Boolean(this.bossPhase2Announced),
           erosions: level?.erosions
             ? level.erosions.map((f) => ({ x: Math.round(f.x), w: f.w, state: f.state, timer: Math.round(f.timer * 100) / 100, hit: Boolean(f.hit) }))

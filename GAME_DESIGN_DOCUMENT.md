@@ -484,3 +484,56 @@
 
 - `tests/smoke.mjs` 5.0 共 391 项：8g 终章流程按「2 位出战 + 对话收录 + 枯寂三段对话 + 尾声卡片」更新；新增 8h「5.0 心声回响」（伙伴手册、对话框、自动推进、出战即时生效、故事册、脏存档清洗）。
 - 验收：本地生产构建预览连续两轮全绿；线上回归全绿（详见 `docs/5.0/QA_REPORT.md`、`docs/5.0/DELIVERY_REPORT.md`）。
+
+---
+
+## 19. 6.0「同行之心」增补（2026-12-24）
+
+> 详细设计见 `docs/6.0/GAME_DESIGN.md`、`docs/6.0/TECHNICAL_PLAN.md`、`docs/6.0/DESIGN_RESEARCH.md`；正典与叙事见 `WORLD_BIBLE.md` §12。
+
+### 19.1 对话阶段（过剧情时敌人停手）
+
+- **判定**：`state === 'playing'` 且正在播放非 `lore`（区域见闻）、非 `transient`（二阶段伙伴鼓励）的对话（`story` / `companion` / `boss`）。区域见闻与瞬时鼓励**不冻结**战斗，不显示「对话阶段」提示与跳过按钮。
+- **冻结范围**：计时 `runTime`、小怪 AI / 移动 / 攻击 / 弹幕、Boss 招式循环与弹幕、全部机关（尖刺 / 滚刺球 / 落石 / 熔岩 / 冰柱 / 冰晶弹 / 喷口 / 雷云 / 风灵 / 风刃 / 旋风 / 残响弹 / 侵蚀领域）、敌方弹幕与命中判定；`damagePlayer()` 直接返回 `false`。
+- **界面**：对话框上方「对话阶段 · 敌人停手」徽章 `#dialog-phase`；底部「跳过本段 ▸▸」按钮 `#dialog-skip`（触屏放大 ≥ 60×28）；舞台与 HUD 加 `is-dialog-phase` 类（连击条隐藏）。
+- **跳过与缓冲**：`skipActiveDialogue()` 立即结束整段——未读台词不收录、相遇对话被跳过同样 `_joinGuest`；对话播完或被跳过后给豆豆 0.7 秒无敌（`invulnTimer = max(..., 0.7)`）。
+- **剧情优先**：`_prioritizeDialogue()` 把非 lore 对话排到队首，若正在播见闻则立刻 `_finishActiveDialog()` 接上剧情对话；守护者初醒 / 二阶段 / 途中相遇调用。抢先击败 Boss 时 `_skipDialogues([intro, phase2])` 跳过未播完台词，立刻接上 `boss_*_outro`「和解」并保持对话阶段。
+
+### 19.2 关卡途中相遇与同行伙伴（guest）
+
+| 世界 | 伙伴 | 相遇点 x | 相遇对话 | 同行效果 |
+| --- | --- | --- | --- | --- |
+| 微光森林 | 苔苔 MOSS | 5110 | `meet_forest`（4 句） | 生命之叶（24s，回 1 血） |
+| 冰雪洞穴 | 霜霜 FROST | 3590 | `meet_ice`（4 句） | 霜晶庇护（20s，1.2s 护盾） |
+| 远古火山 | 焰焰 EMBER | 2255 | `meet_volcano`（4 句） | 余烬援护（10s，追踪余烬弹 1 伤害） |
+| 苍穹之境 | 云云 AERI | 3480 | `meet_sky`（4 句） | 风之托举（三段跳 `maxJumps 3`） |
+
+- 触发：`|dino.centerX - enc.x| ≤ 78`（`ENCOUNTER_RANGE`）→ `encounter.state = 'talking'`、`pendingGuest`、`queueDialog(enc.dialogueId)`、`_prioritizeDialogue()`；已拥有 / 已在同行队伍的伙伴不再生成相遇点；终章不生成。
+- 加入：对话结束或被跳过后 `_joinGuest(cid)` → `state='joined'`、写入 `guestCompanions`、设助力计时器、`_refreshMaxJumps()`、飘字「X 加入了同行！」+ 粒子 + toast、`_syncRun()` + `persist()`。
+- 助力范围：`_aidList()`——终章为 `activeCompanions`，其他世界为本关 `guestCompanions`；三段跳对任何世界生效：`_refreshMaxJumps()` 按出战队伍 ∪ 同行伙伴含 `aeri` 计算。
+- 渲染：`Renderer` 合并绘制 `[...activeCompanions, ...guestCompanions]`；等待 / 对话中的伙伴在相遇点绘制径向光圈、描边椭圆、伙伴像素形象与「!」气泡。
+- 持久化：`save.run.guests`（去重、过滤非法 id、截断 4 位）；`_beginGame` 恢复 `guestCompanions` / `companionTimers` / `encounter`；通关后由 `_syncCompanions` 正式加入。
+- 对话总数：55 → **59**（世界 5 / 见闻 15 / 伙伴 24 / 守护者 15）。
+
+### 19.3 试炼难度（每一关之后难度增加）
+
+- `levels[id].clears`（0–99）：每次通关 +1；`trialTier = min(clears, 5)`（`MAX_TRIAL_TIER = 5`）。首次挑战标准难度（Lv.0）；通关一次后再次挑战进入「试炼 Lv.1」，每再通关一次 +1，上限 Lv.5。
+- 数值：敌人与 Boss 生命 ×`tierHpMul(t) = 1 + 0.25t`（Lv.1 ×1.25 / Lv.2 ×1.5 / Lv.5 ×2.25；`BOSS_HP_CAP = 120`）；通关奖励 ×`tierRewardMul(t) = 1 + 0.3t`（Lv.1 +30% / Lv.5 +150%）；`trialBonus = round(基础奖励 × (tierRewardMul - 1))` 计入 `totalReward` 与钱包。
+- 展示：HUD 试炼徽章 `#hud-trial`；结算「试炼 Lv.n +N」；首页记录行「· 试炼 Lv.n」；世界地图「最佳 X 分 · 试炼 Lv.n」；关卡卡 `.level-trial`（已通关 / 首次挑战两种文案）。
+- 兼容：旧档已通关但无 `clears` 补记 1 次；未通关 `clears` 归 0；`clears` 夹紧 0–99。
+
+### 19.4 爽快战斗
+
+- 连击：`combo = { count, timer: 2.4, best }`；命中（`source !== 'debug'`）累加并重置 2.4 秒计时；超时或受伤清零；≥2 显示 HUD 连击条 `#hud-combo`（「×N」、`dataset.count`、剩余时间 `scaleX`），≥10 `is-hot`；5 / 10 / 20 / 35 连赞美飘字 + 轻微震屏。
+- 打击感：`heavy`（尾击 / 冲刺）命中返还 0.09 秒冷却；顿帧 melee 0.065 / dash 0.07 / Boss 0.03 / 击破 0.035；冲击波 maxRadius 小怪 40 / Boss 62 / dash 橙色 / 击破 52；Boss 硬直飘字「破绽！」。
+
+### 19.5 手机适配
+
+- 全屏：HUD `#btn-fullscreen` → `ViewportManager.toggleFullscreen()`（文案「全屏 / 退出全屏」、`aria-pressed`、`is-on`）；竖屏提示 `#btn-rotate-fullscreen` → `enterImmersive()`（全屏 + 尝试锁定横屏）与 `#btn-rotate-continue`（仍然竖屏继续）；状态行 `#rotate-status` 写明结果；`debug.immersive()` 返回 `{ fullscreen, locked, supported, lastAction, error }`。
+- 触屏缩放补偿：`--tb-boost = clamp(0.7 / scale, 1, 1.32)`；触控按钮 ≥ 48×48、跳过按钮 ≥ 60×28、HUD 按钮高 52px（最小宽 76px、暂停 92px）。
+- 小屏横屏（`max-height: 420px` 且横屏）：对话阶段对话框 `top: 98px`、区域名牌 `right: 348px`；对话框与区域名牌 / 右上按钮 / 技能栏 / 统计栏互不重叠；无横向溢出。
+
+### 19.6 测试与验收
+
+- `tests/smoke.mjs` 423 项（5.0 391 + 新增 8i 32 项）；8c–8h 涉及对话播放的段落统一用 `flushDialog()` 推进后再断言。
+- 验收：本地生产构建预览连续三轮全绿、线上回归全绿（详见 `docs/6.0/QA_REPORT.md`、`docs/6.0/DELIVERY_REPORT.md`）。

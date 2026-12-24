@@ -38,6 +38,7 @@ const DEFINITIONS = {
   forest: {
     id: 'forest',
     order: 1,
+    difficulty: 1,
     name: '微光森林',
     chapter: '第一关 · 森林初探',
     en: 'FOREST EDITION',
@@ -59,6 +60,7 @@ const DEFINITIONS = {
   ice: {
     id: 'ice',
     order: 2,
+    difficulty: 2,
     name: '冰雪洞穴',
     chapter: '第二关 · 霜语冰窟',
     en: 'FROST CAVERN',
@@ -80,6 +82,7 @@ const DEFINITIONS = {
   volcano: {
     id: 'volcano',
     order: 3,
+    difficulty: 3,
     name: '远古火山',
     chapter: '第三关 · 熔心山口',
     en: 'EMBER VOLCANO',
@@ -101,6 +104,7 @@ const DEFINITIONS = {
   sky: {
     id: 'sky',
     order: 4,
+    difficulty: 4,
     name: '苍穹之境',
     chapter: '第四关 · 云海圣境',
     en: 'AETHERIA',
@@ -122,6 +126,7 @@ const DEFINITIONS = {
   genesis: {
     id: 'genesis',
     order: 5,
+    difficulty: 5,
     name: '生命源境',
     chapter: '终章 · 生命源境',
     en: 'GENESIS SANCTUARY',

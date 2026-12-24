@@ -134,6 +134,30 @@ export function getBestRecord(save, levelId) {
   return save.levels?.[levelId]?.best || null;
 }
 
+// ------------------------------------------------------------------ 6.0 试炼难度（每一关之后难度增加）
+// 规则：首次挑战按关卡标准难度；通关一次后该关进入「试炼 Lv.1」，之后每再通关一次试炼等级 +1（上限 5）。
+// 试炼中：敌人与 Boss 的生命按 tierHpMul 提升、金币与通关奖励按 tierRewardMul 提升。
+
+export const MAX_TRIAL_TIER = 5;
+
+/** 某关当前的试炼等级：未通关为 0；已通关按累计通关次数计算（老存档只有 cleared 记录时视为 1）。 */
+export function getTrialTier(save, levelId) {
+  const rec = save?.levels?.[levelId];
+  if (!rec || rec.cleared !== true) return 0;
+  const clears = Math.max(1, Number(rec.clears) || 1);
+  return Math.min(MAX_TRIAL_TIER, clears);
+}
+
+/** 试炼生命倍率：Lv.1 +25%，每级 +25%，Lv.5 为 2.25 倍。 */
+export function tierHpMul(tier) {
+  return 1 + 0.25 * Math.max(0, Number(tier) || 0);
+}
+
+/** 试炼奖励倍率：Lv.1 +30%，每级 +30%。 */
+export function tierRewardMul(tier) {
+  return 1 + 0.3 * Math.max(0, Number(tier) || 0);
+}
+
 export function isWorldUnlocked(save, worldId) {
   const world = getWorldDef(worldId);
   if (!world || world.status !== 'ready' || !world.levelId) return false;
