@@ -3,7 +3,7 @@
 > 交付日期：2026-12-24（GMT+8）｜交付对象：Dino Adventure 公网版本（GitHub Pages）
 > 线上地址：<https://green-dino-dev.github.io/Dino-Adventure/>
 > 仓库：<https://github.com/green-dino-dev/Dino-Adventure>（Public，`main`）
-> 版本：`4.0.0`｜功能提交 `7492e7e`｜文档提交 `{{H2}}`｜Actions run `{{RUN}}`
+> 版本：`4.0.0`｜功能提交 `7492e7e`｜文档提交 `bcc015d`｜Actions run `51521003652`
 
 ---
 
@@ -53,9 +53,9 @@
 | `dist/assets/index-xqkuyo1d.css` | 61,564 B（gzip 13,808 B）｜sha256 `79252f08c4abfc77…` |
 | `dist/favicon.svg` | 1,119 B｜sha256 `c18e5785b709c827…` |
 | 部署工作流 | `.github/workflows/deploy-pages.yml`：push `main` → `npm ci` → `npm run build` → `actions/upload-pages-artifact` → `actions/deploy-pages` |
-| 本次运行 | Actions run `{{RUN}}`（success；{{TIME}} GMT+8 完成部署） |
+| 本次运行 | Actions run `51521003652`（success；2026-12-24 13:50 GMT+8 完成部署）；本次一次推送包含功能提交与文档提交，工作流以 `main` 头部 `bcc015d` 触发并部署 |
 | 线上校验 | `index.html` / `assets/index-ClgPbUPb.js` / `assets/index-xqkuyo1d.css` / `favicon.svg` 均 HTTP 200，sha256 与本地 `dist/` 一致；相对路径 `./assets/…` 在 `/Dino-Adventure/` 子路径下无 404 |
-| 变更提交 | 功能提交 `7492e7e`（`feat(4.0): EON - Genesis Sanctuary finale, Eon boss, companions and ending`）；文档提交 `{{H2}}`（`docs(4.0): ...`） |
+| 变更提交 | 功能提交 `7492e7e`（`feat(4.0): EON - Genesis Sanctuary finale, Eon boss, companions and ending`）；文档提交 `bcc015d`（`docs(4.0): ...`） |
 
 ---
 
@@ -66,7 +66,7 @@
 | `node --check` | 全部源码与测试脚本通过 | ✅ |
 | `npm run build` | 通过，产物在 `dist/` | ✅ |
 | 本地全量冒烟（生产构建预览 `127.0.0.1:4173`） | 全部通过，连续两轮 | ✅ **364 / 364 × 2**（最终测试文件第 9、10 轮连续全绿；此前第 4、5 轮也曾连续全绿；产品代码自第 1 轮起未再改动） |
-| 线上全量回归（GitHub Pages） | 全部通过 | ✅ **{{ONLINE}}**（21 个测试页面） |
+| 线上全量回归（GitHub Pages） | 全部通过 | ✅ **364 / 364 通过**（21 个测试页面；线上共执行 2 次，第 1 次因代理通道连接中断 302 / 305，第 2 次全绿） |
 | 运行期错误 | 0 未捕获异常 / 0 `console.error` / 0 资源加载失败 | ✅ |
 | 截图人工抽检 | 终章开局、伙伴手册、EON 一阶段、二阶段侵蚀领域、屏障解除、结局画面、三段跳、通关后首页 | ✅ 8 张已归档 `docs/screenshots/4.0/` |
 | 受保护目录 | `docs/2.0/`、`docs/ai_team/` 不修改、不暂存 | ✅ 未出现在任何提交中 |
@@ -83,15 +83,15 @@
 3. ✅ `localStorage` 键仍为 `dino-adventure-save-v1`，4.0 新字段写入并清洗，损坏存档容错通过；
 4. ✅ 相对路径资源在 `/Dino-Adventure/` 下无 404；
 5. ✅ 线上全流程 0 未捕获异常、0 `console.error`、0 子资源加载失败；
-6. ⚠️ 本机使用手机热点访问 `github.com` / `github.io` 仍存在间歇性连接重置 / 超时，本次推送与线上回归经代理通道并自动重试完成（脚本对主文档导航最多重试 4 次，`net::ERR_ABORTED` 不计为资源失败）；属本机网络环境问题，不影响部署结果。
+6. ⚠️ 本机使用手机热点访问 `github.com` / `github.io` 仍存在间歇性连接重置 / 超时，本次推送与线上回归经代理通道并自动重试完成（脚本对主文档导航最多重试 4 次，`net::ERR_ABORTED` 不计为资源失败）；属本机网络环境问题，不影响部署结果。线上全量回归共执行 2 次：第 1 次 302 / 305（3 次 `ERR_CONNECTION_CLOSED` 打断子资源加载，导致 8d 1 个页面超时与运行期检查 2 项），第 2 次 364 / 364 通过（脚本自动重试 7 次）。
 
 ---
 
 ## 6. 回滚方案
 
 - 4.0 之前的线上版本为 3.0.0（提交 `1a44078`，Actions run `51348586023`）。
-- 如需回滚：`git revert {{H2}} 7492e7e`（或 `git reset --hard 1a44078` 后强推）并推送 `main`，Actions 将自动重新构建 3.0 产物；3.0 存档结构与 4.0 同键（`version: 1`），4.0 写入的 `levels.genesis / companions / endingSeen` 在 3.0 中会被安全忽略，无数据破坏风险。
-- 仅文档问题可直接 `git revert {{H2}}` 后重推（游戏资源不变）。
+- 如需回滚：按逆序 revert 4.0 的全部提交——回填提交（`git log --oneline -1 -- docs/4.0/DELIVERY_REPORT.md`）、文档提交 `bcc015d`、功能提交 `7492e7e`，即 `git revert <回填提交> bcc015d 7492e7e`（或 `git reset --hard 1a44078` 后强推）并推送 `main`，Actions 将自动重新构建 3.0 产物；3.0 存档结构与 4.0 同键（`version: 1`），4.0 写入的 `levels.genesis / companions / endingSeen` 在 3.0 中会被安全忽略，无数据破坏风险。
+- 仅文档问题可直接 revert 文档提交 `bcc015d` 及其后的文档回填提交后重推（游戏资源不变）。
 
 ---
 

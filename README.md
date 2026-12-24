@@ -586,7 +586,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 | 被测服务器 | 结果 | 说明 |
 | --- | --- | --- |
 | 生产构建预览 `http://127.0.0.1:4173/`（`npm run build && npm run preview`） | **364 / 364 通过**（最终测试文件连续两轮全绿：第 9、10 轮；第 4、5 轮亦曾连续全绿） | 4.0 本地验收：构建产物 `assets/index-ClgPbUPb.js`（384.08 kB）/ `assets/index-xqkuyo1d.css`（61.56 kB）/ `index.html`（29.49 kB）；第 1 轮修正 5 项测试口径问题后，第 2、3、6、8 轮又暴露 4 项与功能无关的时序抖动（火山 Boss「跳砸」0.4s 前摇漏采、失败结算金币与截图间多拾 1 枚、火山落石 0.42s 前摇与落地 `gone` 状态漏采、Lv.2 碧焰弹口部粒子峰值漏采），已分别以页面内 16ms 采样器（`window.__bossSampler` / `window.__rockSampler` / `window.__tealTimer`）、用例顺序调整（落石移到清理余烬火灵之后，并以观察到 `gone` 为完成信号）与结算快照口径修正；产品代码自第 1 轮起未再改动（明细见 `docs/4.0/QA_REPORT.md` §3） |
-| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages，4.0 功能提交 `7492e7e`，Actions run `{{RUN}}`） | **364 / 364 通过**（失败 0，21 个测试页面） | 4.0 线上验收：线上 HTML / JS / CSS 哈希与本地构建一致；本机经代理通道访问，导航偶发连接重置 / 502 时由脚本自动重试（详见 `docs/4.0/QA_REPORT.md`） |
+| 公网地址 `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages，4.0 功能提交 `7492e7e`，Actions run `51521003652`） | **364 / 364 通过**（失败 0，21 个测试页面） | 4.0 线上验收：线上 HTML / JS / CSS 哈希与本地构建一致；本机经代理通道访问，导航偶发连接重置 / 502 时由脚本自动重试；线上回归共执行 2 次，第 1 次因代理连接中断 302 / 305，第 2 次 364 / 364 通过（自动重试 7 次，详见 `docs/4.0/QA_REPORT.md` §7） |
 | 开发服务器 `http://127.0.0.1:5173/`（`npm run dev`） | 未在本轮重复执行 | 2.0 第一阶段时 182/182 通过；2.1 / 2.2 / 3.0 / 4.0 仅对生产构建与线上做全量回归 |
 
 > 4.0 测试期间发现并修复的真实问题见 [CHANGELOG.md](CHANGELOG.md) 与 `docs/4.0/QA_REPORT.md`（`_syncCompanions` 构造期补齐老档、余烬弹追踪转向、收藏页未遭遇敌人显示 `？？？`、故事面板终章条目去灰化、终章续玩夹具、cp_2 提示覆盖 Boss 苏醒 toast、侵蚀领域确定性时序验证、结局文案双变体断言等）。
@@ -612,7 +612,7 @@ DINO_URL=http://127.0.0.1:5173/ npm run test:smoke
 | 仓库可见性 / 默认分支 | Public / `main` |
 | Pages 配置 | Source = **GitHub Actions**（`build_type: workflow`），已开启 HTTPS |
 | 部署工作流 | `.github/workflows/deploy-pages.yml`（push 到 `main` 或手动 `workflow_dispatch` 触发） |
-| 最近一次线上验收 | 2026-12-24（4.0「EON 归寂回响」，功能提交 `7492e7e`，Actions run `{{RUN}}`）：HTML、JS、CSS、favicon 均 200 且哈希与本地构建一致；线上 364 项自动化断言回归结果见 `docs/4.0/QA_REPORT.md`（3.0 验收记录保留在 `docs/3.0/QA_REPORT.md` §7：`fad3ec7` / run `51348586023` / 332 项） |
+| 最近一次线上验收 | 2026-12-24（4.0「EON 归寂回响」，功能提交 `7492e7e`，Actions run `51521003652`）：HTML、JS、CSS、favicon 均 200 且哈希与本地构建一致；线上 364 项自动化断言回归结果见 `docs/4.0/QA_REPORT.md`（3.0 验收记录保留在 `docs/3.0/QA_REPORT.md` §7：`fad3ec7` / run `51348586023` / 332 项） |
 
 ### 部署工作流做了什么
 

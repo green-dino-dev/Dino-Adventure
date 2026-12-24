@@ -4,7 +4,7 @@
 
 ## [4.0.0 · EON 归寂回响] - 2026-12-24
 
-在完整保留 3.0 全部内容（四章主线、苍穹之境、开场动画、四力共鸣、世界观手册）的前提下，4.0 补完叙事最后一块拼图——**四力 × 终章「生命源境」× 伙伴同行**。新增第五章/终章「生命源境 GENESIS SANCTUARY」（寂静回廊 → 回响之径 → 源核之心）、新敌人「残响之灵 ECHO」、双阶段 Boss「归寂之影 EON」（归寂坠击 / 归寂回响 / 归寂横扫 / 侵蚀领域）、**伙伴同行系统**（苔苔 / 霜霜 / 焰焰 / 云云，冒险手册新增「伙伴」页签）、终章结算 `FINALE CLEAR` 与结局画面「归寂回响」，并新增 2 枚徽章与 2 条图鉴。功能提交 `7492e7e`；文档提交 `{{H2}}`；本地与线上 **364 / 364** 通过。
+在完整保留 3.0 全部内容（四章主线、苍穹之境、开场动画、四力共鸣、世界观手册）的前提下，4.0 补完叙事最后一块拼图——**四力 × 终章「生命源境」× 伙伴同行**。新增第五章/终章「生命源境 GENESIS SANCTUARY」（寂静回廊 → 回响之径 → 源核之心）、新敌人「残响之灵 ECHO」、双阶段 Boss「归寂之影 EON」（归寂坠击 / 归寂回响 / 归寂横扫 / 侵蚀领域）、**伙伴同行系统**（苔苔 / 霜霜 / 焰焰 / 云云，冒险手册新增「伙伴」页签）、终章结算 `FINALE CLEAR` 与结局画面「归寂回响」，并新增 2 枚徽章与 2 条图鉴。功能提交 `7492e7e`；文档提交 `bcc015d`；本地与线上 **364 / 364** 通过。
 
 ### Added（新增）
 
@@ -75,7 +75,7 @@
 - 本地生产构建预览（`http://127.0.0.1:4173/`）：**364 / 364 通过，最终测试文件连续两轮全绿（第 9、10 轮；此前第 4、5 轮亦连续全绿）**（2026-12-24；Microsoft Edge / Chromium headless；21 个测试页面；0 未捕获异常 / 0 `console.error` / 0 资源加载失败）。轮次：第 1 轮 359/364、第 2 轮 363/364、第 3 轮 363/364、第 4 轮 364/364、第 5 轮 364/364、第 6 轮 363/364（8e 火山落石 0.42s 前摇漏采 → 采样器）、第 7 轮 364/364、第 8 轮 362/364（落石 `gone` 漏采 + Lv.2 碧焰弹粒子峰值漏采 → 用例顺序 + 采样器）、第 9 轮 364/364、第 10 轮 364/364；产品代码自第 1 轮起未再改动，失败项均为测试口径 / 时序问题（详见 `docs/4.0/QA_REPORT.md` §3–§4）。
   - 分布：1 首页 25 · 2 技能 41 · 3 机关 9 · 4 存档 11 · 5 Boss 通关 20 · 6 暂停失败 20 · 7 容错 7 · 8 触控 14 · 8b 31 · 8c 31 · 8d 60 · 8e 24 · 8f 36 · **8g 31** · 9 运行期检查 4。
 - 8g 实测证据（节选）：终章入口锁定 toast「生命源境尚未解锁：通关苍穹之境后解锁」；伙伴手册 0/4 → 4/4（生命之叶 24 秒 / 霜晶庇护 20 秒 / 余烬援护 10 秒 / 风之托举 常驻）；老档自动补齐 `['moss','frost','ember','aeri']`；终章开局 `genesis / 5600 / 寂静回廊 / hp 6/6 / 8 果实 / Boss sleep 40 / maxJumps 3 / 10 敌人`；区域推进 `zoneIndex 1 回响之径 / cp 1`；宝箱 `chestOpened / coins 10`；图鉴 `echo`；苔苔 `hp 3→4 / timer 23.92`；霜霜 `shield 1.2 / timer 19.92`；焰焰 `before 28 → after 27 / boltFired 1 / timer 8.29`；EON 一阶段事件 `telegraph:slam → dive → slam → telegraph:burst → burst`（kinds 全为 `eon`）；二阶段 `hp 20 / phase2 true`；侵蚀领域 5 个 `warn` 与事件 `telegraph:field → field`；侵蚀时序 `3 杆 warn → active → done`、站柱内 `hp 6→5`、再推进 0.12 秒仍为 5；归寂屏障挡回 `x 4844`；击败 EON `hp 4→5 / barrierOpen / gateOpen / codex boss_eon`；终章结算 `FINALE CLEAR / 终章通关！/ nextHidden true / bonus 180 / 徽章 genesis_clear`；结局 `screen ending / 爱，是生命最伟大的进化 / 四伙伴芯片 / btn-ending-explore / btn-ending-home / seen false`；重游终章 `cp 0 / boss sleep / seen true` 且本地存档 `endingSeen:true`、`levels.genesis.cleared:true`、`companions 4`；三段跳 `[1,-423] → [2,-455/489] → [3,-469/435]`；返回首页后 `is-cleared / 已通关 / 隐藏 NEW / 冒险日志含「生命源境 最佳 1463 分 · 星级 ★★」/ ending·result·pause 均隐藏 / panelIn`；再次进入终章 `boss sleep 40 / fruits 8 / coins 0 / cp 0`。
-- 公网线上回归（GitHub Pages，功能提交 `7492e7e`，Actions run `{{RUN}}`）：**364 / 364 通过**；线上 HTML / JS / CSS 哈希与本地构建一致（详见 `docs/4.0/QA_REPORT.md`、`docs/4.0/DELIVERY_REPORT.md`）。
+- 公网线上回归（GitHub Pages，功能提交 `7492e7e`，Actions run `51521003652`）：**364 / 364 通过**（线上共执行 2 次：第 1 次因代理通道连接中断 302 / 305，第 2 次全绿，脚本自动重试导航 7 次）；线上 HTML / JS / CSS 哈希与本地构建一致（详见 `docs/4.0/QA_REPORT.md`、`docs/4.0/DELIVERY_REPORT.md`）。
 
 ### Known（已知非阻塞项）
 

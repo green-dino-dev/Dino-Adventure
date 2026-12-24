@@ -12,7 +12,7 @@
 | --- | --- |
 | 自动化脚本 | `tests/smoke.mjs`（Playwright-core + 系统 Microsoft Edge / Chromium headless，真实 `requestAnimationFrame`） |
 | 本地被测地址 | `http://127.0.0.1:4173/`（`npm run preview` 提供 `dist/` 生产构建） |
-| 线上被测地址 | `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages，4.0 功能提交 `7492e7e`，Actions run `{{RUN}}`） |
+| 线上被测地址 | `https://green-dino-dev.github.io/Dino-Adventure/`（GitHub Pages，4.0 功能提交 `7492e7e`，Actions run `51521003652`） |
 | 输入方式 | 真实键盘事件（`Space` / `ArrowRight` / `ShiftLeft` / `KeyJ` / `KeyK` / `Escape`）、真实点击 / 悬停、CDP 触控事件；调试接口仅用于贴位、设置生命、压 Boss 血量或推进确定性时序（见 §6） |
 | 页面错误采集 | `pageerror`、`console.error`、`requestfailed` 全程监听 |
 | 产出 | 逐项 PASS/FAIL 日志；`tests/screenshots/*.png` 与 `tests/screenshots/report.json`（已 gitignore，关键截图归档到 `docs/screenshots/4.0/`） |
@@ -154,10 +154,11 @@
 | 项 | 结果 |
 | --- | --- |
 | 地址 | `https://green-dino-dev.github.io/Dino-Adventure/` |
-| 部署版本 | 4.0.0，功能提交 `7492e7e`，文档提交 `{{H2}}`，Actions run `{{RUN}}`（success） |
+| 部署版本 | 4.0.0，功能提交 `7492e7e`，文档提交 `bcc015d`，Actions run `51521003652`（success） |
 | 资源校验 | 线上 `index.html` / `assets/index-ClgPbUPb.js` / `assets/index-xqkuyo1d.css` / `favicon.svg` 均 HTTP 200，sha256 与本地 `dist/` 一致 |
-| 自动化回归 | **{{ONLINE}}**（21 个测试页面；0 未捕获异常 / 0 `console.error` / 0 资源加载失败） |
-| 访问方式 | 本机热点网络访问 `github.io` 间歇连接重置，经代理通道 `DINO_PROXY` 执行，脚本对导航自动重试（最多 4 次） |
+| 自动化回归 | **364 / 364 通过**（21 个测试页面；0 未捕获异常 / 0 `console.error` / 0 资源加载失败） |
+| 回归轮次 | 线上共执行 2 次：第 1 次 302 / 305（代理通道 3 次 `ERR_CONNECTION_CLOSED` 打断子资源加载：8d 某页面因此超时 1 项 + 运行期检查 2 项，属本机网络抖动，非版本问题）；第 2 次 **364 / 364 通过**（脚本自动重试导航 7 次后完成；落石 `states:["hang","warn","fall","gone"]`、`rockHp 5`，碧焰弹 `particles:"15→max 25"`） |
+| 访问方式 | 本机热点网络访问 `github.io` 间歇连接重置，经代理通道 `DINO_PROXY` 执行，脚本对导航自动重试（最多 4 次）；线上全量回归经 2 次执行完成，以第 2 次结果为准 |
 
 ---
 

@@ -11,7 +11,7 @@
 | 项目 | 当前值 |
 | --- | --- |
 | 品牌定位 | 以小恐龙「豆豆 THE LITTLE ONE」为核心角色的原创游戏 IP；世界名 **PRIMORDIA · 初生纪元**（`WORLD_BIBLE.md`）；创作原则：角色优先于数值、体验优先于内容数量、探索优先于重复刷关、情感连接优先于奖励、艺术统一优先于堆砌 |
-| 线上版本 | **Dino Adventure 4.0.0「EON 归寂回响」**（功能提交 `7492e7e`；Actions run `{{RUN}}` success；线上 364 / 364） |
+| 线上版本 | **Dino Adventure 4.0.0「EON 归寂回响」**（功能提交 `7492e7e`；Actions run `51521003652` success；线上 364 / 364） |
 | GitHub 仓库 | <https://github.com/green-dino-dev/Dino-Adventure>（Public，默认分支 `main`） |
 | 公网地址 | <https://green-dino-dev.github.io/Dino-Adventure/> |
 | 当前阶段 | **4.0 五章闭环完成**：森林 → 冰洞 → 火山 → 苍穹之境 → **终章「生命源境 GENESIS SANCTUARY」**（寂静回廊 / 回响之径 / 源核之心 + 归寂之影 EON + 归寂屏障 + 新生之门）+ **伙伴同行**（苔苔 / 霜霜 / 焰焰 / 云云）+ **结局画面「归寂回响」**；3.0 的天空世界、开场动画、世界观手册、四力共鸣全部保留 |
@@ -65,7 +65,7 @@
 | PHASE 5 | 音频：终章旋律 + EON / 残响 / 伙伴 / 结局音效 | **已完成** | `AudioSystem.js`：`GENESIS_MELODY / GENESIS_BASS`、`echoShot / eonWake / eonBurst / eonField / eonSlam / eonStrike / companionHeal / companionShield / companionBolt / ending` |
 | PHASE 6 | 文档同步：`WORLD_BIBLE.md`、`GAME_DESIGN_DOCUMENT.md`、`README.md`、`CHANGELOG.md`、`PROJECT_STATUS.md`、`docs/4.0/*` | **已完成** | 见 §9 文档索引 |
 | PHASE 7 | 测试（新增 8g 31 项 + 旧断言口径更新 + 去抖动） | **已完成** | 本地 364/364 连续两轮全绿；`docs/4.0/QA_REPORT.md` |
-| PHASE 8 | 提交 / 推送 / Actions / 线上全量回归 | **已完成** | 功能提交 `7492e7e`；Actions run `{{RUN}}`；线上 364/364；`docs/4.0/DELIVERY_REPORT.md` |
+| PHASE 8 | 提交 / 推送 / Actions / 线上全量回归 | **已完成** | 功能提交 `7492e7e`；Actions run `51521003652`；线上 364/364；`docs/4.0/DELIVERY_REPORT.md` |
 
 ---
 
@@ -122,7 +122,7 @@
 
 | 日期 | 事项 | 结果 | 状态 |
 | --- | --- | --- | --- |
-| 2026-12-24 | **4.0 EON 归寂回响**：终章「生命源境」+ 归寂之影 EON + 伙伴同行 + 结局「归寂回响」 | 新增 `GenesisLevel.js`、`Companions.js`；`Enemy.js / Game.js / Dinosaur.js / Renderer.js / AudioSystem.js / Progression.js / SaveSystem.js / GameUI.js / index.html / style.css` 扩展；`WORLD_BIBLE.md`、`GAME_DESIGN_DOCUMENT.md`、`README.md`、`PROJECT_STATUS.md` 更新；新增 `docs/4.0/`（7 份）与 `docs/screenshots/4.0/`；`smoke.mjs` 332 → **364 项**（新增 8g 31 项，8d/8f 口径更新，并去抖动火山 Boss 前摇采样与失败金币断言）；本地 364/364 连续两轮；功能提交 `7492e7e`；Actions run `{{RUN}}` success；公网线上 364/364，哈希与本地一致 | 已上线（详见 `docs/4.0/DELIVERY_REPORT.md`） |
+| 2026-12-24 | **4.0 EON 归寂回响**：终章「生命源境」+ 归寂之影 EON + 伙伴同行 + 结局「归寂回响」 | 新增 `GenesisLevel.js`、`Companions.js`；`Enemy.js / Game.js / Dinosaur.js / Renderer.js / AudioSystem.js / Progression.js / SaveSystem.js / GameUI.js / index.html / style.css` 扩展；`WORLD_BIBLE.md`、`GAME_DESIGN_DOCUMENT.md`、`README.md`、`PROJECT_STATUS.md` 更新；新增 `docs/4.0/`（7 份）与 `docs/screenshots/4.0/`；`smoke.mjs` 332 → **364 项**（新增 8g 31 项，8d/8f 口径更新，并去抖动火山 Boss 前摇采样与失败金币断言）；本地 364/364 连续两轮；功能提交 `7492e7e`；Actions run `51521003652` success；公网线上 364/364，哈希与本地一致 | 已上线（详见 `docs/4.0/DELIVERY_REPORT.md`） |
 | 2026-12-23 | 3.0 PRIMORDIA 初生纪元：天空世界 AETHERIA + 开场动画 + 世界观手册 + 四力共鸣 + 终章预留 | 新增 `SkyLevel.js`、`Cinematic.js`；新增 `WORLD_BIBLE.md`、`GAME_DESIGN_DOCUMENT.md`、`docs/3.0/`、`docs/screenshots/3.0/`；`smoke.mjs` 291 → 332 项；本地 332/332 连续两轮；公网线上 332/332；功能提交 `fad3ec7`；Actions run `51348586023` success | 已上线（详见 `docs/3.0/DELIVERY_REPORT.md`） |
 | 2026-12-23 | 2.2 远古火山 + 熔岩巨龙 + 打击感 | 提交 `839a6e4`（功能）/ `2507934`（文档与夹具）；291/291；线上 291/291 | 已上线 |
 | 2026-12-23 | 2.1 连续冒险与恐龙进化 | 提交 `8b406e5`；四世界（两可玩）、成长、三阶进化、冒险手册 | 已上线 |
