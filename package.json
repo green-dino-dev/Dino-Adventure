@@ -1,8 +1,8 @@
 {
   "name": "dino-adventure",
   "private": true,
-  "version": "6.2.0",
-  "description": "Dino Adventure 6.2 旅途之心 — 小恐龙的大冒险。原创像素风横版冒险小游戏：五大世界、统一状态机的极简字幕对话、伙伴展示区与安全互动、终局三阶段枯寂之战、试炼难度与手机适配。",
+  "version": "7.0.0",
+  "description": "Dino Adventure 7.0 纯战斗版：无剧情无伙伴，五关递进难度、遭遇战波次与精英、三阶段终章 Boss、统一数值与 buff 上限管理。",
   "type": "module",
   "scripts": {
     "dev": "vite",

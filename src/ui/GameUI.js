@@ -27,6 +27,7 @@ import {
   speakerOf,
 } from '../game/Dialogues.js';
 import { getEncounterByCompanion } from '../game/Encounters.js';
+import { COMBAT_ONLY } from '../game/Balance.js';
 import { drawDino } from '../game/entities/Dinosaur.js';
 import {
   WORLDS,
@@ -116,7 +117,7 @@ export class GameUI {
       'result-companion', 'ending-epilogue',
       'dialog', 'dialog-box', 'dialog-name', 'dialog-role', 'dialog-text', 'dialog-progress',
       'dialog-next', 'dialog-avatar', 'dialog-glyph', 'dialog-avatar-wrap',
-      'dialog-skip', 'hud-trial', 'hud-trial-text', 'hud-combo', 'hud-combo-count', 'hud-combo-fill',
+      'dialog-skip', 'hud-trial', 'hud-trial-text', 'hud-arena', 'hud-arena-text', 'hud-combo', 'hud-combo-count', 'hud-combo-fill',
       'btn-fullscreen', 'btn-rotate-fullscreen', 'rotate-status',
       'overlay-adventure', 'adv-title', 'adv-kicker', 'adv-wallet', 'adv-evo-chip', 'adv-body',
       'overlay-help', 'overlay-settings', 'overlay-confirm', 'btn-confirm-reset',
@@ -246,6 +247,8 @@ export class GameUI {
       dialogSkip: this._els['dialog-skip'],
       hudTrial: this._els['hud-trial'],
       hudTrialText: this._els['hud-trial-text'],
+      hudArena: this._els['hud-arena'],
+      hudArenaText: this._els['hud-arena-text'],
       hudCombo: this._els['hud-combo'],
       hudComboCount: this._els['hud-combo-count'],
       hudComboFill: this._els['hud-combo-fill'],
@@ -301,8 +304,8 @@ export class GameUI {
     this.syncSettingsControls();
     this.enterMenu();
 
-    // 3.0 开场动画：全新存档首次进入时自动播放（老存档 openingSeen 视为 true，不重播）
-    if (!this.save.openingSeen) {
+    // 3.0 开场动画：全新存档首次进入时自动播放；7.0 纯战斗版不再播放任何开场剧情
+    if (!COMBAT_ONLY && !this.save.openingSeen) {
       this.game.startCinematic();
     }
 
@@ -732,7 +735,8 @@ export class GameUI {
       els.hudCenter?.classList.toggle('has-trial', trial > 0);
       if (trial > 0) {
         if (els.hudTrialText) els.hudTrialText.textContent = `试炼 Lv.${trial}`;
-        const hpMul = tierHpMul(trial).toFixed(2).replace(/\.?0+$/, '');
+        const totalMul = Number(info.trialHpMul) > 0 ? Number(info.trialHpMul) : tierHpMul(trial);
+        const hpMul = totalMul.toFixed(2).replace(/\.?0+$/, '');
         const bonus = Math.round((tierRewardMul(trial) - 1) * 100);
         els.hudTrial.title = `试炼 Lv.${trial}：敌人与守护者生命 ×${hpMul}，通关奖励 +${bonus}%`;
         els.hudTrial.setAttribute('aria-label', `试炼难度 Lv.${trial}，敌人生命 ×${hpMul}，通关奖励 +${bonus}%`);
@@ -772,6 +776,22 @@ export class GameUI {
       cache.dialogPhase = dialogPhase;
       els.hud?.classList.toggle('is-dialog-phase', dialogPhase);
       els.stage?.classList.toggle('is-dialog-phase', dialogPhase);
+    }
+
+    // 7.0 遭遇战提示（进行中显示：第 n/m 波 · 名称 · 剩余敌人）
+    const arena = info.arena || null;
+    if (els.hudArena) {
+      const arenaText = arena
+        ? (arena.state === 'telegraph'
+            ? `遭遇战 · 来袭预警 · ${arena.name}`
+            : `遭遇战 ${arena.wave}/${arena.waves} · ${arena.name}${arena.alive > 0 ? ` · 剩余 ${arena.alive}` : ''}`)
+        : '';
+      if (cache.arenaText !== arenaText) {
+        cache.arenaText = arenaText;
+        els.hudArena.classList.toggle('hidden', !arena);
+        els.hudArena.classList.toggle('is-telegraph', Boolean(arena && arena.state === 'telegraph'));
+        if (els.hudArenaText) els.hudArenaText.textContent = arenaText;
+      }
     }
   }
 
@@ -947,9 +967,14 @@ export class GameUI {
       const skyDesc = result.chestOpened
         ? '小恐龙豆豆乘着气流穿过云海与漂浮群岛，在苍穹遗迹击败了苍穹巨鹏，穿过天空圣境之门，四力重新相连，还顺手找到了隐藏宝箱！'
         : '小恐龙豆豆乘着气流穿过云海与漂浮群岛，在苍穹遗迹击败了苍穹巨鹏，穿过天空圣境之门，四力重新相连，初生纪元的天空重现晴朗。';
-      const genesisDesc = result.chestOpened
-        ? '小恐龙豆豆带着同行的伙伴穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩让枯寂 · THE WITHERING 平息，穿过新生之门，让四力重归循环，还顺手找到了隐藏宝箱！'
-        : '小恐龙豆豆带着同行的伙伴穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩让枯寂 · THE WITHERING 平息，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。';
+      // 7.0 纯战斗：终章结算不再提伙伴与守护者并肩，只讲豆豆独自击败三阶段枯寂
+      const genesisDesc = COMBAT_ONLY
+        ? result.chestOpened
+          ? '小恐龙豆豆穿过寂静回廊与回响之径，在生命源核前击败三阶段形态的枯寂 · THE WITHERING，穿过新生之门，让四力重归循环，还顺手找到了隐藏宝箱！'
+          : '小恐龙豆豆穿过寂静回廊与回响之径，在生命源核前击败三阶段形态的枯寂 · THE WITHERING，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。'
+        : result.chestOpened
+          ? '小恐龙豆豆带着同行的伙伴穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩让枯寂 · THE WITHERING 平息，穿过新生之门，让四力重归循环，还顺手找到了隐藏宝箱！'
+          : '小恐龙豆豆带着同行的伙伴穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩让枯寂 · THE WITHERING 平息，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。';
       this.els.resultKicker.textContent = isIce || isVolcano || isSky || isGenesis ? (isGenesis ? 'FINALE CLEAR' : 'STAGE CLEAR') : 'ADVENTURE COMPLETE';
       this.els.resultTitle.textContent = isGenesis ? '终章通关！' : isSky ? '天空通关！' : isVolcano ? '火山通关！' : isIce ? '洞穴通关！' : '冒险成功！';
       this.els.resultDesc.textContent = isGenesis
@@ -1081,8 +1106,8 @@ export class GameUI {
       this._resultFocusTimer = null;
     }, 60);
 
-    // 4.0 终章通关：在结算界面之上呈现「归寂回响」结局画面
-    if (won && isGenesis) {
+    // 4.0 终章通关：在结算界面之上呈现「归寂回响」结局画面（7.0 纯战斗：终章直接进结算，无结局剧情）
+    if (won && isGenesis && !COMBAT_ONLY) {
       window.setTimeout(() => {
         if (this.game.state === 'result' && this.game.resultType === 'win' && this.game.levelId === 'genesis') {
           this.showEnding();
@@ -1095,6 +1120,7 @@ export class GameUI {
 
   /** 显示终章结局画面：四位伙伴与豆豆一起迎来了生命最伟大的进化。 */
   showEnding() {
+    if (COMBAT_ONLY) return;
     if (!this.els.overlayEnding) return;
     this.els.overlayResult?.classList.add('hidden');
     this.els.stage.dataset.screen = 'ending';
@@ -1167,8 +1193,8 @@ export class GameUI {
     els.btnStart.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.click();
-      // 首次开始冒险：先看一段世界观故事简介，再进入当前应挑战的关卡
-      if (!this.save.storySeen) {
+      // 首次开始冒险：先看一段世界观故事简介，再进入当前应挑战的关卡（7.0 纯战斗：无剧情弹窗，直接开战）
+      if (!COMBAT_ONLY && !this.save.storySeen) {
         this.openStory(true);
         return;
       }
@@ -1522,7 +1548,8 @@ export class GameUI {
 
   _renderAdventure() {
     const save = this.save;
-    const tab = this._advTab || 'map';
+    // 7.0 纯战斗：手册只保留 世界地图 / 关卡选择 / 进化 / 收藏（伙伴与故事页签已移除）
+    const tab = ['map', 'levels', 'evo', 'codex'].includes(this._advTab) ? this._advTab : 'map';
     const evo = getEvolution(save.evo || 1);
     if (this.els.advWallet) this.els.advWallet.textContent = String(Math.max(0, Number(save.wallet) || 0));
     if (this.els.advEvoChip) this.els.advEvoChip.textContent = `Lv.${evo.level} · ${evo.name}`;
@@ -1531,8 +1558,6 @@ export class GameUI {
       levels: ['LEVEL SELECT', '关卡选择'],
       evo: ['EVOLUTION', '进化'],
       codex: ['COLLECTION', '收藏'],
-      companions: ['COMPANIONS', '伙伴'],
-      story: ['STORY BOOK', '故事'],
     }[tab] || ['WORLD MAP', '世界地图'];
     if (this.els.advKicker) this.els.advKicker.textContent = meta[0];
     if (this.els.advTitle) this.els.advTitle.textContent = meta[1];
@@ -1545,15 +1570,12 @@ export class GameUI {
     if (tab === 'levels') this.els.advBody.innerHTML = this._advLevelsHtml();
     else if (tab === 'evo') this.els.advBody.innerHTML = this._advEvoHtml();
     else if (tab === 'codex') this.els.advBody.innerHTML = this._advCodexHtml();
-    else if (tab === 'companions') this.els.advBody.innerHTML = this._advCompanionsHtml();
-    else if (tab === 'story') this.els.advBody.innerHTML = this._advStoryHtml();
     else this.els.advBody.innerHTML = this._advMapHtml();
     if (tab === 'evo') {
       this._stopCompanionPreview();
       this._startEvoPreview();
     } else {
       this._stopEvoPreview();
-      if (tab === 'companions') this._startCompanionPreview();
     }
   }
 
@@ -1589,7 +1611,7 @@ export class GameUI {
     }).join('');
     return `
       <div class="world-route">${nodes}</div>
-      <p class="adv-foot">四力共鸣：通关一个世界即可点亮对应的自然共鸣，并解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。集齐四力后终章「生命源境」开启——带上同行的伙伴，与四位守护者并肩，让枯寂平息、让归寂 EON 归位。</p>
+      <p class="adv-foot">四力共鸣：通关一个世界即可点亮对应的自然共鸣，并解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。${COMBAT_ONLY ? '集齐四力后终章「生命源境」开启——迎战三阶段形态的枯寂 · THE WITHERING，让归寂 EON 归位。' : '集齐四力后终章「生命源境」开启——带上同行的伙伴，与四位守护者并肩，让枯寂平息、让归寂 EON 归位。'}</p>
     `;
   }
 

@@ -13,10 +13,10 @@
     <meta name="format-detection" content="telephone=no" />
     <meta
       name="description"
-      content="Dino Adventure 6.2 · 旅途之心 —— 视野修订 + 体验优化版：剧情改为贴底单行字幕、伙伴不再占用战场画面；统一游戏状态机保证剧情期间双方都不出手；伙伴展示区与安全互动；终局枯寂三阶段战斗与阶段间恢复；手机横屏触控完整适配。一款原创像素风横版冒险网页游戏。"
+      content="Dino Adventure 7.0 纯战斗版 —— 无剧情、无伙伴，专注战斗：五关递进难度、遭遇战波次与精英、三阶段终章 Boss、统一的数值与 buff 上限管理。"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Dino Adventure · 旅途之心</title>
+    <title>Dino Adventure · 纯战斗版</title>
   </head>
   <body>
     <div id="viewport">
@@ -27,13 +27,13 @@
         <!-- ============================== 首页 ============================== -->
         <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
           <div class="menu-panel">
-            <div class="version-chip"><span class="chip-dot"></span>6.2 · 旅途之心</div>
+            <div class="version-chip"><span class="chip-dot"></span>7.0 · 纯战斗版</div>
             <h1 class="logo" aria-label="Dino Adventure">
               <span class="logo-line logo-dino">DINO</span>
               <span class="logo-line logo-adventure">ADVENTURE</span>
             </h1>
-            <p class="logo-cn">小恐龙的大冒险 · 同行之心</p>
-            <p class="logo-tagline">EON — A Tiny Dinosaur, A Big Adventure.</p>
+            <p class="logo-cn">小恐龙的大冒险 · 纯战斗版</p>
+            <p class="logo-tagline">COMBAT ONLY — A Tiny Dinosaur, A Big Adventure.</p>
 
             <div class="menu-profile" aria-label="成长信息">
               <span class="profile-chip" title="金币钱包：通关与收集获得，用于进化和升级"><span class="icon icon-coin"></span><b id="menu-wallet">0</b><span>金币</span></span>
@@ -81,7 +81,6 @@
                 <button id="btn-map" class="btn btn-ghost btn-nav" type="button">世界地图</button>
                 <button id="btn-evo" class="btn btn-ghost btn-nav" type="button">进化</button>
                 <button id="btn-codex" class="btn btn-ghost btn-nav" type="button">收藏</button>
-                <button id="btn-story" class="btn btn-ghost btn-nav" type="button">故事</button>
                 <button id="btn-help" class="btn btn-ghost btn-nav" type="button">说明</button>
                 <button id="btn-settings" class="btn btn-ghost btn-nav" type="button">设置</button>
               </div>
@@ -111,6 +110,7 @@
             <div id="hud-center" class="hud-center">
               <div class="zone-chip"><span class="zone-dot"></span><span id="hud-zone-level" class="zone-level"></span><span id="hud-zone-name">阳光森林</span></div>
               <div id="hud-trial" class="trial-chip hidden" aria-label="试炼难度"><span class="trial-ico" aria-hidden="true">✦</span><span id="hud-trial-text">试炼 Lv.1</span></div>
+              <div id="hud-arena" class="arena-chip hidden" aria-live="polite" aria-label="遭遇战进度"><span class="arena-ico" aria-hidden="true">⚔</span><span id="hud-arena-text">遭遇战 1/2</span></div>
               <div id="boss-bar" class="boss-bar hidden" aria-label="首领生命值">
                 <div class="boss-name"><span id="boss-name">遗迹守卫 · 苔藓巨像</span><span id="boss-hp-text">18 / 18</span></div>
                 <div class="boss-track"><div id="boss-fill" class="boss-fill"></div></div>
@@ -300,8 +300,6 @@
               <button class="adv-tab" data-tab="levels" type="button" role="tab" aria-selected="false">关卡选择</button>
               <button class="adv-tab" data-tab="evo" type="button" role="tab" aria-selected="false">进化</button>
               <button class="adv-tab" data-tab="codex" type="button" role="tab" aria-selected="false">收藏</button>
-              <button class="adv-tab" data-tab="companions" type="button" role="tab" aria-selected="false">伙伴</button>
-              <button class="adv-tab" data-tab="story" type="button" role="tab" aria-selected="false">故事</button>
             </div>
             <div id="adv-body" class="adv-body"></div>
           </div>
@@ -324,7 +322,7 @@
               <div class="help-item">
                 <div class="help-keys"><span class="key">空格</span><span class="key-or">/</span><span class="key">↑</span><span class="key-or">/</span><span class="key">W</span></div>
                 <div class="help-label">跳跃 · 二段跳</div>
-                <div class="help-desc">空中再按一次可二段跳；轻点小跳，按住跳得更高。进化 Lv.2 后下落时长按可滑翔；云云的「风之托举」让豆豆可以三段跳。</div>
+                <div class="help-desc">空中再按一次可二段跳；轻点小跳，按住跳得更高。进化 Lv.2 后下落时长按可滑翔。</div>
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">Shift</span></div>
@@ -337,9 +335,9 @@
                 <div class="help-desc">近距离横扫并带出冲击波，击败巡逻的史莱姆与蝙蝠，还能打落金币。</div>
               </div>
               <div class="help-item">
-                <div class="help-keys"><span class="key">E</span><span class="key-or">/</span><span class="key">点击对话框</span></div>
-                <div class="help-label">对话 · 对话阶段</div>
-                <div class="help-desc">剧情对话播放时进入「对话阶段」：Boss、小怪与机关全部停手，计时暂停，豆豆不会受伤；按 E 或点击对话框可读到下一句，也可以点「跳过本段」。对话结束后有 0.7 秒无敌缓冲。</div>
+                <div class="help-keys"><span class="key">⚔</span></div>
+                <div class="help-label">遭遇战 · 精英</div>
+                <div class="help-desc">走进遭遇战区域会被临时封锁，击败全部波次才能继续前进；最后一波有金色「精英」敌人（更硬、更快、掉落更多）。每突破一场遭遇战回复 1 点生命并获得金币。</div>
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">K</span></div>
@@ -373,13 +371,11 @@
               <span>苍穹之境：跳上浮空岛，走进上升气流会被托着往上飞（可摘到高处的风之羽）；移动云台会带着你一起走；风灵蓄力后射出风刃，雷云蓄力后落雷会先在地面出现预警圈，走开就能躲过；掉下云海裂谷会扣 1 点生命并回到检查点</span>
               <span>苍穹巨鹏：俯冲（跳起躲开地面冲击）、羽刃（风刃扇形）、飓风冲锋（跳过或上高台）、雷击（离开预警圈）、旋风（远离旋转气柱），趁它硬直用尾击与火球反击</span>
               <span>生命源境：残响之灵蓄力后会射出追踪残响弹；枯寂 · THE WITHERING 会归寂坠击（跳上高台躲开冲击）、归寂回响（扇形弹幕）、归寂横扫（跳过，等它撞墙硬直）与侵蚀领域（快速离开紫色预警圈），二阶段招式更快更密</span>
-              <span>伙伴同行：通关森林 / 冰洞 / 火山 / 天空后，苔苔、霜霜、焰焰、云云会依次加入队伍并自动安排同行；每次出发最多带两只（可在「伙伴」手册随时更换），同行伙伴会在每个世界跟随并和你说话，在终章「生命源境」还会给出治疗 / 庇护 / 余烬援护 / 三段跳等助力</span>
-              <span>途中相遇：每个世界（终章除外）都有一位还没加入的伙伴在途中等着——头顶带着「!」的伙伴，走近就会触发相遇对话；聊完之后它会作为「同行伙伴」陪你走完这一关并一路帮忙，通关后正式加入队伍</span>
-              <span>试炼难度：每一关第一次挑战是标准难度；通关一次后再次挑战会自动进入「试炼 Lv.1」，每再通关一次试炼等级 +1（最高 Lv.5）——敌人与守护者的生命提高，通关金币奖励也随之增加（试炼 Lv.1 起奖励 +30%）</span>
+              <span>遭遇战：每一关有 2~3 场遭遇战，踏入封锁线后要打完全部波次才能继续；最后一波带金色「精英」，每突破一场回复 1 点生命并奖励金币</span>
+              <span>试炼难度：每一关第一次挑战是标准难度；通关一次后再次挑战会自动进入「试炼 Lv.1」，每再通关一次 +1（最高 Lv.5）——每级敌人生命 +15%，与关卡曲线（逐关 +15%）相乘后总倍率封顶 3.0 倍，通关金币奖励同步增加（试炼 Lv.1 起奖励 +30%）</span>
               <span>爽快战斗：连续命中会累计「连击」（2.4 秒内不断档），连击达到 5 / 10 / 20 / 35 会有赞美飘字与轻微震屏；尾击与冲撞命中会返还少量冷却，击破敌人有顿帧与冲击波，守护者露出「破绽！」时正是输出良机</span>
-              <span>手机适配：横屏后自动显示触控按钮（小屏手机会自动放大按键），支持多指同时移动 + 跳跃；对话时可点「跳过本段」，点 HUD「全屏」或竖屏提示里的「全屏并尝试横屏」可进入全屏并尝试锁定横屏</span>
-              <span>守护者的心声：四位守护者都不是恶人，只是把执念攥得太紧，才让四力失衡、让枯寂作为回声出现——留意他们初醒、二阶段与和解时的对话；在手册「故事」页可以回看世界篇章、守护者故事与已收录的对话</span>
-              <span>集齐 8 颗星星果实，别漏掉隐藏宝箱；五章全部通关即可完成「四力共鸣」「伙伴同行」与「归寂回响」的终章旅程</span>
+              <span>手机适配：横屏后自动显示触控按钮（小屏手机会自动放大按键），支持多指同时移动 + 跳跃；点 HUD「全屏」或竖屏提示里的「全屏并尝试横屏」可进入全屏并尝试锁定横屏</span>
+              <span>集齐 8 颗星星果实，别漏掉隐藏宝箱；五章全部通关即可完成「四力共鸣」与终章旅程</span>
             </div>
 
             <div class="panel-actions">
@@ -412,10 +408,9 @@
 
             <div class="settings-actions">
               <button id="btn-settings-done" class="btn btn-primary" type="button">完成</button>
-              <button id="btn-replay-cinematic" class="btn btn-secondary" type="button">重播开场动画</button>
               <button id="btn-reset-save" class="btn btn-danger-ghost" type="button">重置全部存档</button>
             </div>
-            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录、进行中的冒险、同行的伙伴与已收录的故事。当前版本 6.0 · 同行之心。</p>
+            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录、进行中的冒险、已收录的敌人图鉴与徽章。当前版本 7.0 · 纯战斗版。</p>
           </div>
         </div>
 

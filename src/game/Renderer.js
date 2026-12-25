@@ -394,6 +394,28 @@ export class Renderer {
     else if (sky) drawSkyBarrier(ctx, level.barrier, time);
     else drawBarrier(ctx, level.barrier, time);
 
+    // 9b) 7.0 遭遇战封锁线：进行中的遭遇战在 lockX 处落下一道橙金色光墙（世界坐标）
+    const arenaLock = g._activeArena ? g._activeArena() : null;
+    if (arenaLock) {
+      const ax = Math.round(arenaLock.lockX);
+      const pulse = 0.5 + 0.28 * Math.sin(time * 14);
+      ctx.save();
+      const wall = ctx.createLinearGradient(ax - 19, 0, ax + 19, 0);
+      wall.addColorStop(0, 'rgba(255,170,60,0)');
+      wall.addColorStop(0.5, 'rgba(255,204,88,' + (0.45 + pulse * 0.45).toFixed(2) + ')');
+      wall.addColorStop(1, 'rgba(255,170,60,0)');
+      ctx.fillStyle = wall;
+      ctx.fillRect(ax - 19, 56, 38, 426);
+      ctx.fillStyle = 'rgba(255,238,180,' + (0.55 + pulse * 0.4).toFixed(2) + ')';
+      ctx.fillRect(ax - 1, 56, 2, 426);
+      ctx.fillStyle = 'rgba(255,240,200,' + (0.25 + pulse * 0.4).toFixed(2) + ')';
+      for (let y = 76; y < 470; y += 26) {
+        const off = Math.round((Math.sin(time * 9 + y * 0.05) * 0.5 + 0.5) * 6);
+        ctx.fillRect(ax - 2, y + off, 4, 12);
+      }
+      ctx.restore();
+    }
+
     // 10) 粒子、冲击波、飘字
     this._drawEffects(ctx, time);
 

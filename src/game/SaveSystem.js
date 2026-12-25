@@ -8,6 +8,7 @@ import {
   PLAYER,
   SAVE_KEY,
 } from './config.js';
+import { getArenas } from './CombatWaves.js';
 
 const LEVEL_RECORD_IDS = ['forest', 'ice', 'volcano', 'sky', 'genesis'];
 const COMPANION_IDS = ['moss', 'frost', 'ember', 'aeri'];
@@ -125,6 +126,9 @@ function sanitizeRun(raw) {
   const fruitCount = Math.min(FRUIT_TOTAL, collected.filter((id) => id.startsWith('fruit_')).length);
   const levelId = ['ice', 'volcano', 'sky', 'genesis'].includes(raw.levelId) ? raw.levelId : 'forest';
   const crystals = stringList(raw.crystals, 16);
+  // 7.0：已突破的遭遇战（仅保留本关真实存在的场次 id）
+  const validArenas = getArenas(levelId).map((a) => a.id);
+  const arenas = stringList(raw.arenas, 16).filter((id) => validArenas.includes(id));
 
   return {
     active: true,
@@ -140,6 +144,7 @@ function sanitizeRun(raw) {
     crystals,
     // 6.0：本关内已相遇的同行伙伴（guest，离开关卡后清空；正式加入仍以 save.companions 为准）
     guests: stringList(raw.guests).filter((id) => COMPANION_IDS.includes(id)).slice(0, 4),
+    arenas,
     feathers: clampInt(raw.feathers, 0, 3, 0),
     chestOpened: Boolean(raw.chestOpened),
     bossHp,

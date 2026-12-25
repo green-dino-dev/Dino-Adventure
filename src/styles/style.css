@@ -5733,3 +5733,49 @@ body.is-touch .combo-count {
     animation: none;
   }
 }
+
+/* ============================== 7.0 纯战斗版：遭遇战 HUD 徽章 ============================== */
+.arena-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 12px;
+  border: 2px solid #ff9a3f;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(70, 26, 14, 0.94) 0%, rgba(38, 12, 10, 0.95) 100%);
+  box-shadow: 0 2px 0 rgba(10, 6, 2, 0.75), 0 0 14px rgba(255, 120, 60, 0.4);
+  color: #ffe27a;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  line-height: 1;
+  white-space: nowrap;
+  max-width: min(68vw, 340px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.arena-chip.is-telegraph {
+  border-color: #ffd166;
+  color: #fff3c4;
+  animation: arena-chip-pulse 0.36s ease-in-out infinite alternate;
+}
+.arena-ico {
+  font-size: 12px;
+  line-height: 1;
+}
+@keyframes arena-chip-pulse {
+  from { transform: scale(1); box-shadow: 0 2px 0 rgba(10, 6, 2, 0.75), 0 0 8px rgba(255, 180, 71, 0.35); }
+  to { transform: scale(1.05); box-shadow: 0 2px 0 rgba(10, 6, 2, 0.75), 0 0 18px rgba(255, 180, 71, 0.75); }
+}
+@media (max-width: 720px), (max-height: 420px) {
+  .arena-chip {
+    height: 22px;
+    padding: 0 9px;
+    font-size: 11px;
+    max-width: 56vw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arena-chip.is-telegraph { animation: none; }
+}

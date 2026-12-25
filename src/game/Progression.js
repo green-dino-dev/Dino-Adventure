@@ -1,6 +1,8 @@
 // 连续冒险成长系统：世界路线、关卡解锁、星级、恐龙进化、技能与金币经济。
 // 纯数据 + 纯函数，不依赖 DOM / Canvas，方便测试与后续扩展。
 
+import { COMBAT_ONLY, TRIAL_HP_STEP } from './Balance.js';
+
 export const MAX_EVO = 3;
 
 /**
@@ -77,7 +79,8 @@ export const WORLDS = Object.freeze([
     en: 'GENESIS SANCTUARY',
     force: '共生',
     theme: '联结 · 重生',
-    desc: '穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩面对枯寂 · THE WITHERING，让四力重归循环，完成生命最伟大的进化。',
+    // 7.0 纯战斗：终章不再有同行伙伴与守护者助阵，改为独自迎战三阶段枯寂
+    desc: '穿过寂静回廊与回响之径，在生命源核前独自迎战三阶段形态的枯寂 · THE WITHERING，让四力重归循环，完成生命最伟大的进化。',
     levelName: '生命源境',
     levelId: 'genesis',
     status: 'ready',
@@ -148,9 +151,10 @@ export function getTrialTier(save, levelId) {
   return Math.min(MAX_TRIAL_TIER, clears);
 }
 
-/** 试炼生命倍率：Lv.1 +25%，每级 +25%，Lv.5 为 2.25 倍。 */
+/** 试炼生命倍率：Lv.1 起每级 +15%（与 Balance.TRIAL_HP_STEP 同源），Lv.5 为 1.75 倍；实战总倍率还需乘关卡曲线并封顶。 */
 export function tierHpMul(tier) {
-  return 1 + 0.25 * Math.max(0, Number(tier) || 0);
+  const t = Math.min(MAX_TRIAL_TIER, Math.max(0, Number(tier) || 0));
+  return Math.round((1 + TRIAL_HP_STEP * t) * 100) / 100;
 }
 
 /** 试炼奖励倍率：Lv.1 +30%，每级 +30%。 */
@@ -434,7 +438,7 @@ export const ENEMY_CODEX = Object.freeze([
   { id: 'storm', name: '雷云', desc: '悬停在云海间的雷暴云，蓄力后会在你头顶劈下闪电。' },
   { id: 'boss_sky', name: '苍穹巨鹏', desc: '第四章 Boss：俯冲、羽刃、飓风冲锋、雷击与旋风。' },
   { id: 'echo', name: '残响之灵', desc: '游荡在生命源境回廊里的归寂残响，蓄力后吐出追踪的残响弹。' },
-  { id: 'boss_eon', name: '枯寂 · THE WITHERING', desc: '终章 Boss：四力失衡后自然产生的回声，不是谁制造出来的怪物；会归寂坠击、归寂回响、归寂横扫与侵蚀领域，半血后进入二阶段。' },
+  { id: 'boss_eon', name: '枯寂 · THE WITHERING', desc: '终章 Boss：归寂坠击、归寂回响、归寂横扫与侵蚀领域；按生命分为回响之影 / 双影共鸣 / 源核真形三阶段。' },
 ]);
 
 export const BADGES = Object.freeze([
@@ -447,8 +451,7 @@ export const BADGES = Object.freeze([
   { id: 'volcano_clear', name: '熔心征服者', desc: '击败熔岩巨龙，通关远古火山。' },
   { id: 'sky_clear', name: '苍穹征服者', desc: '击败苍穹巨鹏，通关苍穹之境。' },
   { id: 'four_forces', name: '四力共鸣', desc: '通关四大世界，让生命循环重新流动。' },
-  { id: 'all_companions', name: '伙伴同行', desc: '苔苔、霜霜、焰焰、云云四位伙伴全部加入队伍。' },
-  { id: 'genesis_clear', name: '归寂回响', desc: '与四位守护者并肩面对枯寂，通关终章「生命源境」，让归寂 EON 归位。' },
+  { id: 'genesis_clear', name: '归寂回响', desc: '独自击败三阶段形态的枯寂，通关终章「生命源境」，让归寂 EON 归位。' },
 ]);
 
 export function hasBadge(save, id) {
@@ -465,7 +468,8 @@ export const REWARDS = Object.freeze({
   clearBonus: { forest: 40, ice: 60, volcano: 90, sky: 120, genesis: 180 },
   starBonus: 15,
   firstClearBonus: 30,
-  parTime: { forest: 120, ice: 180, volcano: 240, sky: 300, genesis: 360 },
+  // 7.0：加入遭遇战后各关时长上限整体延长 60 秒（与 Levels.js parTime 保持一致）
+  parTime: { forest: 180, ice: 240, volcano: 300, sky: 360, genesis: 420 },
 });
 
 /**
@@ -509,9 +513,6 @@ export function computeVictoryRewards(save, result = {}) {
   const volcanoDone = levelId === 'volcano' ? true : isLevelCleared(save, 'volcano');
   const skyDone = levelId === 'sky' ? true : isLevelCleared(save, 'sky');
   if (forestDone && iceDone && volcanoDone && skyDone) award('four_forces');
-  // 四位伙伴分别在通关森林 / 冰洞 / 火山 / 天空后加入；四界皆通即「伙伴同行」
-  const companionsAll = [forestDone, iceDone, volcanoDone, skyDone].every(Boolean);
-  if (companionsAll) award('all_companions');
   if (levelId === 'genesis') award('genesis_clear');
 
   const next = nextLevelId(levelId);
