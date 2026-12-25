@@ -576,3 +576,67 @@
 - `package.json` `6.1.0`；`<title>`「Dino Adventure · 清爽视野」；meta 描述更新为 6.1；首页徽章「6.1 · 清爽视野」。
 - 测试：`tests/smoke.mjs` 仍为 **423 项**；8i 中「桌面对话阶段」与「手机 568×320 对话阶段」2 项按字幕条口径重写（含 `boxH / boxBottomGap / tipHidden` 与不重叠断言），其余 421 项不动。
 - 验收：本地连续三轮 423 / 423，线上回归全绿（详见 `docs/6.1/QA_REPORT.md`、`docs/6.1/DELIVERY_REPORT.md`）。
+
+---
+
+## 21. 7.0「纯战斗版」增补（2026-12-25）
+
+> 定位调整：在 6.x 的「剧情 + 伙伴 + 战斗」基础上做减法与聚焦——**取消伙伴与全部剧情，完全就是战斗**；同时通过遭遇战延长关卡、用统一数值总闸（`Balance.js`）保证难度递进且不崩坏。旧系统代码保留在仓库中，统一由 `COMBAT_ONLY = true` 在 `Game / GameUI` 入口短路。
+
+### 21.1 产品取舍（移除清单）
+
+| 移除项 | 7.0 行为 | 实现方式 |
+| --- | --- | --- |
+| 伙伴出战 / 助力 | 不出战、不治疗 / 护盾 / 余烬援护、无伙伴弹与伙伴计时 | `_syncCompanions / _aidList / applyParty / _updateCompanions / _updateCompanionBolts` 等在 `COMBAT_ONLY` 下短路；`_startFreshRun` 固定 `maxJumps = MAX_JUMPS = 2`、`activeCompanions = []` |
+| 三段跳 | 跳跃上限固定 2（键盘 `Space` / `W` / `↑` 与触屏跳跃一致） | `MAX_JUMPS = 2`；`_refreshMaxJumps()` 在 `COMBAT_ONLY` 下直接返回 |
+| 途中相遇点 | 无相遇点、无相遇对话、无同行 guest | `_updateEncounter / _joinGuest` 短路；`snapshot.guests` 恒为空、`encounter` 恒为 `null` |
+| 开场动画 / 故事简介 | 不播放、不弹窗、无故事按钮、无重播入口 | `startCinematic()` 返回 `false` 并置 `openingSeen = true`；`GameUI` 跳过 `openStory`；设置移除 `#btn-replay-cinematic` |
+| 所有对话（世界旁白 / 区域见闻 / 守护者初醒 / 执念 / 和解 / 伙伴 / 结局） | 无任何台词、无对话框、无对话阶段 | `queueDialog()` 返回 `false`、`flushDialogues()` 返回空、`startDialog()` 返回 `false`、`isDialoguePhase()` 恒为 `false`；`_onBossWake / _onBossPhase2 / _onBossDefeated` 不再入队对话 |
+| 结局画面 | 终章通关直接进入结算（`endingSeen = true`），无「继续冒险」按钮 | `showEnding()` 在 `COMBAT_ONLY` 下直接返回；`_triggerVictory` 不再等待结局流程 |
+| 手册伙伴 / 故事页签 | 手册仅「世界地图 / 关卡选择 / 进化 / 收藏」4 页签 | `GameUI._advTab` 白名单与页签 DOM 精简 |
+| 结算伙伴卡 / 伙伴文案 | 隐藏并清空 `#result-companion`；终章 / 地图文案改为独自迎战三阶段枯寂 | `showResult` 与 `Progression` 文案 7.0 口径 |
+| 旧存档伙伴 / 对话字段 | 加载与开局时清空 `save.party / save.companions / save.dialogSeen` | `_syncCompanions()` 在 `COMBAT_ONLY` 分支清理；其余进度 / 钱包 / 进化 / 徽章保留 |
+
+### 21.2 数值与 buff 管理（`src/game/Balance.js`，单一事实源）
+
+- **关卡曲线** `LEVEL_HP_MUL`：forest 1.00 / ice 1.15 / volcano 1.30 / sky 1.45 / genesis 1.60（逐关 +15%，严格递增）。
+- **试炼倍率** `TRIAL_HP_STEP = 0.15`、`MAX_TRIAL_TIER = 5`：`trialHpMul(tier) = 1 + 0.15 × clamp(tier, 0, 5)`（1.00 → 1.75；原 6.x 为 +25%/级、最高 2.25，本次下调以保证与关卡曲线相乘不越界）；奖励倍率仍由 `Progression.tierRewardMul` 管理（+30%/级，最高 +150%，只影响金币）。
+- **总倍率** `enemyHpMul(levelId, tier) = min(3.0, round2(levelHpMul × trialHpMul))`，`MAX_TOTAL_HP_MUL = 3.0`。
+- **硬上限**：`MAX_BOSS_HP = 120`、`MAX_ELITE_HP = 24`、`MAX_MOB_HP = 20`；`scaleEnemyHp(baseHp, mul, { elite, boss }) = max(1, min(cap, round(base × mul × (elite ? 2.2 : 1))))` —— 关卡初始敌人、Boss、遭遇战敌人全部经此函数，任何组合都不得越界。
+- **精英** `ELITE = { hpMul: 2.2, speedMul: 1.12, cooldownMul: 0.86, dropMul: 3 }`：只在 `CombatWaves` 最后一带出现，不随机、不叠加；极限点终章试炼 Lv.5 精英「回响」4 × 2.80 × 2.2 = 24.64 → 夹到 24。
+- **遭遇战参数** `ARENA = { telegraph: 0.9, gap: 0.8, clearHeal: 1, clearCoinsBase: 6, clearCoinsPerLevel: 2, lockMargin: 0 }`；突破金币 `6 + 2 × 关卡序号`（6 / 8 / 10 / 12 / 14）。
+- **玩家侧上限** `PLAYER_CAP = { maxHpCap: 7, fireDamageCap: 4, dashCooldownMin: 0.67, attackDamage: 2 }`：只来自进化与金币升级（`Progression.getPlayerMods`），不再有伙伴额外增益；`MAX_JUMPS = 2`。
+- **不变量自检** `checkBalanceInvariants()`：曲线递增 / Lv.0 等于曲线 / 每级总倍率 ≤ 3.0 / Boss ≤ 120 / 试炼封顶 / 越界输入被夹到 120·24·20 / 遭遇战金币递增；`Game.debug.balance()` 实时返回 `invariants`（空数组即通过）。
+
+五关 × 试炼 Lv.0–Lv.5 的倍率与 Boss 生命：
+
+| 关卡（基础 Boss） | Lv.0 | Lv.1 | Lv.2 | Lv.3 | Lv.4 | Lv.5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 微光森林（18） | ×1.00 · 18 | ×1.15 · 21 | ×1.30 · 23 | ×1.45 · 26 | ×1.60 · 29 | ×1.75 · 32 |
+| 冰雪洞穴（24） | ×1.15 · 28 | ×1.32 · 32 | ×1.50 · 36 | ×1.67 · 40 | ×1.84 · 44 | ×2.01 · 48 |
+| 远古火山（34） | ×1.30 · 44 | ×1.50 · 51 | ×1.69 · 57 | ×1.89 · 64 | ×2.08 · 71 | ×2.28 · 78 |
+| 苍穹之境（36） | ×1.45 · 52 | ×1.67 · 60 | ×1.89 · 68 | ×2.10 · 76 | ×2.32 · 84 | ×2.54 · 91 |
+| 生命源境（40） | ×1.60 · 64 | ×1.84 · 74 | ×2.08 · 83 | ×2.32 · 93 | ×2.56 · 102 | ×2.80 · 112 |
+
+### 21.3 遭遇战（`src/game/CombatWaves.js` + `Game.js`）
+
+- 五关共 **14 场 / 28 波 / 64 敌 / 6 精英**：森林 2 场（4 波 / 10 敌 / 1 精英）、冰雪 3 场（6 / 14 / 2）、火山 3 场（6 / 13 / 1）、天空 3 场（6 / 13 / 1）、终章 3 场（6 / 14 / 1）。
+- 流程：越过 `triggerX` → 0.9s 来袭预警（不刷怪、封锁线已生效、HUD 徽章脉冲 + toast）→ 第 1 波（2–3 只，`hp = scaleEnemyHp(spec.hp, enemyHpMul)`，`id = arenaId_w0_i`）→ 清空后 0.8s 间隔 → 第 2 波（2–3 只，精英压轴）→ 清空后 0.8s 结算突破（金币 + 回血 +1 + toast + 存档）。
+- 封锁线：`limit = lockX − ARENA.lockMargin − dino.width`，玩家 `x > limit` 时夹回并清零正向 `vx`；`Renderer` 绘制金色渐变光墙（38px 宽 + 2px 亮芯 + 脉冲竖条）。
+- 状态机：`idle → telegraph（0.9s）→ active（waveIndex 0 / 1，timer 0.8s 间隔）→ cleared`；`_activeArena()` 只在 `telegraph / active` 中查找；预警结束与 `_spawnArenaWave` 开头都会把状态置为 `active`（修复重复刷波）。
+- 存档：`run.arenas` 记录已突破场次（`_syncRun` 写入、`SaveSystem.sanitizeRun` 按本关合法 id 清洗）；读档 `_initArenas` 时 `run.arenas` 与「检查点 `cp.x ≥ lockX`」共同决定已突破场次，不会重复触发。
+- 关卡限时 `parTime` 调整为 **180 / 240 / 300 / 360 / 420 秒**（03:00 → 07:00），结算星级「限时 mm:ss 内」随之更新。
+
+### 21.4 体验与界面
+
+- HUD：`#hud-arena` 徽章（预警脉冲 / 波次进度 / 剩余敌数 / 间隔态）；试炼徽章 `#hud-trial` 提示「敌人与守护者生命 ×N，通关奖励 +M%」。
+- 手册：4 页签；关卡卡保留试炼信息（已通关次数、当前试炼 Lv、敌人生命倍率、通关奖励加成）。
+- 首页：Logo 副标题「小恐龙的大冒险 · 纯战斗版」/ `COMBAT ONLY — A Tiny Dinosaur, A Big Adventure.`；版本徽章「7.0 · 纯战斗版」。
+- 帮助 / 设置：7.0 口径文案（遭遇战 / 精英 / 突破回血 / 试炼 +15%/级 / 上限 3.0 · Boss 120 · Lv.5 封顶）；设置提示「当前版本 7.0 · 纯战斗版」；移除重播开场动画。
+- 结算：无伙伴卡；终章直接结算；失败保留本次金币并入钱包。
+- 保留 6.x 的枯寂三阶段 Boss、连击 / 顿帧 / 冲击波 / Boss 破绽、手机全屏与触屏适配、金币经济与进化升级。
+
+### 21.5 测试与验收
+
+- `tests/smoke.mjs` 重写为 7.0 版 **331 项 / 10 节**（详见 `docs/7.0/DELIVERY_REPORT.md` §六）：数值不变量、五关矩阵逐只核对、遭遇战全流程、枯寂 64 → 42 → 21 三阶段、试炼、暂停 / 静音 / 失败 / 重置、损坏存档与 6.x 旧存档兼容、手机触控（二段跳上限 2）、运行期错误为零。
+- 本地连续三轮全绿；线上回归见 `docs/7.0/DELIVERY_REPORT.md`。
