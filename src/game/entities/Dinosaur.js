@@ -160,6 +160,8 @@ export class Dinosaur {
    */
   update(dt, input, game) {
     const control = Boolean(input) && !this.victoryPose && game.state === 'playing';
+    // 6.2：对话阶段（统一状态机 dialogue）——敌人停手时玩家也不能出手
+    const storyLock = Boolean(game.isDialoguePhase && game.isDialoguePhase());
     const mods = game.mods || {};
     this.evo = Math.max(1, Math.min(3, Math.round(Number(mods.evo) || 1)));
 
@@ -187,10 +189,25 @@ export class Dinosaur {
 
     // ---------- 输入（仅可操控时）
     if (control) {
+      // 6.2：对话阶段吞掉攻击类按键边沿并清掉挥到一半的横扫 / 冲刺 / 吐息，避免对话里无风险消耗敌人或结束后误触；
+      // 仍保留走位与跳跃（玩家可以在剧情里自由移动）。
+      if (storyLock) {
+        input.consumePressed('attack');
+        input.consumePressed('fire');
+        input.consumePressed('dash');
+        input.consumePressed('shield');
+        this.attackTimer = 0;
+        this.breathTimer = 0;
+        if (this.dashTimer > 0) {
+          this.dashTimer = 0;
+          this.vx = 0;
+        }
+      }
       const left = input.isDown('left');
       const right = input.isDown('right');
       const move = (right ? 1 : 0) - (left ? 1 : 0);
       const canAct = this.hurtTimer <= 0;
+      const canStrike = canAct && !storyLock;
 
       // 水平移动
       if (this.dashTimer <= 0) {
@@ -243,7 +260,7 @@ export class Dinosaur {
       }
 
       // 能量护盾（进化 Lv.3 解锁）：吸收一次伤害
-      if (input.consumePressed('shield') && canAct && this.shieldCooldown <= 0 && mods.shield) {
+      if (input.consumePressed('shield') && canStrike && this.shieldCooldown <= 0 && mods.shield) {
         this.shieldTimer = mods.shieldDuration || 3;
         this.shieldCooldown = mods.shieldCooldown || 12;
         this.shieldFlash = 0.25;
@@ -251,7 +268,7 @@ export class Dinosaur {
       }
 
       // 冲刺
-      if (input.consumePressed('dash') && canAct && this.dashTimer <= 0 && this.dashCooldown <= 0) {
+      if (input.consumePressed('dash') && canStrike && this.dashTimer <= 0 && this.dashCooldown <= 0) {
         this.dashTimer = PLAYER.dashTime;
         this.dashCooldown = mods.dashCooldown ?? PLAYER.dashCooldown;
         this.dashDir = this.facing;
@@ -265,14 +282,14 @@ export class Dinosaur {
       }
 
       // 普通攻击（尾巴横扫）
-      if (input.consumePressed('attack') && canAct && this.attackCooldown <= 0 && this.attackTimer <= 0) {
+      if (input.consumePressed('attack') && canStrike && this.attackCooldown <= 0 && this.attackTimer <= 0) {
         this.attackTimer = PLAYER.attackTime;
         this.attackCooldown = PLAYER.attackCooldown;
         game.onMeleeStart(this);
       }
 
       // 火焰吐息
-      if (input.consumePressed('fire') && canAct && this.fireCooldown <= 0 && this.dashTimer <= 0) {
+      if (input.consumePressed('fire') && canStrike && this.fireCooldown <= 0 && this.dashTimer <= 0) {
         this.fireCooldown = PLAYER.fireCooldown;
         this.breathTimer = 0.24;
         game.onFireBreath(this);

@@ -63,7 +63,6 @@ import {
   drawGenesisGate,
   drawGenesisTerrain,
 } from './levels/GenesisLevel.js';
-import { drawCompanion, COMPANION_SLOTS } from './Companions.js';
 import { drawDino } from './entities/Dinosaur.js';
 import { drawCoin, drawFruit } from './entities/Collectible.js';
 import { drawCinematic } from './Cinematic.js';
@@ -338,76 +337,31 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 6b) 同行的伙伴：已出战伙伴（activeCompanions）+ 6.0 本关相遇的同行伙伴（guestCompanions）都会跟在豆豆身边
-    //     （地面伙伴站在脚下地面，云云在上方飞行）；出战上限为 2 只（save.party），画面更清爽。
-    const followerIds = [];
-    for (const id of g.activeCompanions || []) if (!followerIds.includes(id)) followerIds.push(id);
-    for (const id of g.guestCompanions || []) if (!followerIds.includes(id)) followerIds.push(id);
-    if (followerIds.length && g.dino) {
-      const d = g.dino;
-      const dir = d.facing >= 0 ? 1 : -1;
-      const footX = d.x + d.width / 2;
-      const footY = d.y + d.height;
-      for (const id of followerIds) {
-        const slot = COMPANION_SLOTS[id];
-        if (!slot) continue;
-        const px = footX + slot.dx * dir;
-        let py;
-        if (slot.fly) {
-          py = footY + slot.dy;
-        } else {
-          const surf = this._surfaceBelow(level, px, footY + 2);
-          py = surf !== null && surf - footY < 240 ? surf : footY;
-        }
-        drawCompanion(ctx, id, px, py, time, dir, 2, { fly: slot.fly, phase: slot.phase });
-      }
-    }
-
-    // 6c) 6.0 在关卡途中等待相遇的伙伴：脚下柔和光圈 + 头顶跳动的「!」提示，走近即触发相遇对话
+    // 6.1 清爽视野：伙伴不再在战场上跟绘制（不再遮挡豆豆与弹幕）。
+    //     已出战的伙伴 / 本关同行伙伴的助力照常生效，触发时用飘字与粒子反馈；
+    //     角色形象改为只在手册、对话头像（字幕已不显示头像）、结算与结局里出现。
+    // 6c) 6.0 在关卡途中等待相遇的伙伴：只在相遇点画一枚很轻的小光点（约 12px），走近即触发相遇对话
     const enc = g.encounter;
     if (enc && (enc.state === 'waiting' || enc.state === 'talking') && level.id !== 'genesis') {
       const ex = enc.x;
-      const ey = WORLD.groundY;
-      const slot = COMPANION_SLOTS[enc.companionId] || { fly: false, phase: 0 };
+      const ey = WORLD.groundY - 30 + Math.sin(time * 2.4) * 3;
       const pulse = 0.5 + 0.5 * Math.sin(time * 3.2);
-      // 光圈
       ctx.save();
-      ctx.globalAlpha = enc.state === 'waiting' ? 0.35 + 0.25 * pulse : 0.2;
-      const ring = ctx.createRadialGradient(ex, ey - 6, 2, ex, ey - 6, 46 + pulse * 6);
-      ring.addColorStop(0, 'rgba(255,240,170,0.55)');
-      ring.addColorStop(1, 'rgba(255,240,170,0)');
-      ctx.fillStyle = ring;
+      ctx.globalAlpha = enc.state === 'waiting' ? 0.55 + 0.35 * pulse : 0.22;
+      const glow = ctx.createRadialGradient(ex, ey, 0, ex, ey, 11 + pulse * 3);
+      glow.addColorStop(0, 'rgba(255,246,196,0.92)');
+      glow.addColorStop(0.5, 'rgba(255,226,122,0.32)');
+      glow.addColorStop(1, 'rgba(255,226,122,0)');
+      ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.ellipse(ex, ey, 44 + pulse * 6, 12 + pulse * 2, 0, 0, TAU);
+      ctx.arc(ex, ey, 12 + pulse * 3, 0, TAU);
       ctx.fill();
-      ctx.globalAlpha = 0.7;
-      ctx.strokeStyle = '#fff1a8';
-      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = '#fff7cf';
       ctx.beginPath();
-      ctx.ellipse(ex, ey, 26 + pulse * 5, 8 + pulse * 1.5, 0, 0, TAU);
-      ctx.stroke();
+      ctx.arc(ex, ey, 2, 0, TAU);
+      ctx.fill();
       ctx.restore();
-      // 伙伴本体（面向豆豆）
-      const facing = g.dino && g.dino.centerX > ex ? 1 : -1;
-      drawCompanion(ctx, enc.companionId, ex, ey, time, facing, 2, { fly: slot.fly, phase: slot.phase });
-      // 头顶「!」提示气泡
-      if (enc.state === 'waiting') {
-        const by = ey - (slot.fly ? 86 : 58) + Math.sin(time * 4.2) * 4;
-        ctx.save();
-        ctx.fillStyle = 'rgba(20,28,40,0.72)';
-        ctx.beginPath();
-        ctx.arc(ex, by, 13, 0, TAU);
-        ctx.fill();
-        ctx.strokeStyle = '#ffe27a';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.fillStyle = '#ffe27a';
-        ctx.font = 'bold 17px "Microsoft YaHei", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('!', ex, by + 1);
-        ctx.restore();
-      }
     }
 
     // 7) 主角

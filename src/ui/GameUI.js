@@ -116,7 +116,7 @@ export class GameUI {
       'result-companion', 'ending-epilogue',
       'dialog', 'dialog-box', 'dialog-name', 'dialog-role', 'dialog-text', 'dialog-progress',
       'dialog-next', 'dialog-avatar', 'dialog-glyph', 'dialog-avatar-wrap',
-      'dialog-phase', 'dialog-skip', 'hud-trial', 'hud-trial-text', 'hud-combo', 'hud-combo-count', 'hud-combo-fill',
+      'dialog-skip', 'hud-trial', 'hud-trial-text', 'hud-combo', 'hud-combo-count', 'hud-combo-fill',
       'btn-fullscreen', 'btn-rotate-fullscreen', 'rotate-status',
       'overlay-adventure', 'adv-title', 'adv-kicker', 'adv-wallet', 'adv-evo-chip', 'adv-body',
       'overlay-help', 'overlay-settings', 'overlay-confirm', 'btn-confirm-reset',
@@ -243,7 +243,6 @@ export class GameUI {
       btnRotateContinue: this._els['btn-rotate-continue'],
       btnRotateFullscreen: this._els['btn-rotate-fullscreen'],
       rotateStatus: this._els['rotate-status'],
-      dialogPhase: this._els['dialog-phase'],
       dialogSkip: this._els['dialog-skip'],
       hudTrial: this._els['hud-trial'],
       hudTrialText: this._els['hud-trial-text'],
@@ -262,6 +261,8 @@ export class GameUI {
     this._advTab = 'map';
     this._evoRaf = null;
     this._evoRitualTimer = null;
+    this._compRaf = null; // 6.2：伙伴展示区待机动画
+    this._advCompanionId = null; // 6.2：当前展示的伙伴
     this._resultNextLevel = null;
     this.skillState = {};
     this._cache = {};
@@ -696,8 +697,9 @@ export class GameUI {
       }
     }
 
-    // Boss 血条
+    // Boss 血条（6.2：Boss 交战时给 HUD 挂上 has-boss，隐藏底部键位提示等次要信息）
     els.hudCenter?.classList.toggle('has-boss', Boolean(info.boss));
+    els.hud?.classList.toggle('has-boss', Boolean(info.boss));
     if (info.boss) {
       if (cache.bossVisible !== true) {
         cache.bossVisible = true;
@@ -763,10 +765,11 @@ export class GameUI {
     }
 
     // 6.0 对话阶段提示（剧情对话播放中：敌人 / 机关停手，计时暂停）
+    // 6.1：对话阶段仍冻结战斗并给舞台 / HUD 加 is-dialog-phase（连击条隐藏、技能栏变暗），
+    //     但不再显示「对话阶段 · 敌人停手」徽章——对话框本身就是贴底单行字幕，不占视野。
     const dialogPhase = Boolean(info.dialogPhase);
     if (cache.dialogPhase !== dialogPhase) {
       cache.dialogPhase = dialogPhase;
-      els.dialogPhase?.classList.toggle('hidden', !dialogPhase);
       els.hud?.classList.toggle('is-dialog-phase', dialogPhase);
       els.stage?.classList.toggle('is-dialog-phase', dialogPhase);
     }
@@ -856,11 +859,11 @@ export class GameUI {
     if (this.els.dialogText) this.els.dialogText.textContent = info.text || '';
     if (this.els.dialogProgress) this.els.dialogProgress.textContent = `${(info.index ?? 0) + 1} / ${info.total ?? 1}`;
     if (this.els.dialogNext) this.els.dialogNext.textContent = (info.index ?? 0) < (info.total ?? 1) - 1 ? '继续 ▸' : '好的 ✓';
-    // 6.0：处于「对话阶段」的对话（剧情 / 相遇 / 守护者）显示「对话阶段 · 敌人停手」提示与「跳过本段」按钮；
-    // 区域见闻（lore，自动播放）与瞬时鼓励台词不冻结战斗，不显示提示与跳过按钮
+    // 6.0 / 6.1：处于「对话阶段」的对话（剧情 / 相遇 / 守护者）显示「跳过本段」小按钮；
+    // 区域见闻（lore，自动播放）与瞬时鼓励台词不冻结战斗，不显示跳过按钮；字幕显示时隐藏底部键位提示
     const storyPhase = info.phase !== undefined ? Boolean(info.phase) : !info.transient;
-    this.els.dialogPhase?.classList.toggle('hidden', !storyPhase);
     this.els.dialogSkip?.classList.toggle('hidden', !storyPhase);
+    this.els.hud?.classList.add('has-dialog');
     box.classList.remove('is-in');
     void box.offsetWidth;
     box.classList.add('is-in');
@@ -873,8 +876,8 @@ export class GameUI {
     wrap.classList.add('hidden');
     delete wrap.dataset.dialogId;
     delete wrap.dataset.speaker;
-    this.els.dialogPhase?.classList.add('hidden');
     this.els.dialogSkip?.classList.add('hidden');
+    this.els.hud?.classList.remove('has-dialog');
     if (this.els.dialogName) this.els.dialogName.textContent = '';
     if (this.els.dialogText) this.els.dialogText.textContent = '';
     if (this.els.dialogProgress) this.els.dialogProgress.textContent = '';
@@ -1545,8 +1548,13 @@ export class GameUI {
     else if (tab === 'companions') this.els.advBody.innerHTML = this._advCompanionsHtml();
     else if (tab === 'story') this.els.advBody.innerHTML = this._advStoryHtml();
     else this.els.advBody.innerHTML = this._advMapHtml();
-    if (tab === 'evo') this._startEvoPreview();
-    else this._stopEvoPreview();
+    if (tab === 'evo') {
+      this._stopCompanionPreview();
+      this._startEvoPreview();
+    } else {
+      this._stopEvoPreview();
+      if (tab === 'companions') this._startCompanionPreview();
+    }
   }
 
   _advMapHtml() {
@@ -1762,6 +1770,9 @@ export class GameUI {
     const joined = list.filter((c) => c.joined).length;
     const party = getParty(save);
     const partySet = new Set(party);
+    // 6.2 伙伴展示区：默认展示当前同行的第一位伙伴；也可点下方按钮切换
+    const focus = list.find((c) => c.id === this._advCompanionId) || list.find((c) => c.joined && partySet.has(c.id)) || list.find((c) => c.joined) || list[0];
+    this._advCompanionId = focus ? focus.id : null;
     const cards = list
       .map((c) => {
         const inParty = partySet.has(c.id);
@@ -1795,6 +1806,7 @@ export class GameUI {
     const names = partyNames(party);
     return `
       <div class="companions-summary"><span class="unlock-badge">伙伴同行</span><div class="companions-summary-body"><strong>${joined} / ${list.length}</strong> 位伙伴已相遇 · 同行 <strong>${party.length} / ${PARTY_LIMIT}</strong>（${names || '暂无'}）<span>每次出发最多带 ${PARTY_LIMIT} 位伙伴同行；她们会在每个世界跟随、对话，并在终章「生命源境」中给予助力。</span></div></div>
+      ${this._companionShowcaseHtml(focus, list, partySet)}
       <div class="companions-grid">${cards}</div>
       <p class="adv-foot">每个世界（终章除外）的途中都有一位还没加入的伙伴在等你：走近它、聊完天，它会作为「同行伙伴」陪你走完这一关并提供助力，通关后正式加入队伍。通关微光森林、冰雪洞穴、远古火山、苍穹之境后，苔苔、霜霜、焰焰、云云会依次加入并自动安排同行；与云云同行时豆豆可三段跳。在「伙伴」页可随时更换同行的至多两只伙伴，伙伴的故事与对话可在「故事」页回看。</p>
     `;
@@ -1899,6 +1911,107 @@ export class GameUI {
       window.clearTimeout(this._evoRitualTimer);
       this._evoRitualTimer = null;
     }
+    this._stopCompanionPreview();
+  }
+
+  // ---------- 6.2 伙伴展示区：立绘 + 待机动画 + 默契等级 + 日常台词 ----------
+
+  /** 默契等级：由「与这位伙伴一起经历过的剧情对话」数量成长（1~5 级，每 3 段升 1 级）。 */
+  _companionBond(save, id) {
+    const seen = Array.isArray(save?.dialogSeen) ? save.dialogSeen : [];
+    let talked = 0;
+    try {
+      talked = listDialogues().filter((d) => Array.isArray(d?.lines) && seen.includes(d.id) && d.lines.some((l) => l.who === id)).length;
+    } catch {
+      talked = 0;
+    }
+    const level = Math.min(5, 1 + Math.floor(talked / 3));
+    const tiers = ['初见', '熟络', '信赖', '默契', '心意相通'];
+    return { level, talked, cap: 5, text: tiers[level - 1], next: level >= 5 ? 0 : 3 - (talked % 3) };
+  }
+
+  _companionShowcaseHtml(c, list, partySet) {
+    if (!c) return '';
+    const bond = this._companionBond(this.save, c.id);
+    const daily = Array.isArray(c.daily) && c.daily.length ? c.daily[(new Date().getDate() + c.id.length) % c.daily.length] : c.quote;
+    const inParty = partySet.has(c.id);
+    const aidMeta = c.aid.key === 'jump' ? '常驻' : `冷却 ${c.aid.cooldown} 秒`;
+    const enc = getEncounterByCompanion(c.id);
+    const encWorld = enc ? getWorldByLevel(enc.worldId) : null;
+    const status = !c.joined ? '尚未相遇' : inParty ? '同行中' : '待命中';
+    const picker = list
+      .map(
+        (x) =>
+          `<button class="companion-pick ${x.id === c.id ? 'is-active' : ''} ${x.joined ? '' : 'is-off'}" data-adv-action="select-companion" data-companion="${x.id}" type="button" aria-pressed="${x.id === c.id}" style="--c:${x.color}"><span class="companion-pick-dot" aria-hidden="true"></span>${x.joined ? x.name : '？？？'}</button>`
+      )
+      .join('');
+    const pips = Array.from({ length: bond.cap }, (_, i) => `<i class="${i < bond.level ? 'is-on' : ''}"></i>`).join('');
+    return `
+      <section class="companion-showcase" data-companion="${c.id}" style="--c:${c.color};--c-glow:${c.glow}" aria-label="伙伴展示区">
+        <div class="companion-stage">
+          <span class="companion-stage-ring" aria-hidden="true"></span>
+          <canvas id="companion-preview" width="360" height="260" aria-label="${c.name}的伙伴展示"></canvas>
+          <span class="companion-stage-name">${c.joined ? c.name : '？？？'} <small>${c.joined ? c.en : '尚未相遇'}</small></span>
+        </div>
+        <div class="companion-profile">
+          <div class="companion-profile-head">
+            <div><strong>${c.joined ? c.name : '尚未相遇的伙伴'}</strong><span>${c.joined ? `${c.title} · ${c.force}` : `${encWorld?.name || '旅途'}的途中等着你`}</span></div>
+            <span class="companion-status ${c.joined ? (inParty ? 'is-party' : '') : 'is-off'}">${status}</span>
+          </div>
+          <div class="companion-bond"><span>默契 Lv.${bond.level} · ${bond.text}</span><div class="companion-bond-pips" aria-hidden="true">${pips}</div><em>${bond.next ? `再一起经历 ${bond.next} 段对话就能更亲近` : '已经心意相通'}</em></div>
+          <p class="companion-daily">“${c.joined ? daily : '走近它、和它说说话，也许就会多一位一起看世界的伙伴。'}”</p>
+          <p class="companion-intro">${c.joined ? c.desc : encWorld ? `它正在「${encWorld.name}」的途中等着你——走近那枚金色微光，就能遇见它。` : '在旅途中与它相遇之后，它会愿意陪你一起走向生命的源头。'}</p>
+          <div class="companion-profile-aid"><b>${c.aid.name}</b><span>${c.joined ? `${c.force} · ${aidMeta}` : '相遇并同行后解锁'}</span><p>${c.aid.desc}</p></div>
+          <div class="companion-picker" role="group" aria-label="选择要展示的伙伴">${picker}</div>
+        </div>
+      </section>`;
+  }
+
+  _startCompanionPreview() {
+    this._stopCompanionPreview();
+    const canvas = document.getElementById('companion-preview');
+    if (!canvas) return;
+    const id = this._advCompanionId || 'moss';
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const t0 = performance.now();
+    const draw = () => {
+      if (this.els.overlayAdventure.classList.contains('hidden') || this._advTab !== 'companions' || !document.getElementById('companion-preview')) {
+        this._compRaf = null;
+        return;
+      }
+      const t = (performance.now() - t0) / 1000;
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      // 地面投影
+      ctx.fillStyle = 'rgba(6, 22, 34, 0.26)';
+      ctx.beginPath();
+      ctx.ellipse(w / 2, h - 34, 86, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // 围绕伙伴缓缓漂浮的光点，让待机画面更有生命力
+      for (let i = 0; i < 6; i += 1) {
+        const a = t * 0.5 + i * 1.05;
+        const px = w / 2 + Math.cos(a) * (72 + i * 7);
+        const py = h / 2 + Math.sin(a * 1.3) * 46 - 6;
+        ctx.globalAlpha = 0.18 + 0.16 * (0.5 + 0.5 * Math.sin(t * 2 + i));
+        ctx.fillStyle = '#fff6c4';
+        ctx.beginPath();
+        ctx.arc(px, py, 2.4 + (i % 2), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCompanion(ctx, id, w / 2, h - 46, t, 1, 6, { fly: id === 'aeri', phase: 0.4 });
+      this._compRaf = requestAnimationFrame(draw);
+    };
+    draw();
+  }
+
+  _stopCompanionPreview() {
+    if (this._compRaf) {
+      cancelAnimationFrame(this._compRaf);
+      this._compRaf = null;
+    }
   }
 
   /** 进化仪式：在进化展示台上播放一段短暂的光爆动画（不阻塞界面与提示）。 */
@@ -1953,6 +2066,16 @@ export class GameUI {
       }
       this._closeModal('adventure');
       this.game.newGame(id);
+      return;
+    }
+    // 6.2：伙伴展示区——切换要展示的伙伴
+    if (action === 'select-companion') {
+      const id = el.dataset.companion;
+      if (id && COMPANIONS.some((c) => c.id === id)) {
+        this._advCompanionId = id;
+        this.audio.click?.();
+        this._renderAdventure();
+      }
       return;
     }
     // 5.0 心声回响：切换某位伙伴的「同行 / 待命」（每次出发最多 2 位同行）

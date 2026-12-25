@@ -155,6 +155,7 @@ export class Game {
     // 5.0 心声回响：对话队列（非阻塞，自动推进；玩家可按 E / 点击对话框继续）
     this.dialog = { queue: [], active: null, index: 0, time: 0, duration: 0 };
     this.bossPhase2Announced = false;
+    this.combatTimer = 0; // 6.2：最近一次战斗行为后的计时（伙伴安全互动判定）
     // 6.0 同行之心：关卡内相遇的同行伙伴（guest）、相遇点、连击与试炼难度
     this.guestCompanions = [];
     this.encounter = null;
@@ -478,6 +479,7 @@ export class Game {
     this.meleeHitIds.clear();
     this.dashHitIds = new Set();
     this.dropCounter = 0;
+    this.combatTimer = 0;
     this.dyingTimer = 0;
     this.victoryTimer = 0;
     this.confettiTimer = 0;
@@ -552,6 +554,42 @@ export class Game {
   isDialoguePhase() {
     const active = this.dialog && this.dialog.active;
     return Boolean(this.state === 'playing' && active && !active.transient && active.category !== 'lore');
+  }
+
+  /**
+   * 6.2「旅途之心」：统一的游戏状态（Gameplay First —— 由状态决定输入权限，而不是各处各自判断）。
+   *   menu / combat（探索与战斗）/ dialogue（剧情对话，世界停手）/ cutscene（开场演出）/ paused / victory / defeat
+   */
+  getGameState() {
+    if (this.cinematic && this.cinematic.active) return 'cutscene';
+    if (this.state === 'menu') return 'menu';
+    if (this.state === 'paused') return 'paused';
+    if (this.state === 'playing') return this.isDialoguePhase() ? 'dialogue' : 'combat';
+    if (this.state === 'dying') return 'defeat';
+    if (this.state === 'victory' || this.state === 'result') return 'victory';
+    return 'transition';
+  }
+
+  /**
+   * 6.2：当前是否允许玩家出手（尾巴横扫 / 冲刺 / 吐息 / 护盾 / 技能按钮）。
+   * 对话阶段敌人与机关全部停手，玩家同样不能出手——堵住「借剧情时间无风险消耗敌人」的漏洞。
+   * 键盘、鼠标、触屏按钮最终都走 InputManager 与 Dinosaur.update，因此只需在这里统一收口。
+   */
+  canPlayerAttack() {
+    if (this.state !== 'playing') return false;
+    if (this.cinematic && this.cinematic.active) return false;
+    return !this.isDialoguePhase();
+  }
+
+  /**
+   * 6.2：豆豆是否正处在「激烈战斗」中（最近 2.5 秒内造成或受到过伤害，或 Boss 正在交战）。
+   * 伙伴的非关键互动（途中相遇、鼓励）会等到脱离战斗后再触发，避免把玩家拽进对话里挨打。
+   */
+  _inHotCombat() {
+    if (this.combatTimer > 0) return true;
+    const list = this.level && this.level.enemies ? this.level.enemies : [];
+    const boss = list.find((e) => e.id === 'boss');
+    return Boolean(boss && boss.alive && boss.state === 'active');
   }
 
   /**
@@ -819,6 +857,8 @@ export class Game {
     const d = this.dino;
     if (!enc || !d || enc.state !== 'waiting') return;
     if (Math.abs(d.centerX - enc.x) > ENCOUNTER_RANGE) return;
+    // 6.2：激烈战斗中不强制触发相遇对话——等豆豆脱离战斗、站到安全处再聊
+    if (this._inHotCombat()) return;
     enc.state = 'talking';
     this.pendingGuest = enc.companionId;
     this.queueDialog(enc.dialogueId);
@@ -1052,6 +1092,9 @@ export class Game {
       }
     }
 
+    // 7b) 6.2：战斗计时衰减（用于伙伴安全互动）
+    if (this.combatTimer > 0) this.combatTimer = Math.max(0, this.combatTimer - dt);
+
     // 8) 收集物、冰晶钥匙、风之羽、检查点、区域、终点
     this._updateCollectibles(dt);
     this._updateCrystals();
@@ -1131,6 +1174,7 @@ export class Game {
 
   _updateMelee() {
     const d = this.dino;
+    if (!this.canPlayerAttack()) return;
     if (d.attackTimer <= 0.04) return;
     const facing = d.facing;
     const hitbox = {
@@ -1152,6 +1196,7 @@ export class Game {
   /** 冲刺冲撞：冲刺途中撞到敌人时造成一次撞击伤害与强反馈（每个敌人每次冲刺只结算一次）。 */
   _updateDashHit() {
     const d = this.dino;
+    if (!this.canPlayerAttack()) return;
     if (d.dashTimer <= 0) return;
     const body = { x: d.x + 2, y: d.y + 2, w: d.width - 4, h: d.height - 4 };
     for (const enemy of this.level.enemies) {
@@ -1201,9 +1246,9 @@ export class Game {
         }
       }
 
-      // 撞敌人
+      // 撞敌人（6.2：对话阶段玩家不能出手，已在空中的弹体也只会穿过，不结算伤害）
       for (const enemy of level.enemies) {
-        if (!enemy.alive) continue;
+        if (!enemy.alive || !this.canPlayerAttack()) continue;
         if (aabb(rect, enemy.getHitRect())) {
           this._explodeFire(p, true);
           this._hitEnemy(enemy, p.damage ?? this.mods?.fireDamage ?? PLAYER.fireDamage, p.dir, 'fire');
@@ -1275,6 +1320,9 @@ export class Game {
   _hitEnemy(enemy, damage, dir, source) {
     if (!enemy.alive) return;
     if (enemy.type === 'boss' && enemy.state === 'sleep') return;
+    // 6.2：对话阶段玩家造成的伤害一律不结算（含剧情开始瞬间已经挥出的横扫 / 冲刺 / 弹体）
+    if (this.isDialoguePhase() && source !== 'debug') return;
+    if (source !== 'debug') this.combatTimer = 2.5;
     const died = enemy.takeDamage(damage, dir);
     const cx = enemy.centerX;
     const cy = enemy.centerY;
@@ -2350,6 +2398,36 @@ export class Game {
     this.addFloatingText(enemy.centerX, enemy.y - 8, '残响弹！', '#d9c8ff', 14);
   }
 
+  /**
+   * 6.2：枯寂终局三阶段转换——阶段间恢复（回复 1 点生命、清掉残留弹幕与侵蚀预警、1.2 秒缓冲无敌）
+   * 加上清晰的阶段反馈（飘字 / 震屏 / 音效 / toast），让玩家知道「它变强了」，也有喘息与调整站位的机会。
+   */
+  onEonBossStage(boss, stage) {
+    this._eonEvent(`stage:${stage}`);
+    const names = { 2: '双影共鸣！', 3: '源核真形 · 归寂降临！' };
+    this.camera.addShake(stage === 3 ? 16 : 12, 0.5);
+    this.audio.barrierBreak?.();
+    this.addFloatingText(boss.centerX, boss.y - 34, names[stage] || '枯寂变强了！', stage === 3 ? '#ffd166' : '#d8c2ff', stage === 3 ? 26 : 22);
+    this.enemyProjectiles = [];
+    if (Array.isArray(this.level.erosions)) this.level.erosions = this.level.erosions.filter((f) => f.state !== 'warn');
+    if (this.hp < this.maxHp) this.hp += 1;
+    if (this.dino) this.dino.invulnTimer = Math.max(this.dino.invulnTimer, 1.2);
+    this.spawnBurst(boss.centerX, boss.y + boss.h / 2, 26, VOID_COLORS, 240, {
+      gravity: -30,
+      lifeMin: 0.3,
+      lifeMax: 0.8,
+      sizeMin: 3,
+      sizeMax: 7,
+      glow: true,
+    });
+    this.ui?.toast(
+      stage === 2 ? '枯寂分出两道回响——双影共鸣！躲开交叉火力，先稳住脚步。' : '源核真形显现！枯寂陷入最后的疯狂，盯紧坠击与侵蚀领域的前摇。',
+      stage === 3 ? 'warn' : 'info',
+      3200
+    );
+    this._updateHud();
+  }
+
   onEonBossTelegraph(boss, attack) {
     const labels = {
       slam: '归寂坠击！',
@@ -2357,6 +2435,7 @@ export class Game {
       strike: '归寂横扫！',
       field: '侵蚀领域！',
     };
+    if ((boss.bossStage || 1) >= 3 && labels[attack]) labels[attack] = `真形·${labels[attack]}`;
     this._eonEvent(`telegraph:${attack}`);
     this.addFloatingText(boss.centerX, boss.y - 22, labels[attack] || '！', attack === 'field' || attack === 'burst' ? '#d8c2ff' : '#ffb08a', 20);
     if (attack === 'burst') this.audio.staticCharge?.();
@@ -2430,8 +2509,9 @@ export class Game {
     this.audio.eonBurst?.();
     this.camera.addShake(5, 0.16);
     const p2 = Boolean(boss.phase2);
-    const count = p2 ? 9 : 7;
-    const spread = p2 ? 0.26 : 0.24;
+    const stage = boss.bossStage || (p2 ? 2 : 1);
+    const count = stage >= 3 ? 11 : p2 ? 9 : 7;
+    const spread = stage >= 3 ? 0.3 : p2 ? 0.26 : 0.24;
     for (let i = 0; i < count; i += 1) {
       const offset = (i - (count - 1) / 2) * spread;
       this.spawnEnemyShard(boss, offset);
@@ -2456,6 +2536,7 @@ export class Game {
     if (d) xs.push(d.centerX);
     xs.push(boss.centerX - 190, boss.centerX + 190);
     if (boss.phase2 && d) xs.push(d.centerX - 110, d.centerX + 110);
+    if ((boss.bossStage || 1) >= 3 && d) xs.push(d.centerX - 190, d.centerX + 190);
     const used = [];
     for (const rawX of xs) {
       const x = clamp(rawX, boss.minX - 120, Math.min(this.worldWidth - 120, boss.maxX + 200));
@@ -2986,6 +3067,7 @@ export class Game {
     if (this.isDialoguePhase()) return false;
     const d = this.dino;
     if (!d || d.isInvulnerable()) return false;
+    this.combatTimer = 2.5;
 
     // 能量护盾（进化 Lv.3）：优先吸收一次伤害，不扣血、不进入受伤硬直
     if (d.shieldTimer > 0) {

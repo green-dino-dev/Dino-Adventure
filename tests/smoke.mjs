@@ -416,7 +416,15 @@ try {
     await page.keyboard.up('ShiftLeft');
     const d2 = await snap(page);
     check('冷却期间再次冲刺无效', d2.player.x - d1.player.x < 12 && d2.player.state !== 'dash', `Δx=${(d2.player.x - d1.player.x).toFixed(1)}`);
-    await page.waitForTimeout(700);
+    // 6.2：冷却走游戏内时钟，机器负载高时帧步进偏慢，固定等 700ms 可能还差一点才归零；改为等待冷却与 HUD 同步就绪
+    try {
+      await waitFn(page, () => {
+        const s = window.__DINO__.debug.snapshot();
+        const el = document.querySelector('#skill-dash .skill-state');
+        return s.player.dashCooldown <= 0.02 && el && el.textContent.trim() === '就绪';
+      }, null, 2500);
+    } catch {}
+    await page.waitForTimeout(40);
     check('冷却结束后 HUD 恢复“就绪”', (await page.locator('#skill-dash .skill-state').textContent()) === '就绪');
     await page.keyboard.down('ShiftLeft');
     await page.waitForTimeout(40);
@@ -618,6 +626,10 @@ try {
     check('Boss 血条出现且名称正确', (await visible(page, '#boss-bar')) && (await text(page, '#boss-name')).includes('苔藓巨像') && (await text(page, '#boss-hp-text')).includes('18'), `${await text(page, '#boss-name')} / ${await text(page, '#boss-hp-text')}`);
     check('Boss 苏醒提示出现', (await text(page, '#toast')).includes('守卫'), await text(page, '#toast'));
     await shot(page, '11-boss-awake.png');
+    // 6.2：Boss 初醒对白属于对话阶段，玩家此时不能出手——先跳过本段对白再开始真实按键反击
+    await page.evaluate(() => { window.__DINO__.debug.flushDialog(); });
+    await waitFn(page, () => !window.__DINO__.isDialoguePhase(), null, 2000);
+    await page.waitForTimeout(60);
 
     // 屏障阻挡
     await place(page, 6800, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
@@ -926,6 +938,10 @@ try {
     const btnCount = await mp.locator('#touch-controls [data-action]').count();
     check('触控按钮包含左右/跳/尾击/冲刺/吐息 6 个', btnCount === 6, `${btnCount} 个`);
     await shot(mp, '20-mobile-landscape.png');
+    // 6.2：开场旁白属于对话阶段（玩家与敌人同样不能出手），先走完开场对白再验证触屏战斗
+    await mp.evaluate(() => window.__DINO__.debug.flushDialog());
+    await waitFn(mp, () => !window.__DINO__.isDialoguePhase(), null, 2000);
+    await mp.waitForTimeout(80);
 
     const cdp = await mctx.newCDPSession(mp);
     const center = async (sel) => {
@@ -1470,7 +1486,12 @@ try {
       await waitFn(ip, () => { const b = window.__DINO__.debug.snapshot().iceBlocks.find((x) => x.id === 'ice_block_2'); return b && b.hp === 1; }, null, 2800);
       halfMelted = true;
     } catch {}
-    await ip.waitForTimeout(750);
+    // 吐息冷却 0.85 秒：原先固定等 750ms 后再按 K，命中检测较快时两次按键间隔不足 0.85 秒，第二次吐息会被冷却吞掉；
+    // 改为等待 fireCooldown 归零（且脱离受伤硬直）后再按键
+    try {
+      await waitFn(ip, () => { const p = window.__DINO__.debug.snapshot().player; return Boolean(p) && p.fireCooldown <= 0.02 && p.state !== 'hurt'; }, null, 2500);
+    } catch {}
+    await ip.waitForTimeout(60);
     await ip.keyboard.press('KeyK');
     let fullyMelted = false;
     try {
@@ -1533,26 +1554,51 @@ try {
     );
     // 6.0：Boss 苏醒时先进入「对话阶段」（Boss 停手先说话），走完初醒对话后再观察招式循环
     await ip.evaluate(() => window.__DINO__.debug.flushDialog());
-    const seenAttacks = new Set();
-    let sawTelegraph = false;
-    let sawBossShard = false;
-    let sawBossStun = false;
-    const observeStart = Date.now();
-    while (Date.now() - observeStart < 10000) {
-      await setHp(ip, 5);
-      const bs = await snap(ip);
-      const b = bs.enemiesAlive.find((e) => e.id === 'boss');
-      if (b) {
-        if (b.telegraph > 0) {
-          sawTelegraph = true;
-          seenAttacks.add(b.attack);
-        }
-        if (b.attack === 'stun' || b.stunned) sawBossStun = true;
-      }
-      if (bs.enemyProjectiles > 0) sawBossShard = true;
-      if (seenAttacks.size >= 3 && sawBossShard && sawBossStun) break;
-      await ip.waitForTimeout(100);
-    }
+    // 2.6：招式观察改为页内 16ms 采样（冰晶弹飞行时间短，原先 100ms 一次的跨进程轮询会漏掉弹幕窗口），
+    // 同时页内每 150ms 把生命补回 5，避免被 Boss 打倒导致观察中断
+    await ip.evaluate(() => {
+      window.__iceBossObs = { attacks: [], telegraph: false, shard: false, stun: false };
+      window.__iceBossTimer = setInterval(() => {
+        try {
+          const s = window.__DINO__.debug.snapshot();
+          const o = window.__iceBossObs;
+          const b = s.enemiesAlive.find((e) => e.id === 'boss');
+          if (b) {
+            if (b.telegraph > 0) {
+              o.telegraph = true;
+              if (!o.attacks.includes(b.attack)) o.attacks.push(b.attack);
+            }
+            if ((b.attack === 'stun' || b.stunned) && !o.stun) o.stun = true;
+          }
+          if (s.enemyProjectiles > 0) o.shard = true;
+        } catch {}
+      }, 16);
+      window.__iceBossHeal = setInterval(() => {
+        try { window.__DINO__.debug.setHp(5); } catch {}
+      }, 150);
+    });
+    try {
+      await waitFn(
+        ip,
+        () => {
+          const o = window.__iceBossObs;
+          return o && ['slam', 'charge', 'volley'].every((k) => o.attacks.includes(k)) && o.shard && o.stun;
+        },
+        null,
+        10000
+      );
+    } catch {}
+    const iceBossObs = await ip.evaluate(() => {
+      clearInterval(window.__iceBossTimer);
+      clearInterval(window.__iceBossHeal);
+      window.__iceBossTimer = null;
+      window.__iceBossHeal = null;
+      return window.__iceBossObs || { attacks: [], telegraph: false, shard: false, stun: false };
+    });
+    const seenAttacks = new Set(iceBossObs.attacks || []);
+    const sawTelegraph = Boolean(iceBossObs.telegraph);
+    const sawBossShard = Boolean(iceBossObs.shard);
+    const sawBossStun = Boolean(iceBossObs.stun);
     check(
       '冰霜巨兽循环使用跳砸 / 冲锋 / 弹幕三种攻击，有清晰前摇、冰晶弹与硬直反击窗口',
       seenAttacks.has('slam') && seenAttacks.has('charge') && seenAttacks.has('volley') && sawTelegraph && sawBossShard && sawBossStun,
@@ -2691,20 +2737,45 @@ try {
     await tp(vp, 760);
     await place(vp, 760, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
     await vp.waitForTimeout(160);
-    const beforeFire = await snap(vp);
+    // 页面内 16ms 采样器（口径同 8f 碧焰弹）：吐息口粒子寿命 0.24~0.54s，Playwright 单次快照极易落在衰减之后；
+    // 火山环境余烬粒子本身会在约 10~30 间起伏，因此基线取发射前 0.5 秒的采样均值、峰值取发射窗口内的最大值
+    await vp.evaluate(() => {
+      window.__frostSample = { baseline: [], max: 0, styles: [], firing: false };
+      window.__frostTimer = setInterval(() => {
+        try {
+          const s = window.__DINO__.debug.snapshot();
+          if (!window.__frostSample.firing) window.__frostSample.baseline.push(s.particles);
+          else {
+            if (s.particles > window.__frostSample.max) window.__frostSample.max = s.particles;
+            for (const st of s.projectileStyles) if (!window.__frostSample.styles.includes(st)) window.__frostSample.styles.push(st);
+          }
+        } catch {}
+      }, 16);
+    });
+    await vp.waitForTimeout(500);
+    await vp.evaluate(() => { window.__frostSample.firing = true; });
     await blur(vp);
     await vp.keyboard.press('KeyK');
     let frostShot = null;
     try {
       await waitFn(vp, () => { const s = window.__DINO__.debug.snapshot(); return s.projectiles >= 1 && s.projectileStyles.includes('frost'); }, null, 600);
-      await vp.waitForTimeout(55);
+      await vp.waitForTimeout(420);
       frostShot = await snap(vp);
     } catch {}
+    const frostSample = await vp.evaluate(() => {
+      clearInterval(window.__frostTimer);
+      window.__frostTimer = null;
+      const fs = window.__frostSample || { baseline: [], max: 0, styles: [] };
+      const base = fs.baseline.length ? fs.baseline.reduce((a, b) => a + b, 0) / fs.baseline.length : 0;
+      return { max: fs.max, baseline: Math.round(base), styles: fs.styles };
+    });
     await shot(vp, '51-volcano-frostbreath.png');
+    const frostStyles = frostSample.styles.length ? frostSample.styles : (frostShot?.projectileStyles || []);
+    const frostPeak = Math.max(frostSample.max, frostShot?.particles || 0);
     check(
       '2.2 进化后吐息特效升级：Lv.3 发射霜焰弹（冰火双色样式）并伴随大量升级粒子',
-      Boolean(frostShot) && frostShot.projectileStyles.includes('frost') && frostShot.particles >= beforeFire.particles + 12,
-      JSON.stringify({ styles: frostShot?.projectileStyles, particles: `${beforeFire.particles}→${frostShot?.particles}` })
+      Boolean(frostShot) && frostShot.projectileStyles.includes('frost') && frostStyles.includes('frost') && frostPeak >= frostSample.baseline + 10,
+      JSON.stringify({ styles: frostStyles, particles: `baseline ${frostSample.baseline}→max ${frostPeak}` })
     );
     try {
       await waitFn(vp, () => window.__DINO__.debug.snapshot().projectiles === 0, null, 1800);
@@ -3063,18 +3134,23 @@ try {
     await place(tp2, 760, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
     await tp2.waitForTimeout(160);
     const tealBefore = await snap(tp2);
-    // 页面内 16ms 采样器：记录发射后的最大粒子数与出现过的弹体样式。吐息口粒子寿命仅 0.18~0.36s，
-    // Playwright 轮询调度抖动时单次快照可能落在粒子衰减之后，导致粒子数增量被低估
+    // 页面内 16ms 采样器：2.6 起与 8e 霜焰弹同口径——发射前 0.5 秒采样取基线均值（火山环境余烬粒子本身在 10~30 间起伏），
+    // 发射后取最大粒子数与出现过的弹体样式；吐息口粒子寿命仅 0.18~0.36s，单次快照容易落在衰减之后
     await tp2.evaluate(() => {
-      window.__tealSample = { maxParticles: 0, styles: [] };
+      window.__tealSample = { baseline: [], maxParticles: 0, styles: [], firing: false };
       window.__tealTimer = setInterval(() => {
         try {
           const s = window.__DINO__.debug.snapshot();
-          if (s.particles > window.__tealSample.maxParticles) window.__tealSample.maxParticles = s.particles;
-          for (const st of s.projectileStyles) if (!window.__tealSample.styles.includes(st)) window.__tealSample.styles.push(st);
+          if (!window.__tealSample.firing) window.__tealSample.baseline.push(s.particles);
+          else {
+            if (s.particles > window.__tealSample.maxParticles) window.__tealSample.maxParticles = s.particles;
+            for (const st of s.projectileStyles) if (!window.__tealSample.styles.includes(st)) window.__tealSample.styles.push(st);
+          }
         } catch {}
       }, 16);
     });
+    await tp2.waitForTimeout(500);
+    await tp2.evaluate(() => { window.__tealSample.firing = true; });
     await blur(tp2);
     await tp2.keyboard.press('KeyK');
     let tealShot = null;
@@ -3087,13 +3163,15 @@ try {
     const tealSample = await tp2.evaluate(() => {
       clearInterval(window.__tealTimer);
       window.__tealTimer = null;
-      return window.__tealSample || { maxParticles: 0, styles: [] };
+      const ts = window.__tealSample || { baseline: [], maxParticles: 0, styles: [] };
+      const base = ts.baseline.length ? ts.baseline.reduce((a, b) => a + b, 0) / ts.baseline.length : 0;
+      return { maxParticles: ts.maxParticles, styles: ts.styles, baseline: Math.round(base) };
     });
     const tealStyles = tealSample.styles.length ? tealSample.styles : (tealShot?.projectileStyles || []);
     check(
       '2.2 进化后吐息特效升级：Lv.2 翼影龙发射碧焰弹（青金双色样式）并带升级粒子',
-      Boolean(tealShot) && tealShot.evo === 2 && tealStyles.includes('teal') && !tealStyles.includes('fire') && tealSample.maxParticles >= tealBefore.particles + 8,
-      JSON.stringify({ evo: tealShot?.evo, styles: tealStyles, particles: `${tealBefore.particles}→max ${tealSample.maxParticles}` })
+      Boolean(tealShot) && tealShot.evo === 2 && tealStyles.includes('teal') && !tealStyles.includes('fire') && tealSample.maxParticles >= tealSample.baseline + 6,
+      JSON.stringify({ evo: tealShot?.evo, styles: tealStyles, particles: `baseline ${tealSample.baseline}→max ${tealSample.maxParticles} (snap ${tealBefore.particles})` })
     );
     await tctx.close();
   });
@@ -4856,23 +4934,29 @@ try {
       const g = window.__DINO__;
       const d = g.debug.dialog();
       const s = g.debug.snapshot();
-      const phase = document.getElementById('dialog-phase');
       const skip = document.getElementById('dialog-skip');
-      const pr = phase.getBoundingClientRect();
       const sr = skip.getBoundingClientRect();
+      const stageEl = document.getElementById('stage');
+      const box = document.getElementById('dialog-box');
+      const br = box.getBoundingClientRect();
+      const stageRect = stageEl.getBoundingClientRect();
+      const tip = document.querySelector('.hud-tip');
       return {
         phase: s.dialogPhase,
         active: d.active ? { id: d.active.id, category: d.active.category, index: d.active.index, total: d.active.total } : null,
         queued: d.queued,
         seen: d.seen,
-        stagePhase: document.getElementById('stage').classList.contains('is-dialog-phase'),
+        stagePhase: stageEl.classList.contains('is-dialog-phase'),
         hudPhase: document.getElementById('hud').classList.contains('is-dialog-phase'),
-        phaseHidden: phase.classList.contains('hidden'),
-        phaseText: phase.textContent.trim(),
+        // 6.1：对话阶段徽章已移除；沿用原字段语义（未处于对话阶段 = true）
+        phaseHidden: !stageEl.classList.contains('is-dialog-phase'),
         skipHidden: skip.classList.contains('hidden'),
         skipVisible: sr.width > 0 && sr.height > 0 && getComputedStyle(skip).display !== 'none',
         dialogHidden: document.getElementById('dialog').classList.contains('hidden'),
         dialogId: document.getElementById('dialog').dataset.dialogId || '',
+        boxH: Math.round(br.height),
+        boxBottomGap: Math.round(stageRect.bottom - br.bottom),
+        tipHidden: Boolean(tip && getComputedStyle(tip).display === 'none'),
         invuln: s.player.invulnTimer,
         trial: s.trialTier,
         mul: s.enemyHpMul,
@@ -4891,9 +4975,9 @@ try {
     await pa.waitForTimeout(260);
     const ph1 = await readPhaseUi();
     check(
-      '6.0 对话阶段：踏入微光森林播放旁白 world_forest 时进入对话阶段——对话框 / 「对话阶段 · 敌人停手」提示 / 「跳过本段」按钮出现，舞台进入 is-dialog-phase，连击条隐藏；首次挑战为标准难度（试炼 Lv.0、敌人生命 ×1、Boss 18 生命）',
-      ph1.phase === true && ph1.active?.id === 'world_forest' && ph1.active?.category === 'story' && ph1.stagePhase === true && ph1.hudPhase === true && ph1.phaseHidden === false && ph1.phaseText.includes('对话阶段') && ph1.phaseText.includes('敌人停手') && ph1.skipHidden === false && ph1.skipVisible === true && ph1.dialogHidden === false && ph1.dialogId === 'world_forest' && ph1.comboHudHidden === true && ph1.trial === 0 && ph1.mul === 1 && ph1.bossHp === 18 && ph1.trialHidden === true,
-      JSON.stringify({ active: ph1.active, stagePhase: ph1.stagePhase, phaseHidden: ph1.phaseHidden, skipVisible: ph1.skipVisible, trial: ph1.trial, mul: ph1.mul, bossHp: ph1.bossHp })
+      '6.1 对话阶段与极简字幕：踏入微光森林播放旁白 world_forest 时进入对话阶段——贴底字幕条出现（单行高度 ≤ 72px、位于舞台底部地面带内、不遮挡角色），「跳过本段」按钮在字幕条右侧，底部键位提示隐藏；舞台进入 is-dialog-phase，连击条隐藏；首次挑战为标准难度（试炼 Lv.0、敌人生命 ×1、Boss 18 生命）',
+      ph1.phase === true && ph1.active?.id === 'world_forest' && ph1.active?.category === 'story' && ph1.stagePhase === true && ph1.hudPhase === true && ph1.skipHidden === false && ph1.skipVisible === true && ph1.dialogHidden === false && ph1.dialogId === 'world_forest' && ph1.boxH <= 72 && ph1.boxBottomGap >= 0 && ph1.boxBottomGap <= 24 && ph1.tipHidden === true && ph1.comboHudHidden === true && ph1.trial === 0 && ph1.mul === 1 && ph1.bossHp === 18 && ph1.trialHidden === true,
+      JSON.stringify({ active: ph1.active, stagePhase: ph1.stagePhase, boxH: ph1.boxH, gap: ph1.boxBottomGap, tipHidden: ph1.tipHidden, skipVisible: ph1.skipVisible, trial: ph1.trial, mul: ph1.mul, bossHp: ph1.bossHp })
     );
     await shot(pa, '80-6.0-dialog-phase.png');
 
@@ -5406,23 +5490,23 @@ try {
       const r = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
       const s = window.__DINO__.debug.snapshot();
       const overlap = (a, b) => Boolean(a && b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1);
-      const dlg = r('#dialog'), skip = r('#dialog-skip'), phaseBadge = r('#dialog-phase'), stats = r('.hud-stats'), center = r('#hud-center'), actions = r('.hud-actions'), skill = r('.skill-hud');
+      const dlg = r('#dialog'), skip = r('#dialog-skip'), stats = r('.hud-stats'), center = r('#hud-center'), actions = r('.hud-actions'), skill = r('.skill-hud'), touchL = r('.touch-left'), touchR = r('.touch-right'), tip = document.querySelector('.hud-tip');
       return {
         phase: s.dialogPhase, active: s.dialog?.id || '', vw: window.innerWidth, vh: window.innerHeight,
-        dlg, skip, phaseBadge, stats, center, actions, skill,
-        ov: { dlgCenter: overlap(dlg, center), dlgActions: overlap(dlg, actions), dlgSkip: overlap(dlg, skip), phaseDlg: overlap(phaseBadge, dlg), phaseSkill: overlap(phaseBadge, skill), phaseActions: overlap(phaseBadge, actions), skipStats: overlap(skip, stats), centerActions: overlap(center, actions), dlgStats: overlap(dlg, stats), dlgSkill: overlap(dlg, skill) },
-        inView: Boolean(dlg && dlg.l >= 0 && dlg.t >= 0 && dlg.r <= window.innerWidth && dlg.b <= window.innerHeight),
-        phaseHidden: document.getElementById('dialog-phase').classList.contains('hidden'),
+        dlg, skip, stats, center, actions, skill, touchL, touchR,
+        ov: { dlgCenter: overlap(dlg, center), dlgActions: overlap(dlg, actions), dlgStats: overlap(dlg, stats), dlgSkill: overlap(dlg, skill), dlgTouchL: overlap(dlg, touchL), dlgTouchR: overlap(dlg, touchR), centerActions: overlap(center, actions) },
+        inView: Boolean(dlg && dlg.l >= 0 && dlg.t >= 0 && dlg.r <= window.innerWidth && dlg.b <= window.innerHeight && dlg.h <= 48),
         skipHidden: document.getElementById('dialog-skip').classList.contains('hidden'),
         skipText: document.getElementById('dialog-skip').textContent.trim(),
         dialogVisible: !document.getElementById('dialog').classList.contains('hidden'),
         stagePhase: document.getElementById('stage').classList.contains('is-dialog-phase'),
+        tipHidden: Boolean(tip && getComputedStyle(tip).display === 'none'),
       };
     });
     check(
-      '6.0 手机适配·568×320 对话阶段：对话框移到左上空白区并完整落在视口内，「对话阶段 · 敌人停手」徽章在对话框上方不遮挡；对话框与区域名牌 / 右上按钮 / 技能栏 / 跳过按钮互不重叠；「跳过本段」按钮放大到 60×28 以上便于点按',
-      mobDialog.phase === true && mobDialog.active === 'world_forest' && mobDialog.dialogVisible === true && mobDialog.stagePhase === true && mobDialog.phaseHidden === false && mobDialog.skipHidden === false && mobDialog.inView === true && mobDialog.skip && mobDialog.skip.w >= 60 && mobDialog.skip.h >= 28 && mobDialog.skipText.includes('跳过本段') && mobDialog.phaseBadge && mobDialog.phaseBadge.h >= 10 && !mobDialog.ov.dlgCenter && !mobDialog.ov.dlgActions && !mobDialog.ov.phaseDlg && !mobDialog.ov.phaseSkill && !mobDialog.ov.phaseActions && !mobDialog.ov.skipStats && !mobDialog.ov.centerActions && !mobDialog.ov.dlgStats && !mobDialog.ov.dlgSkill,
-      JSON.stringify({ active: mobDialog.active, dlg: mobDialog.dlg, skip: mobDialog.skip, phaseBadge: mobDialog.phaseBadge, center: mobDialog.center, actions: mobDialog.actions, skill: mobDialog.skill, ov: mobDialog.ov })
+      '6.1 手机适配·568×320 对话阶段：字幕条改为顶部单行字幕（高 ≤ 48px、完整落在视口内，与区域名牌 / 右上按钮 / 技能栏 / 左右虚拟按键互不重叠），底部键位提示隐藏；「跳过本段」按钮仍放大到 60×28 以上便于点按；舞台进入 is-dialog-phase',
+      mobDialog.phase === true && mobDialog.active === 'world_forest' && mobDialog.dialogVisible === true && mobDialog.stagePhase === true && mobDialog.skipHidden === false && mobDialog.inView === true && mobDialog.skip && mobDialog.skip.w >= 60 && mobDialog.skip.h >= 28 && mobDialog.skipText.includes('跳过本段') && mobDialog.tipHidden === true && !mobDialog.ov.dlgCenter && !mobDialog.ov.dlgActions && !mobDialog.ov.dlgStats && !mobDialog.ov.dlgSkill && !mobDialog.ov.dlgTouchL && !mobDialog.ov.dlgTouchR && !mobDialog.ov.centerActions,
+      JSON.stringify({ active: mobDialog.active, dlg: mobDialog.dlg, skip: mobDialog.skip, center: mobDialog.center, actions: mobDialog.actions, skill: mobDialog.skill, touchL: mobDialog.touchL, touchR: mobDialog.touchR, ov: mobDialog.ov })
     );
     await shot(pm, '88-6.0-mobile-dialog.png');
 
@@ -5533,6 +5617,205 @@ try {
       JSON.stringify({ hidden: porAfter.hintHidden, showHint: porAfter.vp.showHint, dismissed: porAfter.vp.dismissed, scrollW: porAfter.scrollW, vw: porAfter.vw })
     );
     await pctx.close();
+  });
+
+  // ================================================================ 8j. 6.2 旅途之心
+  await step('8j. 6.2 旅途之心：对话阶段禁止玩家出手与输入恢复、伙伴安全互动、伙伴展示区', async () => {
+    const freshSave = {
+      version: 1,
+      settings: { sfx: 0.6, music: 0.3, muted: false },
+      stats: { totalCoins: 0, wins: 0, runsStarted: 0 },
+      storySeen: true,
+      openingSeen: true,
+      companions: ['moss', 'frost'],
+      party: ['moss', 'frost'],
+      run: null,
+    };
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await ctx.addInitScript((v) => {
+      try { if (!localStorage.getItem('dino-adventure-save-v1')) localStorage.setItem('dino-adventure-save-v1', JSON.stringify(v)); } catch {}
+    }, freshSave);
+    const gp = await ctx.newPage();
+    watch(gp);
+    await gotoRetry(gp, BASE, { waitUntil: 'networkidle' });
+    await waitFn(gp, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 5000);
+    await gp.waitForTimeout(420);
+    await gp.click('#btn-start');
+    await waitFn(gp, () => window.__DINO__.state === 'playing', null, 4500);
+    await gp.waitForTimeout(400);
+    // 进入关卡时的开场 / 同行对白：先全部播完（flush），保证后续按键处于自由战斗状态
+    await gp.evaluate(() => window.__DINO__.debug.flushDialog());
+    await waitFn(gp, () => !window.__DINO__.isDialoguePhase(), null, 2500);
+    await gp.waitForTimeout(120);
+    await blur(gp);
+
+    // ---------- (A) 伙伴展示区：立绘待机动画 + 默契等级 + 日常台词 + 切换
+    await gp.evaluate(() => window.__DINO__.ui.openAdventure('companions'));
+    await gp.waitForTimeout(420);
+    const cs0 = await gp.evaluate(() => {
+      const cv = document.getElementById('companion-preview');
+      const sc = document.querySelector('.companion-showcase');
+      let painted = 0;
+      if (cv) {
+        const c2 = cv.getContext('2d');
+        const data = c2.getImageData(0, 0, cv.width, cv.height).data;
+        for (let i = 3; i < data.length; i += 4 * 37) if (data[i] > 24) painted += 1;
+      }
+      return {
+        hasCanvas: Boolean(cv), painted,
+        focus: sc?.dataset.companion || '',
+        heading: sc?.querySelector('.companion-profile-head strong')?.textContent.trim() || '',
+        bond: sc?.querySelector('.companion-bond')?.textContent.replace(/\s+/g, ' ').trim() || '',
+        daily: sc?.querySelector('.companion-daily')?.textContent.trim() || '',
+        intro: sc?.querySelector('.companion-intro')?.textContent.trim() || '',
+        picks: document.querySelectorAll('.companion-pick').length,
+        status: sc?.querySelector('.companion-status')?.textContent.trim() || '',
+        panelVisible: !document.getElementById('overlay-adventure').classList.contains('hidden'),
+      };
+    });
+    check(
+      '6.2 伙伴展示区：手册「伙伴」页顶部出现展示区（立绘 Canvas 已绘制待机画面、站位标签、默契 Lv.1、日常台词、介绍与 4 个可切换的伙伴按钮）',
+      cs0.panelVisible && cs0.hasCanvas && cs0.painted > 20 && cs0.focus === 'moss' && cs0.heading.includes('苔苔') && cs0.bond.includes('默契 Lv.1') && cs0.bond.includes('初见') && cs0.status === '同行中' && cs0.daily.length >= 8 && cs0.intro.includes('微光森林') && cs0.picks === 4,
+      JSON.stringify(cs0)
+    );
+    await shot(gp, '93-6.2-companion-showcase.png');
+    await gp.click('.companion-pick[data-companion="frost"]');
+    await gp.waitForTimeout(360);
+    const cs1 = await gp.evaluate(() => {
+      const sc = document.querySelector('.companion-showcase');
+      return {
+        focus: sc?.dataset.companion || '',
+        heading: sc?.querySelector('.companion-profile-head strong')?.textContent.trim() || '',
+        daily: sc?.querySelector('.companion-daily')?.textContent.trim() || '',
+        active: document.querySelector('.companion-pick.is-active')?.dataset.companion || '',
+      };
+    });
+    check(
+      '6.2 伙伴展示区：点击伙伴按钮切换展示对象（霜霜），名称、日常台词与选中态同步更新',
+      cs1.focus === 'frost' && cs1.heading.includes('霜霜') && cs1.daily.length >= 8 && cs1.active === 'frost',
+      JSON.stringify(cs1)
+    );
+    await shot(gp, '94-6.2-companion-showcase-frost.png');
+    await gp.evaluate(() => window.__DINO__.ui._closeModal('adventure'));
+    await gp.waitForTimeout(200);
+    await blur(gp);
+
+    // ---------- (B) 对话阶段：玩家不能出手（键盘 / 弹体 / 冲刺 / 吐息），结束后恢复
+    const slime = await gp.evaluate(() => {
+      const s = window.__DINO__.debug.snapshot();
+      const e = s.enemiesAlive.find((x) => x.type === 'slime');
+      return e ? { id: e.id, x: e.x, hp: e.hp } : null;
+    });
+    check('6.2 前置：找到一只可测试的苔藓史莱姆', Boolean(slime) && slime.hp > 0, JSON.stringify(slime));
+    await place(gp, slime.x - 30, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await gp.waitForTimeout(80);
+    // 先发一颗火球（验证「剧情开始瞬间已经发出的攻击」不会结算伤害）
+    await place(gp, slime.x - 250, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await gp.waitForTimeout(60);
+    const hpBeforeShot = await gp.evaluate((id) => window.__DINO__.debug.snapshot().enemiesAlive.find((e) => e.id === id)?.hp ?? -1, slime.id);
+    await gp.keyboard.press('KeyK');
+    await gp.evaluate(() => window.__DINO__.debug.startDialog('world_forest'));
+    await waitFn(gp, () => window.__DINO__.debug.snapshot().dialogPhase === true, null, 1500);
+    await gp.waitForTimeout(120);
+    const during = await gp.evaluate((id) => {
+      const g = window.__DINO__;
+      const s = g.debug.snapshot();
+      return {
+        phase: s.dialogPhase, state: g.getGameState(), canAttack: g.canPlayerAttack(),
+        slimeHp: s.enemiesAlive.find((e) => e.id === id)?.hp ?? -1,
+        projectiles: s.projectiles,
+      };
+    }, slime.id);
+    // 剧情阶段狂按攻击 / 吐息 / 冲刺
+    await gp.keyboard.press('KeyJ');
+    await gp.keyboard.press('KeyK');
+    await gp.keyboard.down('ShiftLeft');
+    await gp.waitForTimeout(160);
+    await gp.keyboard.up('ShiftLeft');
+    await gp.waitForTimeout(560);
+    const during2 = await gp.evaluate((id) => {
+      const g = window.__DINO__;
+      const s = g.debug.snapshot();
+      return {
+        phase: s.dialogPhase, slimeHp: s.enemiesAlive.find((e) => e.id === id)?.hp ?? -1,
+        attackTimer: s.player.attackTimer, dashTimer: s.player.dashTimer, playerState: s.player.state,
+        projectiles: s.projectiles, slashes: s.meleeSlashes,
+      };
+    }, slime.id);
+    check(
+      '6.2 对话阶段禁止玩家出手：状态机返回 dialogue、canPlayerAttack() 为 false；期间按 J / K / Shift 不会挥尾、不会发射吐息、不会冲刺，剧情开始前已经发出的火球穿过敌人也不结算伤害',
+      during.phase === true && during.state === 'dialogue' && during.canAttack === false && during.projectiles >= 1 && during.slimeHp === hpBeforeShot && during2.phase === true && during2.slimeHp === hpBeforeShot && during2.attackTimer === 0 && during2.dashTimer === 0 && during2.projectiles === 0 && during2.playerState !== 'dash' && during2.playerState !== 'attack',
+      JSON.stringify({ hpBeforeShot, during, during2 })
+    );
+
+    // 跳过本段后操作恢复：走到史莱姆身边按 J 应能造成伤害
+    await gp.evaluate(() => window.__DINO__.debug.skipDialog());
+    await waitFn(gp, () => !window.__DINO__.isDialoguePhase(), null, 2500);
+    await gp.waitForTimeout(180);
+    const slime2 = await gp.evaluate((id) => {
+      const s = window.__DINO__.debug.snapshot();
+      const e = s.enemiesAlive.find((x) => x.id === id);
+      return e ? { id: e.id, x: e.x, hp: e.hp } : null;
+    }, slime.id);
+    await place(gp, slime2.x - 26, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
+    await gp.waitForTimeout(60);
+    await gp.keyboard.press('KeyJ');
+    await gp.waitForTimeout(280);
+    const afterHit = await gp.evaluate((id) => {
+      const g = window.__DINO__;
+      const s = g.debug.snapshot();
+      const e = s.enemiesAlive.find((x) => x.id === id);
+      return { hp: e ? e.hp : 0, alive: Boolean(e), state: g.getGameState(), canAttack: g.canPlayerAttack(), combatTimer: g.combatTimer };
+    }, slime.id);
+    check(
+      '6.2 剧情结束后输入恢复：状态回到 combat、canPlayerAttack() 恢复为 true，按 J 的尾巴横扫能正常命中史莱姆并扣血',
+      afterHit.state === 'combat' && afterHit.canAttack === true && afterHit.combatTimer > 0 && afterHit.hp < slime2.hp,
+      JSON.stringify({ before: slime2.hp, afterHit })
+    );
+
+    // ---------- (C) 伙伴安全互动：激烈战斗中不触发相遇对话，脱离战斗后再触发
+    await gp.evaluate(() => {
+      const g = window.__DINO__;
+      for (const e of g.level.enemies) {
+        if (e.alive && e.id !== 'boss' && Math.abs((e.centerX ?? e.x) - 5110) < 340) g.debug.hurtEnemy(e.id, 99);
+      }
+      // 本页存档里苔苔已加入队伍，森林不会自动生成相遇点；手动放一个等待中的相遇点来验证「激烈战斗不触发」规则
+      if (!g.encounter) g.encounter = { worldId: 'forest', companionId: 'moss', x: 5110, dialogueId: 'meet_forest', state: 'waiting' };
+      g.combatTimer = 2.4;
+    });
+    await tp(gp, 5110);
+    await gp.waitForTimeout(450);
+    const hot = await gp.evaluate(() => ({ enc: window.__DINO__.encounter?.state, active: window.__DINO__.debug.dialog().active?.id || null }));
+    await waitFn(gp, () => window.__DINO__.encounter && window.__DINO__.encounter.state !== 'waiting', null, 4200);
+    const calm = await gp.evaluate(() => ({ enc: window.__DINO__.encounter?.state, active: window.__DINO__.debug.dialog().active?.id || null, queued: window.__DINO__.debug.dialog().queued }));
+    check(
+      '6.2 伙伴安全互动：刚结束战斗（2.4 秒战斗计时未散）走到相遇点不会立刻弹出相遇对话；脱离战斗后相遇对话正常触发',
+      hot.enc === 'waiting' && hot.active !== 'meet_forest' && (calm.enc === 'talking' || calm.enc === 'joined' || calm.active === 'meet_forest' || calm.queued.includes('meet_forest')),
+      JSON.stringify({ hot, calm })
+    );
+    await gp.evaluate(() => { if (window.__DINO__.isDialoguePhase()) window.__DINO__.debug.skipDialog(); });
+    await gp.waitForTimeout(300);
+
+    // ---------- (D) 6.2：Boss 交战时隐藏底部键位提示（HUD 减负）
+    const tipState = await gp.evaluate(() => {
+      const g = window.__DINO__;
+      const boss = g.level.enemies.find((e) => e.id === 'boss');
+      boss.state = 'active';
+      g._updateHud();
+      const hud = document.getElementById('hud');
+      const tip = document.querySelector('.hud-tip');
+      const hidden = Boolean(tip && getComputedStyle(tip).display === 'none');
+      boss.state = 'sleep';
+      g._updateHud();
+      const tipBack = Boolean(tip && getComputedStyle(tip).display !== 'none');
+      return { hasBossClass: hud.classList.contains('has-boss'), hiddenWhenBoss: hidden, tipBack };
+    });
+    check(
+      '6.2 HUD 视觉层级：Boss 交战时 game 给 #hud 挂 has-boss 并隐藏底部键位提示，Boss 未交战时恢复显示',
+      tipState.hiddenWhenBoss === true && tipState.tipBack === true,
+      JSON.stringify(tipState)
+    );
+    await ctx.close();
   });
 
   // ================================================================ 9. 运行期错误汇总

@@ -157,6 +157,7 @@ export class Enemy {
         this.flap = 0;
         this.mode = 'hover'; // hover → slam（坠击中）→ recover（落地硬直）→ hover
         this.slamVy = 0;
+        this.bossStage = 1; // 6.2：终局三阶段（1 回响之影 → 2 双影共鸣 → 3 源核真形）
       } else {
         this.x = def.x;
         this.y = def.y;
@@ -1126,10 +1127,21 @@ export class Enemy {
   /** 终章 Boss「枯寂 · THE WITHERING」：悬浮 / 坠击 / 横扫 / 弹幕 / 侵蚀领域的状态机。 */
   _updateEonBoss(dt, game) {
     const player = game.dino;
-    const p2 = this.hp <= this.maxHp / 2;
+    const ratio = this.maxHp > 0 ? this.hp / this.maxHp : 0;
+    const p2 = ratio <= 0.5;
+    const p3 = ratio <= 1 / 3;
     this.phase2 = p2;
-    this.flap += dt * (p2 ? 9 : 7);
-    const hoverBase = GROUND_TOP - this.h - (p2 ? 58 : 44);
+    // 6.2：终局三阶段——回响之影（>2/3）→ 双影共鸣（2/3~1/3）→ 源核真形（<1/3）
+    const stage = p3 ? 3 : ratio <= 2 / 3 ? 2 : 1;
+    if (stage !== this.bossStage) {
+      const prev = this.bossStage || 1;
+      this.bossStage = stage;
+      if (stage > prev && this.state === 'active') game.onEonBossStage?.(this, stage);
+    }
+    const p2plus = ratio <= 2 / 3; // 二、三阶段都提速；三阶段进一步压缩前摇
+    const tempo = p3 ? 0.88 : 1;
+    this.flap += dt * (p2 ? 9 : 7) * (p3 ? 1.15 : 1);
+    const hoverBase = GROUND_TOP - this.h - (p2plus ? 58 : 44) - (p3 ? 6 : 0);
     const hoverTarget = hoverBase + Math.sin(this.animTime * 1.7) * 6;
 
     // 归寂坠击：前摇结束后俯冲砸向地面
@@ -1145,8 +1157,8 @@ export class Enemy {
         this.y = groundY;
         this.mode = 'recover';
         this.attack = 'slam';
-        this.attackTimer = p2 ? 1.05 : 1.3; // 落地硬直 = 玩家的反击窗口
-        this.timer = p2 ? 0.85 : 1.1;
+        this.attackTimer = p2plus ? 1.05 : 1.3; // 落地硬直 = 玩家的反击窗口
+        this.timer = p2plus ? 0.85 : 1.1;
         game.onBossLand?.(this);
         game.onEonBossSlam?.(this);
       }
@@ -1172,8 +1184,8 @@ export class Enemy {
       if (atWall || this.attackTimer <= 0) {
         this.vx = 0;
         this.attack = 'stun';
-        this.stunTimer = p2 ? 0.72 : 0.96;
-        this.timer = p2 ? 0.82 : 1.06;
+        this.stunTimer = p2plus ? 0.72 : 0.96;
+        this.timer = p2plus ? 0.82 : 1.06;
         if (atWall) {
           game.camera.addShake?.(9, 0.26);
           game.onEonBossWallCrash?.(this);
@@ -1203,17 +1215,17 @@ export class Enemy {
         this.slamTargetX = player ? clamp(player.x + player.width / 2 - this.w / 2, this.minX, this.maxX) : this.x;
         game.onEonBossDive?.(this);
       } else if (this.attack === 'strike') {
-        this.vx = this.facing * (p2 ? 440 : 380);
+        this.vx = this.facing * (p2plus ? 440 : 380);
         this.attackTimer = 0.95;
         game.onEonBossStrike?.(this);
       } else if (this.attack === 'burst') {
         game.onEonBossBurst?.(this);
-        this.attackTimer = p2 ? 0.62 : 0.82;
-        this.timer = p2 ? 0.8 : 1.06;
+        this.attackTimer = p2plus ? 0.62 : 0.82;
+        this.timer = p2plus ? 0.8 : 1.06;
       } else if (this.attack === 'field') {
         game.onEonBossField?.(this);
-        this.attackTimer = p2 ? 0.62 : 0.82;
-        this.timer = p2 ? 0.8 : 1.06;
+        this.attackTimer = p2plus ? 0.62 : 0.82;
+        this.timer = p2plus ? 0.8 : 1.06;
       }
       return;
     }
@@ -1237,17 +1249,20 @@ export class Enemy {
     if (this.timer <= 0 && player) {
       const dx = player.x + player.width / 2 - this.centerX;
       this.facing = dx >= 0 ? 1 : -1;
-      const cycle = p2
-        ? ['slam', 'burst', 'strike', 'burst', 'field', 'strike']
-        : ['slam', 'burst', 'strike', 'field'];
+      const cycle = p3
+        ? ['slam', 'burst', 'strike', 'field', 'burst', 'slam', 'strike', 'field']
+        : p2plus
+          ? ['slam', 'burst', 'strike', 'burst', 'field', 'strike']
+          : ['slam', 'burst', 'strike', 'field'];
       const pick = cycle[this.attackIndex % cycle.length];
       this.attackIndex += 1;
       this.attack = pick;
       this.mode = 'hover';
-      if (pick === 'slam') this.telegraph = p2 ? 0.42 : 0.52;
-      else if (pick === 'burst') this.telegraph = p2 ? 0.4 : 0.5;
-      else if (pick === 'strike') this.telegraph = p2 ? 0.4 : 0.48;
-      else this.telegraph = p2 ? 0.46 : 0.56;
+      // 前摇仍保持可读（三阶段 ×0.88 后最短约 0.35 秒，配合飘字与音效预警）
+      if (pick === 'slam') this.telegraph = (p2plus ? 0.42 : 0.52) * tempo;
+      else if (pick === 'burst') this.telegraph = (p2plus ? 0.4 : 0.5) * tempo;
+      else if (pick === 'strike') this.telegraph = (p2plus ? 0.4 : 0.48) * tempo;
+      else this.telegraph = (p2plus ? 0.46 : 0.56) * tempo;
       game.onEonBossTelegraph?.(this, pick);
     }
   }

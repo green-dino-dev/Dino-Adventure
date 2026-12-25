@@ -13,10 +13,10 @@
     <meta name="format-detection" content="telephone=no" />
     <meta
       name="description"
-      content="Dino Adventure 6.0 · 同行之心 —— 一款原创的像素奇幻史前世界横版冒险网页游戏。和小恐龙豆豆一起穿越微光森林、冰雪洞穴、远古火山、苍穹之境与生命源境：剧情对话时进入「对话阶段」敌人停手，途中遇见伙伴并与之同行，每次通关后开启更高难度的「试炼」，连击与击破手感全面升级，并针对手机横屏触控做了深度适配。"
+      content="Dino Adventure 6.2 · 旅途之心 —— 视野修订 + 体验优化版：剧情改为贴底单行字幕、伙伴不再占用战场画面；统一游戏状态机保证剧情期间双方都不出手；伙伴展示区与安全互动；终局枯寂三阶段战斗与阶段间恢复；手机横屏触控完整适配。一款原创像素风横版冒险网页游戏。"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Dino Adventure · 同行之心</title>
+    <title>Dino Adventure · 旅途之心</title>
   </head>
   <body>
     <div id="viewport">
@@ -27,7 +27,7 @@
         <!-- ============================== 首页 ============================== -->
         <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
           <div class="menu-panel">
-            <div class="version-chip"><span class="chip-dot"></span>6.0 · 同行之心</div>
+            <div class="version-chip"><span class="chip-dot"></span>6.2 · 旅途之心</div>
             <h1 class="logo" aria-label="Dino Adventure">
               <span class="logo-line logo-dino">DINO</span>
               <span class="logo-line logo-adventure">ADVENTURE</span>
@@ -157,10 +157,9 @@
         <!-- ============================== 提示条 ============================== -->
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-        <!-- ============================== 心声回响 · 对话框（5.0，非阻塞） ============================== -->
+        <!-- ============================== 心声回响 · 极简字幕条（6.1 起贴底显示，不遮挡视野） ============================== -->
         <div id="dialog" class="dialog hidden" data-kind="narrator" aria-live="polite" aria-label="对话">
-          <div id="dialog-phase" class="dialog-phase hidden" aria-live="polite">对话阶段 · 敌人停手</div>
-          <div id="dialog-box" class="dialog-box" role="button" aria-label="对话框：按 E 或点击继续">
+          <div id="dialog-box" class="dialog-box" role="button" aria-label="对话字幕：按 E 或点击可立即继续">
             <div id="dialog-avatar-wrap" class="dialog-avatar-wrap" aria-hidden="true">
               <canvas id="dialog-avatar" width="64" height="64"></canvas>
               <span id="dialog-glyph" class="dialog-glyph">✦</span>
