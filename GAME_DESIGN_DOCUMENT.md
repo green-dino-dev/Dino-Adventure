@@ -537,3 +537,42 @@
 
 - `tests/smoke.mjs` 423 项（5.0 391 + 新增 8i 32 项）；8c–8h 涉及对话播放的段落统一用 `flushDialog()` 推进后再断言。
 - 验收：本地生产构建预览连续三轮全绿、线上回归全绿（详见 `docs/6.0/QA_REPORT.md`、`docs/6.0/DELIVERY_REPORT.md`）。
+
+---
+
+## 20. 6.1「清爽视野」增补（2026-12-24）
+
+> 定位：6.0「同行之心」的**视野修订版**。针对反馈「伙伴太占视野、剧情太占视野，影响整体游玩的流畅性」，**不删减任何机制**，只重做战场上的呈现。专项说明见 `docs/6.1/DESIGN_NOTE.md`。
+
+### 20.1 修订原则
+
+| 问题（6.0） | 6.1 处理 | 保留不变 |
+| --- | --- | --- |
+| 伙伴跟随绘制占战场画面 | 出战伙伴与同行伙伴（guest）**不再在战场绘制**；相遇点大精灵 / 光圈 / 「!」气泡改为约 12px 金色微光 | 同行助力（生命之叶 / 霜晶庇护 / 余烬援护 / 风之托举三段跳）全部照常；加入与助力用 toast / 飘字 / 粒子提示；角色形象保留在手册、对话、结算与结局 |
+| 对话框大面板遮挡战场 | 改为**贴底极简单行字幕条**：去头像、去身份行、去「继续 ▸」、无大边框；仅保留行内说话者名字与进度小字 | 自动推进、`E` / 点击立即继续、「跳过本段 ▸▸」（未读台词不收录）、已收录写 `save.dialogSeen` |
+| 「对话阶段 · 敌人停手」徽章占位 | **移除** `#dialog-phase` 徽章（`is-dialog-phase` 冻结逻辑不变） | 对话阶段冻结：计时、小怪 / Boss / 机关 / 敌方弹幕 / 命中判定全部暂停；`damagePlayer()` 返回 `false`；结束 / 跳过给 0.7 秒无敌 |
+| 手机对话阶段挪动 HUD | 触屏字幕移到底部按键区之外（顶部 HUD 下方 `top: 86px`，小屏 `50px`），不再改变名牌 / 统计栏 / 按钮位置 | 触屏目标 ≥ 48×48、跳过按钮放大；手机 Boss 对话期间 `boss-bar` 让位隐藏，结束后恢复 |
+
+### 20.2 极简字幕条
+
+- DOM：`index.html` 保留 `#dialog` 容器与 `#dialog-box / #dialog-text / #dialog-skip` 等节点；头像 `#dialog-avatar-wrap`、身份 `.dialog-role`、「继续 ▸」`.dialog-next` 仅视觉隐藏（DOM 保留供读屏与测试读取）；`#dialog-phase` 徽章已从 DOM 删除。
+- 桌面：`.dialog { bottom: 6px; width: min(860px, 90%); }`；`.dialog-box` 无边框、左侧 3px 主题色竖线、半透明深色渐变底、右侧留出跳过按钮空间；说话者名字（说话者颜色）与进度（`1/2`）缩为行内小字，与台词同一行（`.dialog-main { display: block }`，`.dialog-head / .dialog-name / .dialog-progress / .dialog-text / .dialog-foot` 均为 `inline`）；单行高度 ≤ 72px（实测 40px），落在地面土层带内，不遮角色 / 敌人 / 弹幕。
+- 跳过按钮 `.dialog-skip` 位于条内右侧（`position: absolute; right: 8px; bottom: 5px`）。
+- 底栏联动：`showDialogLine` 给 `#hud` 加 `has-dialog`（`.hud.has-dialog .hud-tip { display: none }` 隐藏键位提示），`hideDialog` 移除。
+
+### 20.3 触屏字幕
+
+- `body.is-touch .dialog { top: 86px; bottom: auto; width: min(520px, 64%); }`；小屏横屏（`max-height: 420px`）`.dialog-text` 缩为 `font-size: 10px; line-height: 1.34`；`.dialog-box` 使用 flex、`min-height: calc(48px * var(--tb-boost))`；跳过按钮 `min-height: calc(44px * var(--tb-boost))`、`font-size: calc(12.5px * var(--tb-boost))`。
+- 实测 568×320：字幕 300×34 @ (134,54)（窄条内 1–2 行，总高 ≤ 48px），跳过按钮 69×31（≥ 60×28）；与 `hud-stats / hud-center / hud-actions / skill-hud / .touch-left / .touch-right` 均不重叠；`#stage.is-dialog-phase .boss-bar { display: none }` 解决 Boss 对话重叠。
+- 保留 `#stage.is-dialog-phase .skill-hud { opacity: .55 }` 与 `.combo-hud { opacity: 0 }`。
+
+### 20.4 战场伙伴与相遇点
+
+- `Renderer.js` 移除 `drawCompanion / COMPANION_SLOTS` 导入与跟随伙伴 / 相遇大精灵绘制；`encounter.state` 为 `waiting` 或 `talking`（非 `genesis`）时在相遇点绘制约 12px 径向渐变金色微光（呼吸脉动 + 2px 中心亮点）。
+- 助力逻辑（`Game.js` `_aidList() / _joinGuest() / _refreshMaxJumps()`）与敌人、存档、试炼均未改动。
+
+### 20.5 版本与文案
+
+- `package.json` `6.1.0`；`<title>`「Dino Adventure · 清爽视野」；meta 描述更新为 6.1；首页徽章「6.1 · 清爽视野」。
+- 测试：`tests/smoke.mjs` 仍为 **423 项**；8i 中「桌面对话阶段」与「手机 568×320 对话阶段」2 项按字幕条口径重写（含 `boxH / boxBottomGap / tipHidden` 与不重叠断言），其余 421 项不动。
+- 验收：本地连续三轮 423 / 423，线上回归全绿（详见 `docs/6.1/QA_REPORT.md`、`docs/6.1/DELIVERY_REPORT.md`）。
