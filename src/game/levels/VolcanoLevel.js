@@ -100,7 +100,8 @@ const CHECKPOINT_DEFS = [
   { id: 'cp_0', x: 120 },
   { id: 'cp_1', x: 1770 },
   { id: 'cp_2', x: 3860 },
-  { id: 'cp_3', x: 4950 },
+  // 9.1：营地与焰焰挪到熔岩巨龙前面（先遇见焰焰、获得余烬援护祝福，再踏入王座迎战巨龙），第三检查点随之放在营地入口
+  { id: 'cp_3', x: 4400 },
 ];
 
 // 顶部落石（复用 icicles 逻辑，y 为悬挂高度）
@@ -112,7 +113,8 @@ const ROCKFALL_DEFS = [
   { id: 'rock_5', x: 3560, y: 78 },
   { id: 'rock_6', x: 3980, y: 78 },
   { id: 'rock_7', x: 4090, y: 78 },
-  { id: 'rock_8', x: 4460, y: 78 },
+  // 9.1：rock_8 随营地让位挪进巨龙王座竞技场（原 4460 会落进营地安全区）
+  { id: 'rock_8', x: 5020, y: 78 },
   { id: 'rock_9', x: 4760, y: 78 },
 ];
 
@@ -127,9 +129,11 @@ const FRUIT_POSITIONS = [
   { x: 6060, y: 386, where: '熔心之门' },
 ];
 
-const BARRIER_DEF = { x: 5040, width: 30, top: 60, hint: '熔岩屏障挡住了去路，先击败火山口的熔岩巨龙！' };
+// 9.1：营地（4400–4640）与巨龙王座（4780–5208）互换前后顺序——屏障后移到竞技场末尾，把整段火山口留给熔岩巨龙
+const BARRIER_DEF = { x: 5260, width: 30, top: 60, hint: '熔岩屏障挡住了去路，先击败火山口的熔岩巨龙！' };
 const GATE_DEF = { x: 6020, w: 132, triggerX: 6064 };
-const BOSS_TRIGGER_X = 4290;
+// 越过营地（4400–4640）之后再唤醒巨龙
+const BOSS_TRIGGER_X = 4720;
 
 function buildCoins() {
   const coins = [];
@@ -193,15 +197,15 @@ function buildEnemies() {
     { id: 'bat_2', type: 'bat', cx: 3120, cy: 168, ampX: 92, ampY: 26, speed: 2.2, hp: 1, drop: 1 },
     { id: 'ember_3', type: 'ember', cx: 3420, cy: 230, range: 350, cooldown: 2.0, hp: 3, drop: 3 },
     { id: 'magma_2', type: 'magma', x: 3340, y: GROUND_TOP - 32, minX: 3260, maxX: 3580, speed: 80, hp: 3, drop: 3 },
-    // 火山口王座前哨：一只火灵 + 蝙蝠 + 甲虫
+    // 火山口王座前哨：一只火灵 + 蝙蝠 + 甲虫（9.1：火灵左移并收短射程，给营地 / 焰焰让出 220px 安全区）
     { id: 'magma_3', type: 'magma', x: 3940, y: GROUND_TOP - 32, minX: 3840, maxX: 4130, speed: 82, hp: 3, drop: 3 },
-    { id: 'ember_4', type: 'ember', cx: 4060, cy: 222, range: 340, cooldown: 2.0, hp: 2, drop: 3 },
+    { id: 'ember_4', type: 'ember', cx: 3960, cy: 222, range: 260, cooldown: 2.0, hp: 2, drop: 3 },
     { id: 'bat_3', type: 'bat', cx: 3960, cy: 160, ampX: 74, ampY: 22, speed: 2.3, hp: 1, drop: 1 },
-    // 第三章 Boss：熔岩巨龙（踏入火山口竞技场后苏醒）
+    // 第三章 Boss：熔岩巨龙（9.1：王座移到营地之后，越过营地再踏入王座唤醒）
     {
       id: 'boss', type: 'boss', variant: 'lava',
-      x: 4460, y: GROUND_TOP - 92, w: 108, h: 92, hp: 34,
-      minX: 4240, maxX: 4800, drop: 16,
+      x: 4950, y: GROUND_TOP - 92, w: 108, h: 92, hp: 34,
+      minX: 4780, maxX: 5100, drop: 16,
     },
   ];
 }

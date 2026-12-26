@@ -5980,6 +5980,35 @@ body.is-touch .skill-hud {
   to { transform: translateY(0) scale(1); opacity: 1; }
 }
 
+/* 9.1 营地祝福：与营地伙伴互动（首次相遇 / 闲聊）后，本关获得该伙伴的助力祝福 */
+.blessing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  max-width: min(72vw, 420px);
+  padding: 0 13px;
+  border: 2px solid #ff9a4f;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(64, 28, 12, 0.94) 0%, rgba(34, 14, 8, 0.95) 100%);
+  box-shadow: 0 2px 0 rgba(12, 4, 2, 0.78), 0 0 14px rgba(255, 138, 76, 0.45);
+  color: #ffe1a1;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: camp-chip-pop 0.28s ease-out;
+}
+
+.blessing-chip .blessing-ico {
+  color: #ffd166;
+  font-size: 13px;
+  line-height: 1;
+}
+
 /* 触屏 / 鼠标可点的营地交谈按钮（位于底部字幕条上方） */
 .camp-talk-btn {
   position: absolute;
@@ -6433,7 +6462,8 @@ body.is-touch .camp-talk-btn {
 
 @media (max-width: 720px), (max-height: 420px) {
   .segment-chip,
-  .camp-chip {
+  .camp-chip,
+  .blessing-chip {
     height: 22px;
     padding: 0 9px;
     font-size: 11px;
@@ -6442,7 +6472,8 @@ body.is-touch .camp-talk-btn {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .camp-chip {
+  .camp-chip,
+  .blessing-chip {
     animation: none;
   }
 

@@ -131,7 +131,7 @@ export class GameUI {
       'overlay-adventure', 'adv-title', 'adv-kicker', 'adv-wallet', 'adv-evo-chip', 'adv-body',
       'menu-level', 'menu-title', 'menu-xp', 'menu-level-dot', 'menu-profile-chip', 'btn-hall', 'btn-shop',
       'hud-souvenir', 'hud-souvenir-count', 'hud-level', 'hud-level-badge', 'hud-level-text', 'hud-xp-fill',
-      'hud-segment', 'hud-segment-text', 'hud-camp', 'hud-camp-text', 'btn-camp-talk', 'btn-camp-talk-text',
+      'hud-segment', 'hud-segment-text', 'hud-camp', 'hud-camp-text', 'hud-blessing', 'hud-blessing-text', 'btn-camp-talk', 'btn-camp-talk-text',
       'overlay-help', 'overlay-settings', 'overlay-confirm', 'btn-confirm-reset',
       'overlay-item', 'item-detail',
       'set-sfx', 'set-sfx-val', 'set-music', 'set-music-val', 'set-muted', 'btn-settings-done', 'btn-reset-save',
@@ -285,6 +285,8 @@ export class GameUI {
       hudSegmentText: this._els['hud-segment-text'],
       hudCamp: this._els['hud-camp'],
       hudCampText: this._els['hud-camp-text'],
+      hudBlessing: this._els['hud-blessing'],
+      hudBlessingText: this._els['hud-blessing-text'],
       btnCampTalk: this._els['btn-camp-talk'],
       btnCampTalkText: this._els['btn-camp-talk-text'],
     };
@@ -840,6 +842,21 @@ export class GameUI {
         }
         if (nearCamp && els.btnCampTalkText) {
           els.btnCampTalkText.textContent = camp.met ? `与${partnerName}交谈` : `和${partnerName}打招呼`;
+        }
+      }
+    }
+
+    // 9.1 营地祝福（与营地伙伴互动后本关生效；显示「祝福名 · 伙伴名」与说明提示）
+    const blessing = info.blessing || null;
+    if (els.hudBlessing) {
+      const blessingText = blessing ? `${blessing.name} · ${blessing.partnerName}` : '';
+      if (cache.blessingText !== blessingText) {
+        cache.blessingText = blessingText;
+        els.hudBlessing.classList.toggle('hidden', !blessing);
+        if (els.hudBlessingText) els.hudBlessingText.textContent = blessingText;
+        if (blessing) {
+          els.hudBlessing.title = `营地祝福「${blessing.name}」（${blessing.partnerName}）：${blessing.desc}`;
+          els.hudBlessing.setAttribute('aria-label', `营地祝福 ${blessing.name} · ${blessing.partnerName}`);
         }
       }
     }

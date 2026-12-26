@@ -119,7 +119,8 @@ const VOLCANO_SEGMENTS = buildSegments(
     [bat(2800, 210, 2), magma(2950, 2780, 3100, 3)],
     [ember(3260, 222, 2), bat(3380, 200, 2)],
     [bat(3460, 205, 2), bat(3700, 195, 2)],
-    [magma(4210, 4160, 4270, 4, { elite: true }), bat(4050, 200, 2)],
+    // 9.1：精英熔岩甲虫左移出营地安全区（营地从 4800–5040 挪到巨龙前面的 4400–4640）
+    [magma(4090, 4020, 4200, 4, { elite: true }), bat(4050, 200, 2)],
   ]
 );
 
@@ -189,7 +190,8 @@ export function segmentIndexAt(levelId, x) {
 export const CAMPS = Object.freeze({
   forest: Object.freeze({ id: 'camp_forest', levelId: 'forest', partnerId: 'moss', x: 3940, y: 404, w: 240, partnerX: 4060, first: 'meet_forest', repeat: 'camp_forest', theme: '#7bd66b' }),
   ice: Object.freeze({ id: 'camp_ice', levelId: 'ice', partnerId: 'frost', x: 2820, y: 404, w: 240, partnerX: 2940, first: 'meet_ice', repeat: 'camp_ice', theme: '#7fd8f2' }),
-  volcano: Object.freeze({ id: 'camp_volcano', levelId: 'volcano', partnerId: 'ember', x: 4800, y: 404, w: 240, partnerX: 4900, first: 'meet_volcano', repeat: 'camp_volcano', theme: '#ff9a4f' }),
+  // 9.1：火山营地（焰焰）挪到熔岩巨龙前面（4400–4640，伙伴 4520）：先遇见焰焰，再迎战巨龙
+  volcano: Object.freeze({ id: 'camp_volcano', levelId: 'volcano', partnerId: 'ember', x: 4400, y: 404, w: 240, partnerX: 4520, first: 'meet_volcano', repeat: 'camp_volcano', theme: '#ff9a4f' }),
   sky: Object.freeze({ id: 'camp_sky', levelId: 'sky', partnerId: 'aeri', x: 4200, y: 402, w: 240, partnerX: 4320, first: 'meet_sky', repeat: 'camp_sky', theme: '#9adfff' }),
   genesis: Object.freeze({ id: 'camp_genesis', levelId: 'genesis', partnerId: 'moss', x: 2760, y: 404, w: 240, partnerX: 2880, first: 'camp_genesis', repeat: 'camp_genesis', theme: '#c9a0ff' }),
 });
@@ -257,7 +259,7 @@ export function spikePhase(spike, time) {
 export const ENEMY_TWEAKS = Object.freeze({
   forest: { slime_3: { x: 3670, minX: 3620, maxX: 3730 } },
   ice: { frost_2: { x: 3760 }, slime_2: { x: 3320, minX: 3250, maxX: 3390 } },
-  volcano: { boss: { maxX: 4620 } },
+  volcano: { boss: { maxX: 5100 } },
   sky: { gale_5: { cx: 3660 }, bat_3: { cx: 3700 } },
   genesis: { echo_4: { cx: 1980 }, echo_5: { cx: 2200 }, echo_6: { cx: 3620 }, slime_g2: { x: 3330, minX: 3200, maxX: 3460 } },
 });

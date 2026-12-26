@@ -1,4 +1,4 @@
-// Dino Adventure 9.0「星程」— 冒烟测试（真实浏览器 + 真实 rAF + 真实键鼠 / 触控输入）
+// Dino Adventure 9.1「心火」— 冒烟测试（真实浏览器 + 真实 rAF + 真实键鼠 / 触控输入）
 // 运行方式：先启动 `npm run preview`（或 `npm run dev`），再执行 `npm run test:smoke`
 // 可用环境变量：DINO_URL（默认 http://127.0.0.1:4173/）、DINO_BROWSER（浏览器可执行文件路径）、
 // DINO_PROXY（可选，浏览器访问目标站点时使用的 HTTP 代理）
@@ -337,8 +337,8 @@ try {
         openingSeenV2: Boolean(window.__DINO__.save.openingSeenV2),
       };
     });
-    check('1.1 页面标题与 meta description 为 9.0 星程口径', /Dino Adventure/i.test(info.title) && info.title.includes('星程') && info.desc.includes('9.0') && info.desc.includes('星程') && info.desc.includes('开场动画') && info.desc.includes('世界地图'), `${info.title} / ${info.desc.slice(0, 46)}…`);
-    check('1.2 版本徽章「9.0 · 星程」、Logo 副标题「小恐龙的大冒险 · 星程」、标语 THE JOURNEY SHINES', info.versionChip.includes('9.0') && info.versionChip.includes('星程') && info.logoSub === '小恐龙的大冒险 · 星程' && info.logoT.includes('THE JOURNEY SHINES'), `${info.versionChip} / ${info.logoSub} / ${info.logoT}`);
+    check('1.1 页面标题与 meta description 为 9.1 心火口径', /Dino Adventure/i.test(info.title) && info.title.includes('心火') && info.desc.includes('9.1') && info.desc.includes('心火') && info.desc.includes('开场动画') && info.desc.includes('世界地图'), `${info.title} / ${info.desc.slice(0, 46)}…`);
+    check('1.2 版本徽章「9.1 · 心火」、Logo 副标题「小恐龙的大冒险 · 心火」、标语 THE JOURNEY SHINES', info.versionChip.includes('9.1') && info.versionChip.includes('心火') && info.logoSub === '小恐龙的大冒险 · 心火' && info.logoT.includes('THE JOURNEY SHINES'), `${info.versionChip} / ${info.logoSub} / ${info.logoT}`);
     check('1.3 全新存档进入首页：开场动画自动回归播放（overlay 可见、cinematic.active=true、openingSeen / openingSeenV2 仍为 false）', info.overlayCinematic === true && info.cinematic.active === true && info.openingSeen === false && info.openingSeenV2 === false && info.cinematic.seenV2 === false && info.storySeen === false, JSON.stringify({ overlay: info.overlayCinematic, cine: info.cinematic, openingSeen: info.openingSeen, v2: info.openingSeenV2 }));
     check('1.4 开场动画跳过提示标注按键 X（按钮与提示行均含 X / 跳过动画）', info.skipBtnText.includes('跳过动画') && info.skipBtnText.includes('X') && info.skipHint.includes('X') && info.skipHint.includes('跳过动画'), `${info.skipBtnText} | ${info.skipHint.slice(0, 40)}`);
     check('1.5 首页旅者档案：Lv.1 · 初行旅者 · 0 / 60 经验', info.menuLevel === 'Lv.1' && info.menuTitle === '初行旅者' && info.menuXp === '0 / 60', JSON.stringify([info.menuLevel, info.menuTitle, info.menuXp]));
@@ -411,6 +411,7 @@ try {
     check('1.16 操作说明写明「按 X / 跳过按钮」可跳过当前与排队剧情并立刻恢复战斗，并说明营地 220 像素内无敌人', helpText.includes('跳过') && helpText.includes('X') && helpText.includes('220') && helpText.includes('营地'), '');
     check('1.17 操作说明介绍终章三位守护者（寂影 / 黯潮 / 枯寂）、终章新怪（蚀魂幽火 / 源核哨兵 / 归寂尖刺）与归寂法阵预警', helpText.includes('寂影') && helpText.includes('黯潮') && helpText.includes('枯寂') && helpText.includes('蚀魂幽火') && helpText.includes('源核哨兵') && helpText.includes('归寂尖刺') && helpText.includes('法阵'), '');
     check('1.17b 操作说明写明 9.0 新体验：敌人提前站在场景里沉睡（z z 泡泡）、豆豆剧情待机会眨眼 / 东张西望 / 小跳、收藏可点开看实物大图', helpText.includes('提前') && helpText.includes('沉睡') && helpText.includes('眨眼') && helpText.includes('实物'), '');
+    check('1.17c 操作说明写明 9.1 营地祝福：与营地伙伴互动后本关获得其助力（余烬援护 / 生命之叶 / 霜晶庇护 / 风之托举），仅本关生效、重开或换关即清，伙伴不出战不入队', ['营地祝福', '余烬援护', '生命之叶', '霜晶庇护', '风之托举', '本关', '不出战'].every((k) => helpText.includes(k)), '');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#overlay-help', { state: 'hidden' });
 
@@ -419,7 +420,7 @@ try {
     await page.waitForSelector('#overlay-settings', { state: 'visible' });
     await page.waitForTimeout(260);
     const setInfo = await page.evaluate(() => ({ hint: document.querySelector('.settings-hint')?.textContent || '' }));
-    check('1.18 设置提示为 9.0 星程口径：重置会清空旅者等级与经验、纪念品收藏、已购纪念品，并标注 9.0 · 星程与开场动画重播', setInfo.hint.includes('9.0 · 星程') && setInfo.hint.includes('旅者等级') && setInfo.hint.includes('纪念品') && setInfo.hint.includes('开场动画'), setInfo.hint.slice(-42));
+    check('1.18 设置提示为 9.1 心火口径：重置会清空旅者等级与经验、纪念品收藏、已购纪念品，并标注 9.1 · 心火、营地祝福与开场动画重播', setInfo.hint.includes('9.1 · 心火') && setInfo.hint.includes('营地祝福') && setInfo.hint.includes('旅者等级') && setInfo.hint.includes('纪念品') && setInfo.hint.includes('开场动画'), setInfo.hint.slice(-42));
     await page.locator('#set-sfx').fill('40');
     check('1.19 音效滑杆调整后显示 40% 并即时写入存档', (await text(page, '#set-sfx-val')) === '40%' && (await snap(page)).settings.sfx === 0.4 && (await readSave(page)).settings.sfx === 0.4, await text(page, '#set-sfx-val'));
     await page.locator('#set-music').fill('20');
@@ -831,7 +832,7 @@ try {
     check('3.12 路段肃清奖励：金币 = 1 + 威胁等级（2 / 3 / 4 / 5 / 6），经验 = 10 + 4 × 威胁等级（14 / 18 / 22 / 26 / 30），随等级单调递增', JSON.stringify([1, 2, 3, 4, 5].map((t) => Balance.segmentClearCoins(t))) === JSON.stringify([2, 3, 4, 5, 6]) && JSON.stringify([1, 2, 3, 4, 5].map((t) => Balance.segmentClearXp(t))) === JSON.stringify([14, 18, 22, 26, 30]) && Balance.segmentClearCoins(0) === 2 && Balance.segmentClearXp(9) === 30);
 
     const bal = await page.evaluate(() => window.__DINO__.debug.balance());
-    check('3.13 页面运行时 debug.balance()：8.0 总闸、不变量为空、上限与源码一致（含三守护者与商店数量）', bal.combatOnly === false && bal.storyEnabled === true && bal.partnerCampOnly === true && bal.arenaLocks === false && Array.isArray(bal.invariants) && bal.invariants.length === 0 && bal.caps.totalHpMul === 3.0 && bal.caps.bossHp === 120 && bal.caps.bossTotalHp === 270 && bal.caps.eliteHp === 24 && bal.caps.mobHp === 20 && bal.caps.maxJumps === 2 && bal.caps.segmentMul === 1.16 && bal.caps.segmentTier === 5 && bal.caps.trialTier === 5 && bal.caps.profileLevel === Meta.MAX_PROFILE_LEVEL && bal.caps.player.maxHpCap === 7 && bal.caps.player.fireDamageCap === 4 && bal.caps.player.dashCooldownMin === 0.67 && bal.finalBossCount === 3 && bal.finalBosses.length === 3 && bal.shopCount === 16, JSON.stringify({ inv: bal.invariants, caps: bal.caps, bosses: bal.finalBosses?.map((b) => b.name) }));
+    check('3.13 页面运行时 debug.balance()：8.0 总闸、不变量为空、上限与源码一致（含三守护者与商店数量；9.1 营地祝福开启）', bal.combatOnly === false && bal.storyEnabled === true && bal.partnerCampOnly === true && bal.campBlessing === true && bal.arenaLocks === false && Array.isArray(bal.invariants) && bal.invariants.length === 0 && bal.caps.totalHpMul === 3.0 && bal.caps.bossHp === 120 && bal.caps.bossTotalHp === 270 && bal.caps.eliteHp === 24 && bal.caps.mobHp === 20 && bal.caps.maxJumps === 2 && bal.caps.segmentMul === 1.16 && bal.caps.segmentTier === 5 && bal.caps.trialTier === 5 && bal.caps.profileLevel === Meta.MAX_PROFILE_LEVEL && bal.caps.player.maxHpCap === 7 && bal.caps.player.fireDamageCap === 4 && bal.caps.player.dashCooldownMin === 0.67 && bal.finalBossCount === 3 && bal.finalBosses.length === 3 && bal.shopCount === 16, JSON.stringify({ inv: bal.invariants, caps: bal.caps, bosses: bal.finalBosses?.map((b) => b.name) }));
     check('3.14 debug.balance().segment / xpRules / elite 与源码一致：路段奖励表 [2,3,4,5,6] / [14,18,22,26,30]，倍率表 [1,1.04,1.08,1.12,1.16]', JSON.stringify(bal.segment.clearCoinsByTier) === JSON.stringify([2, 3, 4, 5, 6]) && JSON.stringify(bal.segment.clearXpByTier) === JSON.stringify([14, 18, 22, 26, 30]) && JSON.stringify(bal.segment.mulByTier) === JSON.stringify([1, 1.04, 1.08, 1.12, 1.16]) && bal.segment.hpStep === 0.04 && bal.segment.maxTier === 5 && bal.segment.trialStep === 0.15 && bal.xpRules.kill === 6 && bal.xpRules.bossTier === 26 && bal.xpRules.souvenir === 20 && bal.elite.hpMul === 2.2, JSON.stringify({ seg: bal.segment.clearCoinsByTier, xp: bal.xpRules }));
 
     // 五关标准难度曲线（含营地平台与安全区）
@@ -1127,6 +1128,92 @@ try {
     await page.waitForTimeout(200);
     const offDeck = await page.evaluate(() => ({ near: window.__DINO__.debug.snapshot().camp.near, hudHidden: document.getElementById('hud-camp').classList.contains('hidden') }));
     check('5.14 离开营地平台：near=false、HUD 营地提示隐藏', offDeck.near === false && offDeck.hudHidden === true, JSON.stringify(offDeck));
+
+    // 9.1「心火」：火山关营地 / 焰焰挪到熔岩巨龙前面；与营地伙伴互动后本关获得其营地祝福
+    const vCampDef = Journey.getCamp('volcano');
+    const vTweak = TWEAKED.volcano;
+    const vBossDef = vTweak.enemies.find((e) => e.id === 'boss');
+    const vCpDef = vTweak.checkpoints.find((c) => c.id === 'cp_3');
+    const vRock8Def = (vTweak.icicles || []).find((r) => r.id === 'rock_8');
+    const vRock8X = vRock8Def ? vRock8Def.x + (vRock8Def.w || 0) / 2 : NaN;
+    check('5.15 9.1 火山关顺序调整（数值）：营地 4400–4640 / 焰焰 4520 位于熔岩巨龙（x=4950, minX=4780）之前；第三检查点 4400 与落石 rock_8 5020 随迁，营地祝福开启', vCampDef.x === 4400 && vCampDef.w === 240 && vCampDef.partnerX === 4520 && vCampDef.x + vCampDef.w < vBossDef.minX && vBossDef.x === 4950 && vBossDef.minX === 4780 && vBossDef.maxX === 5100 && vCpDef && vCpDef.x === 4400 && vRock8X === 5020 && Balance.CAMP_BLESSING === true && Balance.PARTNER_CAMP_ONLY === true, JSON.stringify({ camp: vCampDef.x, partnerX: vCampDef.partnerX, boss: [vBossDef.x, vBossDef.minX, vBossDef.maxX], cp3: vCpDef && vCpDef.x, rock8: vRock8X }));
+
+    await bootWithSave(page, saveForLevel('volcano'));
+    await startRun(page, 'volcano');
+    const vLayout = await page.evaluate(() => {
+      const g = window.__DINO__;
+      const boss = g.level.enemies.find((e) => e.id === 'boss');
+      const cp3 = g.level.checkpoints.find((c) => c.id === 'cp_3');
+      const rock8 = g.level.icicles.find((r) => r.id === 'rock_8');
+      return {
+        camp: g.camp ? { x: g.camp.x, w: g.camp.w, partnerX: g.camp.partnerX } : null,
+        boss: boss ? { x: boss.x, minX: boss.minX, maxX: boss.maxX, state: boss.state } : null,
+        trigger: g.level.bossTriggerX,
+        barrier: g.level.barrier?.x,
+        cp3: cp3 ? cp3.x : null,
+        rock8: rock8 ? Math.round(rock8.x + rock8.w / 2) : null,
+        bossAwake: g.debug.snapshot().bossAwake,
+      };
+    });
+    check('5.16 运行时火山关布局：焰焰营地（4400 / 伙伴 4520）在沉睡巨龙（x=4950, 4780–5100）前面，触发线 4720、屏障 5260、检查点 3 = 4400、落石 rock_8 = 5020', vLayout.camp && vLayout.camp.x === 4400 && vLayout.camp.partnerX === 4520 && vLayout.boss && vLayout.boss.x === 4950 && vLayout.boss.minX === 4780 && vLayout.boss.maxX === 5100 && vLayout.boss.state === 'sleep' && vLayout.trigger === 4720 && vLayout.barrier === 5260 && vLayout.cp3 === 4400 && vLayout.rock8 === 5020 && vLayout.bossAwake === false, JSON.stringify(vLayout));
+
+    // 走过营地（4400–4640）后巨龙仍在沉睡；跨过 4720 触发线才唤醒
+    await tpSafe(page, 4660);
+    await page.waitForTimeout(280);
+    const vPreWake = await page.evaluate(() => { const s = window.__DINO__.debug.snapshot(); return { x: s.player.x, bossAwake: s.bossAwake, bossState: s.bossState, dialog: s.dialog?.id || null }; });
+    await tpSafe(page, 4740);
+    await page.waitForTimeout(320);
+    const vWake = await page.evaluate(() => { const s = window.__DINO__.debug.snapshot(); return { x: s.player.x, bossAwake: s.bossAwake, bossState: s.bossState, dialog: s.dialog?.id || null, phase: s.dialogPhase }; });
+    check('5.16b 走过营地（4660）巨龙仍在沉睡；跨过 4720 触发线（4740）才唤醒熔岩巨龙并播放 boss_lava_intro（先见焰焰、后战巨龙）', vPreWake.bossAwake === false && vPreWake.bossState === 'sleep' && vPreWake.dialog !== 'boss_lava_intro' && vWake.bossAwake === true && vWake.bossState === 'active' && vWake.dialog === 'boss_lava_intro' && vWake.phase === true, JSON.stringify({ pre: vPreWake, wake: vWake }));
+
+    // 营地祝福：新开一局火山关，与焰焰互动前没有祝福
+    await bootWithSave(page, saveForLevel('volcano'));
+    await startRun(page, 'volcano');
+    const vBefore = await page.evaluate(() => {
+      const g = window.__DINO__; const s = g.debug.snapshot();
+      return { campBuff: s.campBuff, blessing: s.blessing, hidden: document.getElementById('hud-blessing').classList.contains('hidden'), companions: s.companions.length, timers: Object.keys(s.companionTimer).length, maxJumps: s.maxJumps };
+    });
+    check('5.17 与营地伙伴互动前没有营地祝福：campBuff / blessing 为空、#hud-blessing 隐藏、无出战伙伴与助力计时、二段跳上限 2', vBefore.campBuff === null && vBefore.blessing === null && vBefore.hidden === true && vBefore.companions === 0 && vBefore.timers === 0 && vBefore.maxJumps === 2, JSON.stringify(vBefore));
+
+    const vCampRt = await page.evaluate(() => window.__DINO__.debug.snapshot().camp);
+    await tp(page, vCampRt.partnerX - 13, vCampRt.y - 42);
+    await page.waitForTimeout(260);
+    const vNear = await page.evaluate(() => { const s = window.__DINO__.debug.snapshot(); return { near: s.camp.near, hudCamp: document.getElementById('hud-camp-text').textContent }; });
+    const xpBeforeV = (await snap(page)).xp;
+    await page.keyboard.press('e');
+    await page.waitForTimeout(340);
+    const vAfter = await page.evaluate(() => {
+      const g = window.__DINO__; const s = g.debug.snapshot();
+      const hb = document.getElementById('hud-blessing');
+      return { dialog: s.dialog?.id, phase: s.dialogPhase, met: s.camp.met, campBuff: s.campBuff, blessing: s.blessing, hidden: hb.classList.contains('hidden'), text: document.getElementById('hud-blessing-text').textContent, title: hb.title, toast: document.getElementById('toast').textContent, companions: s.companions.length, timers: s.companionTimer, xp: s.xp, runBuff: g.save.run?.campBuff, maxJumps: s.maxJumps };
+    });
+    check(`5.18 与焰焰首次互动（E）即获本关营地祝福：campBuff=ember、余烬援护（bolt · 冷却 10s · 初始 0.8s 待发）、HUD 显示「余烬援护 · 焰焰」、toast 提示、经验 +${Meta.XP.firstMeeting} 并写入进行中存档；伙伴仍不出战 / 不入队`, vNear.near === true && vNear.hudCamp.includes('焰焰') && vAfter.dialog === 'meet_volcano' && vAfter.phase === true && vAfter.met === true && vAfter.campBuff === 'ember' && vAfter.blessing && vAfter.blessing.partnerId === 'ember' && vAfter.blessing.partnerName === '焰焰' && vAfter.blessing.key === 'bolt' && vAfter.blessing.name === '余烬援护' && vAfter.blessing.cooldown === 10 && Math.abs(vAfter.blessing.left - 0.8) < 0.06 && vAfter.hidden === false && vAfter.text === '余烬援护 · 焰焰' && vAfter.title.includes('营地祝福') && vAfter.title.includes('余烬援护') && vAfter.toast.includes('营地祝福') && vAfter.toast.includes('余烬援护') && vAfter.companions === 0 && vAfter.timers.ember !== undefined && vAfter.xp === xpBeforeV + Meta.XP.firstMeeting && vAfter.runBuff === 'ember' && vAfter.maxJumps === 2, JSON.stringify({ ...vAfter, xpBefore: xpBeforeV }));
+
+    await page.keyboard.press('x');
+    await page.waitForTimeout(260);
+    const vBolt = await page.evaluate(() => {
+      const g = window.__DINO__;
+      g.debug.spawnEnemy({ id: 'probe_slime', type: 'slime', x: 4700, y: 438, minX: 4680, maxX: 4720, speed: 30, hp: 3, drop: 0 });
+      g.debug.setCompanionTimer('ember', 0);
+      g.debug.companionTick(0.12);
+      const s = g.debug.snapshot();
+      return { dialog: s.dialog, phase: s.dialogPhase, state: s.state, bolts: s.companionBolts, timer: s.companionTimer.ember };
+    });
+    await waitFn(page, () => { const g = window.__DINO__; const e = g.level.enemies.find((x) => x.id === 'probe_slime'); return Boolean(e && e.hp === 2); }, null, 1800).catch(() => {});
+    const vHit = await page.evaluate(() => { const g = window.__DINO__; const s = g.debug.snapshot(); const e = g.level.enemies.find((x) => x.id === 'probe_slime'); return { hp: e ? e.hp : null, bolts: s.companionBolts, timer: s.companionTimer.ember }; });
+    check('5.19 营地祝福实战生效：余烬援护冷却归零后自动向最近的敌人射出 1 枚余烬弹（bolts=1），命中造成 1 点伤害（3 → 2）并进入下一轮冷却', vBolt.phase === false && vBolt.bolts === 1 && vBolt.timer <= 9.94 && vHit.hp === 2 && vHit.bolts === 0 && vHit.timer > 9 && vHit.timer < 10, JSON.stringify({ fire: vBolt, hit: vHit }));
+    await page.evaluate(() => window.__DINO__.debug.removeEnemy('probe_slime'));
+
+    // 营地祝福只在本关有效：回首页清空，重新进入火山关为全新一局
+    await page.click('#btn-pause');
+    await waitFn(page, () => window.__DINO__.state === 'paused', null, 1200);
+    await page.waitForSelector('#overlay-pause', { state: 'visible' });
+    await page.click('#btn-pause-home');
+    await waitFn(page, () => window.__DINO__.state === 'menu', null, 1800);
+    const vHome = await page.evaluate(() => { const g = window.__DINO__; return { state: g.state, campBuff: g.campBuff }; });
+    await startRun(page, 'volcano');
+    const vFresh = await page.evaluate(() => { const g = window.__DINO__; const s = g.debug.snapshot(); return { campBuff: s.campBuff, blessing: s.blessing, hidden: document.getElementById('hud-blessing').classList.contains('hidden'), timers: Object.keys(s.companionTimer).length, met: s.camp.met }; });
+    check('5.20 营地祝福只在本关有效：回首页即清空（campBuff=null）；重新进入火山关是新一局，祝福不跨局残留（campBuff / blessing 为空、HUD 隐藏、无助力计时；已相遇记录保留）', vHome.state === 'menu' && vHome.campBuff === null && vFresh.campBuff === null && vFresh.blessing === null && vFresh.hidden === true && vFresh.timers === 0 && vFresh.met === true, JSON.stringify({ home: vHome, fresh: vFresh }));
   });
 
   // ================================================================ 6. 剧情对话与跳过剧情
@@ -1721,7 +1808,7 @@ try {
   // ================================================================ 11. 五关通关 / 试炼 / 结算
   await step('11. 五关通关、试炼与结算：四关通关结算（旅者经验 / 纪念品统计）、继续冒险、试炼 Lv.1 奖励加成与 Lv.2 递增', async () => {
     const titles = { forest: '冒险成功！', ice: '洞穴通关！', volcano: '火山通关！', sky: '天空通关！' };
-    const wakeAt = { forest: 6100, ice: 4460, volcano: 4330, sky: 4510 };
+    const wakeAt = { forest: 6100, ice: 4460, volcano: 4740, sky: 4510 };
     for (const def of LEVELS.filter((d) => d.id !== 'genesis')) {
       const levelId = def.id;
       await bootWithSave(page, saveForLevel(levelId));
@@ -2043,14 +2130,14 @@ try {
     check('13.3 非法设置 / 统计 / 钱包 / 经验 / 进化 / 升级被清洗并夹紧：music=0、sfx=1、muted=true、wallet=0、xp=0、升级 ≤ 2', sd.settings.sfx === 1 && sd.settings.music === 0 && sd.settings.muted === true && sd.saveStats.totalCoins === 0 && sd.saveStats.wins === 0 && sd.saveBest === null && sd.wallet === 0 && sd.xp === 0 && sd.profile.level === 1 && sd.upgrades.vitality <= 2 && sd.upgrades.vitality >= 0 && sd.upgrades.dash >= 0 && sd.upgrades.dash <= 2 && sd.upgrades.breath >= 0 && sd.upgrades.breath <= 2 && sd.evo >= 1 && sd.evo <= 3, JSON.stringify({ settings: sd.settings, upgrades: sd.upgrades, evo: sd.evo, wallet: sd.wallet, xp: sd.xp }));
     check('13.4 shopOwned 只保留合法且去重的商店 id（souv_forest_pin / deco_lantern），非法商品与重复项被剔除', Array.isArray(dirtySave.shopOwned) && dirtySave.shopOwned.length === 2 && dirtySave.shopOwned.includes('souv_forest_pin') && dirtySave.shopOwned.includes('deco_lantern') && !dirtySave.shopOwned.includes('bogus_item'), JSON.stringify(dirtySave.shopOwned));
     check('13.5 collection.souvenirs / badges / enemies 清洗为非字符串剔除后的字符串数组（不崩溃、保留合法纪念品 id）', Array.isArray(dirtySave.collection.souvenirs) && dirtySave.collection.souvenirs.every((x) => typeof x === 'string') && dirtySave.collection.souvenirs.includes('forest_memento_1') && Array.isArray(dirtySave.collection.badges) && Array.isArray(dirtySave.collection.enemies), JSON.stringify(dirtySave.collection));
-    check('13.6 非法进行中存档清洗：金币 0 / 生命 5 / 检查点 3 / 果实 1 / 守卫者进度 bossTier 夹到 3 / 路段仅保留 volcano_s* / 遭遇战只保留合法的 volcano 场次', dirtyRun && dirtyRun.active === true && dirtyRun.levelId === 'volcano' && dirtyRun.coins === 0 && dirtyRun.hp === 5 && dirtyRun.checkpointIndex === 3 && dirtyRun.fruits === 1 && dirtyRun.bossTier === 3 && JSON.stringify(dirtyRun.segments) === JSON.stringify(['volcano_s3', 'volcano_s99']) && JSON.stringify(dirtyRun.arenas) === JSON.stringify([]), JSON.stringify({ level: dirtyRun?.levelId, coins: dirtyRun?.coins, hp: dirtyRun?.hp, cp: dirtyRun?.checkpointIndex, tier: dirtyRun?.bossTier, segs: dirtyRun?.segments, arenas: dirtyRun?.arenas }));
+    check('13.6 非法进行中存档清洗：金币 0 / 生命 5 / 检查点 3 / 果实 1 / 守卫者进度 bossTier 夹到 3 / 路段仅保留 volcano_s* / 遭遇战只保留合法的 volcano 场次', dirtyRun && dirtyRun.active === true && dirtyRun.levelId === 'volcano' && dirtyRun.coins === 0 && dirtyRun.hp === 5 && dirtyRun.checkpointIndex === 3 && dirtyRun.fruits === 1 && dirtyRun.bossTier === 3 && JSON.stringify(dirtyRun.segments) === JSON.stringify(['volcano_s3', 'volcano_s99']) && JSON.stringify(dirtyRun.arenas) === JSON.stringify([]) && dirtyRun.campBuff === null, JSON.stringify({ level: dirtyRun?.levelId, coins: dirtyRun?.coins, hp: dirtyRun?.hp, cp: dirtyRun?.checkpointIndex, tier: dirtyRun?.bossTier, segs: dirtyRun?.segments, arenas: dirtyRun?.arenas, campBuff: dirtyRun?.campBuff }));
     check('13.7 清洗后的存档仍可继续（继续按钮可用）', !(await page.locator('#btn-continue').isDisabled()));
     await page.click('#btn-continue');
     await waitFn(page, () => window.__DINO__.state === 'playing', null, 3000);
     await blur(page);
     await page.waitForTimeout(300);
     const sCont = await snap(page);
-    check('13.8 从清洗后的存档继续：不崩溃、状态合法（火山 / 检查点 3 / 生命 5 / 金币 0 / 二段跳 2 / 无出战伙伴），bossHp 被夹到上限以内', sCont.state === 'playing' && sCont.levelId === 'volcano' && sCont.hp === 5 && sCont.coins === 0 && sCont.checkpointIndex === 3 && sCont.player.x > 4800 && sCont.player.x < 5100 && sCont.maxJumps === 2 && sCont.companions.length === 0 && sCont.bossHp >= 1 && sCont.bossHp <= Balance.scaleEnemyHp(34, 1.3, { boss: true }), JSON.stringify({ x: Math.round(sCont.player.x), cp: sCont.checkpointIndex, bossHp: sCont.bossHp, segs: sCont.segments.filter((x) => x.activated).length }));
+    check('13.8 从清洗后的存档继续：不崩溃、状态合法（火山 / 检查点 3 / 生命 5 / 金币 0 / 二段跳 2 / 无出战伙伴），bossHp 被夹到上限以内', sCont.state === 'playing' && sCont.levelId === 'volcano' && sCont.hp === 5 && sCont.coins === 0 && sCont.checkpointIndex === 3 && sCont.player.x > 4300 && sCont.player.x < 4500 && sCont.maxJumps === 2 && sCont.companions.length === 0 && sCont.bossHp >= 1 && sCont.bossHp <= Balance.scaleEnemyHp(34, 1.3, { boss: true }), JSON.stringify({ x: Math.round(sCont.player.x), cp: sCont.checkpointIndex, bossHp: sCont.bossHp, segs: sCont.segments.filter((x) => x.activated).length }));
     // 火山 boss 被错误地当作已击败？这里继续确认 boss 仍可挑战 / 或已解封状态合理（bossHp 有值说明未击败）
     await page.click('#btn-pause');
     await waitFn(page, () => window.__DINO__.state === 'paused', null, 1200);

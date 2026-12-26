@@ -54,6 +54,7 @@ import { getArenas } from './CombatWaves.js';
 import {
   ARENA,
   ARENA_LOCKS,
+  CAMP_BLESSING,
   CAMP_TALK_RANGE,
   COMBAT_ONLY,
   ELITE,
@@ -233,6 +234,8 @@ export class Game {
     this.clearedSegments = new Set();
     this.camp = null;
     this.nearCamp = false;
+    // 9.1：营地祝福——与营地伙伴互动后记录其 id，本关内其助力生效（离开关卡 / 重开即清）
+    this.campBuff = null;
     this.souvenirs = [];
     this.spikes = [];
     this.bossTier = 1;
@@ -467,6 +470,8 @@ export class Game {
       active: true,
       levelId: def.id,
       guests: [],
+      // 9.1：本关营地祝福（与伙伴互动后写入，读档恢复；新一局从空开始）
+      campBuff: null,
       arenas: [],
       segments: [],
       segmentsDone: [],
@@ -616,6 +621,7 @@ export class Game {
     this.activeCompanions = [];
     this.companionTimers = {};
     this.companionBolts = [];
+    this.campBuff = null;
     this._eonEvents = [];
     this.guestCompanions = [];
     this.pendingGuest = null;
@@ -674,8 +680,12 @@ export class Game {
         this.level.platforms.push({ id: deckId, x: campDef.x, y: campDef.y, w: campDef.w, h: 16, style: 'camp', camp: true });
       }
       this.camp.met = this._hasSeenDialogue(campDef.first) || (Array.isArray(this.save.companions) && this.save.companions.includes(campDef.partnerId));
+      // 9.1：恢复本关已获得的营地祝福（读档继续时；仅接受与本关营地伙伴一致的 id）
+      this.campBuff = CAMP_BLESSING && run && typeof run.campBuff === 'string' && run.campBuff === campDef.partnerId ? campDef.partnerId : null;
+      this._refreshMaxJumps();
     } else {
       this.camp = null;
+      this.campBuff = null;
     }
     this.nearCamp = false;
     // 纪念品：只保留尚未收录的
@@ -943,6 +953,8 @@ export class Game {
         this.ui?.toast(`在营地遇见了${getCompanionDef(camp.partnerId)?.name || '伙伴'}！按 E 可以随时找 TA 聊天。`, 'success', 2400);
       }
     }
+    // 9.1：与营地伙伴互动（首次相遇或日常闲聊）后，本关获得该伙伴的「营地祝福」
+    this._grantCampBlessing(camp);
     const def = getDialogue(id);
     // 重复闲聊允许再次播放（onlyOnce: false）；首次相遇对话按已收录去重
     const queued = firstTime ? this.queueDialog(def) : this.queueDialog({ ...def, onlyOnce: false });
@@ -951,6 +963,55 @@ export class Game {
     this._syncRun();
     this.persist();
     return queued || Boolean(this.dialog && this.dialog.active);
+  }
+
+  /**
+   * 9.1：营地祝福——与营地伙伴互动后，本关获得该伙伴的「助力」（生命之叶 / 霜晶庇护 / 余烬援护 / 风之托举）。
+   * 伙伴仍然不出战、不入队；祝福只在本关生效（记录在 run.campBuff，重开 / 换关即清）。
+   */
+  _grantCampBlessing(camp) {
+    if (!CAMP_BLESSING || !camp) return false;
+    const def = getCompanionDef(camp.partnerId);
+    const aid = def && def.aid;
+    if (!def || !aid) return false;
+    if (this.campBuff === def.id) return false;
+    this.campBuff = def.id;
+    if (!this.companionTimers) this.companionTimers = {};
+    // 首次触发留一点余量：刚道别就能带进接下来的战斗（治疗在满血时会自留 0.8s 余量）
+    this.companionTimers[def.id] = aid.key === 'heal' ? 1.2 : 0.8;
+    if (aid.key === 'jump') this._refreshMaxJumps();
+    this._eonEvent?.(`blessing:${def.id}`);
+    this.audio[aid.key === 'heal' ? 'companionHeal' : aid.key === 'shield' ? 'companionShield' : aid.key === 'bolt' ? 'companionBolt' : 'doubleJump']?.();
+    this.addFloatingText(camp.partnerX, camp.y - 78, `${aid.name}！`, def.glow || '#ffe27a', 18);
+    this.spawnBurst(camp.partnerX, camp.y - 56, 18, [def.color, def.glow, '#fff3c4'], 135, {
+      gravity: -40,
+      lifeMin: 0.35,
+      lifeMax: 0.78,
+      sizeMin: 3,
+      sizeMax: 6,
+      glow: true,
+    });
+    this.ui?.toast(`获得${def.name}的营地祝福「${aid.name}」！本关内持续生效。`, 'success', 2800);
+    this._syncRun();
+    this._updateHud();
+    return true;
+  }
+
+  /** 9.1：当前营地祝福（供 HUD / 快照读取；未获得时返回 null）。 */
+  _blessingHud() {
+    if (!this.campBuff) return null;
+    const def = getCompanionDef(this.campBuff);
+    const aid = def && def.aid;
+    if (!def || !aid) return null;
+    return {
+      partnerId: def.id,
+      partnerName: def.name,
+      key: aid.key,
+      name: aid.name,
+      cooldown: aid.cooldown,
+      desc: aid.desc,
+      left: Math.max(0, Math.round(((this.companionTimers && this.companionTimers[def.id]) || 0) * 10) / 10),
+    };
   }
 
   /**
@@ -1210,21 +1271,31 @@ export class Game {
     }
   }
 
-  /** 6.0：当前生效同行助力的伙伴——终章为出战队伍；其他世界为本关相遇的同行伙伴（guest）。 */
+  /** 当前生效助力的伙伴：终章为出战队伍；其他世界为本关相遇的同行伙伴（guest）；
+   *  9.1 起在营地与伙伴互动后，本关获得该伙伴的「营地祝福」，其助力单独生效（伙伴仍不出战、不入队）。 */
   _aidList() {
-    if (PARTNER_CAMP_ONLY || COMBAT_ONLY) return [];
+    if (COMBAT_ONLY) return [];
+    if (PARTNER_CAMP_ONLY) {
+      return CAMP_BLESSING && this.campBuff ? [this.campBuff] : [];
+    }
     if (this.levelId === 'genesis') return this.activeCompanions || [];
     return this.guestCompanions || [];
   }
 
   /**
-   * 6.0：云云的「风之托举」——与云云同行（出战伙伴，或本关途中相遇的同行伙伴）时，豆豆可以三段跳。
-   * 与「助力」不同，三段跳对任何世界都生效，不局限于终章。
+   * 云云的「风之托举」——与云云同行（出战伙伴，或本关途中相遇的同行伙伴）时，豆豆可以三段跳。
+   * 9.1：营地伙伴不出战；但与本关营地的云云互动后获得营地祝福「风之托举」，本关内 maxJumps = 3。
+   * 其余情况下基础跳跃上限固定为 2。
    */
   _refreshMaxJumps() {
-    if (PARTNER_CAMP_ONLY || COMBAT_ONLY) {
+    if (COMBAT_ONLY) {
       this.maxJumps = MAX_JUMPS;
-      return;
+      return this.maxJumps;
+    }
+    if (PARTNER_CAMP_ONLY) {
+      const aeriBlessed = CAMP_BLESSING && this.campBuff === 'aeri';
+      this.maxJumps = MAX_JUMPS + (aeriBlessed ? 1 : 0);
+      return this.maxJumps;
     }
     const hasAeri = (this.activeCompanions || []).includes('aeri') || (this.guestCompanions || []).includes('aeri');
     this.maxJumps = 2 + (hasAeri ? 1 : 0);
@@ -1597,6 +1668,7 @@ export class Game {
     this.companionBolts = [];
     this.activeCompanions = [];
     this.companionTimers = {};
+    this.campBuff = null;
     this.arenas = [];
     this.clearedArenaIds = new Set();
     this._eonEvents = [];
@@ -1690,6 +1762,8 @@ export class Game {
       if (this.state === 'playing') this._updateEnemyProjectiles(dt);
       // 终章：侵蚀领域（枯寂）与伙伴余烬弹
       if (this.state === 'playing') this._updateEonFields(dt);
+      // 9.1：营地祝福的助力计时（治疗 / 庇护 / 余烬援护）与余烬弹飞行
+      if (this.state === 'playing') this._updateCompanions(dt);
       if (this.state === 'playing') this._updateCompanionBolts(dt);
       if (this.state !== 'playing') {
         this._updateEffects(dt);
@@ -3361,15 +3435,18 @@ export class Game {
     this.level.erosions = list.filter((f) => !f.done);
   }
 
-  /** 伙伴同行：仅终章「生命源境」生效。按各自助力冷却为豆豆提供治疗 / 庇护 / 余烬援护。 */
+  /** 伙伴助力 / 9.1 营地祝福：伙伴本身不出战，但因营地祝福在本关生效时，按各自冷却提供治疗 / 庇护 / 余烬援护（云云为 maxJumps）。 */
   _updateCompanions(dt) {
-    if (PARTNER_CAMP_ONLY || COMBAT_ONLY) {
+    if (COMBAT_ONLY) {
       this.activeCompanions = [];
       this.guestCompanions = [];
       return;
     }
-    if (COMBAT_ONLY) return;
-    // 6.0：终章为出战队伍提供助力；其他世界由本关相遇的同行伙伴（guest）提供助力
+    if (PARTNER_CAMP_ONLY) {
+      // 伙伴不入队、不出战；营地祝福走 _aidList() 单独结算
+      this.activeCompanions = [];
+      this.guestCompanions = [];
+    }
     const aidList = this._aidList();
     if (!aidList.length) return;
     const d = this.dino;
@@ -3482,9 +3559,9 @@ export class Game {
     return best;
   }
 
-  /** 伙伴余烬弹：轻微追踪目标、命中敌人造成 1 点伤害、越界或超时消散。 */
+  /** 伙伴余烬弹：轻微追踪目标、命中敌人造成 1 点伤害、越界或超时消散（9.1：营地祝福「余烬援护」也走这里）。 */
   _updateCompanionBolts(dt) {
-    if (PARTNER_CAMP_ONLY || COMBAT_ONLY) return;
+    if (COMBAT_ONLY) return;
     const bolts = this.companionBolts;
     if (!bolts || !bolts.length) return;
     for (const b of bolts) {
@@ -4799,6 +4876,8 @@ export class Game {
       : [];
     run.feathers = this.feathers || 0;
     run.guests = [];
+    // 9.1：本关营地祝福（读档恢复；仅接受与本关营地伙伴一致的 id，由 _initJourney / sanitizeRun 校验）
+    run.campBuff = CAMP_BLESSING ? this.campBuff || null : null;
     run.arenas = Array.from(this.clearedArenaIds || []);
     // 8.0：路段进度与终章守护者连战进度
     run.segments = Array.from(this.runSegments || []);
@@ -4937,9 +5016,10 @@ export class Game {
       // 7.0 遭遇战 HUD（8.0 已停用）与试炼总倍率
       arena: this._arenaHud(),
       trialHpMul: Math.round((this.enemyHpMul || 1) * 100) / 100,
-      // 8.0：路段进度、伙伴营地、纪念品、旅者经验
+      // 8.0：路段进度、伙伴营地、纪念品、旅者经验；9.1：营地祝福
       segment: this._segmentHud(),
       camp: this.camp ? { near: Boolean(this.camp.near), partnerId: this.camp.partnerId, met: Boolean(this.camp.met), partnerX: this.camp.partnerX, y: this.camp.y } : null,
+      blessing: this._blessingHud(),
       souvenirs: {
         have: Array.isArray(this.save.collection?.souvenirs) ? this.save.collection.souvenirs.length : 0,
         total: SOUVENIRS.length,
@@ -4989,6 +5069,7 @@ export class Game {
           combatOnly: COMBAT_ONLY,
           storyEnabled: STORY_ENABLED,
           partnerCampOnly: PARTNER_CAMP_ONLY,
+          campBlessing: CAMP_BLESSING,
           arenaLocks: ARENA_LOCKS,
           invariants: checkBalanceInvariants(),
           caps: {
@@ -5346,6 +5427,9 @@ export class Game {
                 met: Boolean(this.camp.met),
               }
             : null,
+          // 9.1：营地祝福（与营地伙伴互动后本关生效；不出战、不入队）
+          campBuff: this.campBuff || null,
+          blessing: this._blessingHud(),
           souvenirs: (this.souvenirs || []).map((sv) => ({ id: sv.id, name: sv.name, x: sv.x, y: sv.y, taken: Boolean(sv.taken) })),
           souvenirsOwned: Array.isArray(this.save.collection?.souvenirs) ? [...this.save.collection.souvenirs] : [],
           spikes: (this.spikes || []).map((sp) => ({ id: sp.id, x: sp.x, w: sp.w, up: Boolean(sp.raised), rise: Math.round((sp.rise || 0) * 100) / 100 })),

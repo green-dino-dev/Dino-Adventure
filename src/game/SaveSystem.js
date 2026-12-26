@@ -10,7 +10,7 @@ import {
 } from './config.js';
 import { getArenas } from './CombatWaves.js';
 import { SHOP_ITEMS } from './Meta.js';
-import { SOUVENIRS } from './Journey.js';
+import { SOUVENIRS, getCamp } from './Journey.js';
 
 const LEVEL_RECORD_IDS = ['forest', 'ice', 'volcano', 'sky', 'genesis'];
 const COMPANION_IDS = ['moss', 'frost', 'ember', 'aeri'];
@@ -140,10 +140,14 @@ function sanitizeRun(raw) {
   const segments = stringList(raw.segments, 20).filter((id) => id.startsWith(levelId + '_s'));
   const segmentsDone = stringList(raw.segmentsDone, 20).filter((id) => id.startsWith(levelId + '_s'));
   const bossTier = clampInt(raw.bossTier, 1, 3, 1);
+  // 9.1：本关营地祝福只接受「本关营地伙伴」的合法 id，其余一律清空（不跨关、不继承脏数据）
+  const campDef = getCamp(levelId);
+  const campBuff = campDef && raw.campBuff === campDef.partnerId ? raw.campBuff : null;
 
   return {
     active: true,
     levelId,
+    campBuff,
     checkpointIndex: clampInt(raw.checkpointIndex, 0, CHECKPOINT_COUNT - 1, 0),
     coins: Math.max(0, toInt(raw.coins, 0)),
     fruits: fruitCount,

@@ -13,10 +13,10 @@
     <meta name="format-detection" content="telephone=no" />
     <meta
       name="description"
-      content="Dino Adventure 9.0 星程 —— 34 秒开场动画回归、清爽首页与冒险任务板、五关移入世界地图 / 关卡选择、剧情阶段豆豆原地可爱待机、敌人提前可见不再突袭、收藏实物图鉴与可点击详情；五关 52 段、伙伴营地、15 件纪念品与纪念商店、旅者经验、终章三守护者连战。"
+      content="Dino Adventure 9.1 心火 —— 火山营地焰焰挪到熔岩巨龙前面、与营地伙伴互动后本关获得营地祝福（余烬援护 / 生命之叶 / 霜晶庇护 / 风之托举）；34 秒开场动画回归、清爽首页与冒险任务板、五关移入世界地图 / 关卡选择、剧情阶段豆豆原地可爱待机、敌人提前可见不再突袭、收藏实物图鉴与可点击详情；五关 52 段、伙伴营地、15 件纪念品与纪念商店、旅者经验、终章三守护者连战。"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Dino Adventure · 星程</title>
+    <title>Dino Adventure · 心火</title>
   </head>
   <body>
     <div id="viewport">
@@ -33,9 +33,9 @@
                   <span class="logo-line logo-dino">DINO</span>
                   <span class="logo-line logo-adventure">ADVENTURE</span>
                 </h1>
-                <p class="logo-cn">小恐龙的大冒险 · 星程</p>
+                <p class="logo-cn">小恐龙的大冒险 · 心火</p>
               </div>
-              <div class="version-chip"><span class="chip-dot"></span>9.0 · 星程</div>
+              <div class="version-chip"><span class="chip-dot"></span>9.1 · 心火</div>
             </div>
             <p class="logo-tagline">THE JOURNEY SHINES — A Tiny Dinosaur, A Big Adventure.</p>
 
@@ -127,6 +127,7 @@
               <div id="hud-arena" class="arena-chip hidden" aria-live="polite" aria-label="遭遇战进度"><span class="arena-ico" aria-hidden="true">⚔</span><span id="hud-arena-text">遭遇战 1/2</span></div>
               <div id="hud-segment" class="segment-chip hidden" aria-live="polite" aria-label="当前路段"><span class="segment-ico" aria-hidden="true">▸</span><span id="hud-segment-text">路段 1/10 · 林缘小径</span></div>
               <div id="hud-camp" class="camp-chip hidden" aria-live="polite" aria-label="营地提示"><span class="camp-ico" aria-hidden="true">⌂</span><span id="hud-camp-text">营地 · 按 E 与伙伴交谈</span></div>
+              <div id="hud-blessing" class="blessing-chip hidden" aria-live="polite" aria-label="营地祝福"><span class="blessing-ico" aria-hidden="true">✦</span><span id="hud-blessing-text">余烬援护 · 焰焰</span></div>
               <div id="boss-bar" class="boss-bar hidden" aria-label="首领生命值">
                 <div class="boss-name"><span id="boss-name">遗迹守卫 · 苔藓巨像</span><span id="boss-hp-text">18 / 18</span></div>
                 <div class="boss-track"><div id="boss-fill" class="boss-fill"></div></div>
@@ -369,8 +370,8 @@
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">E</span><span class="key-or">/</span><span class="key">交谈按钮</span></div>
-                <div class="help-label">伙伴营地</div>
-                <div class="help-desc">每关都有一座没有敌人与机关的安全营地，伙伴在营地里等你：跳上营地平台，靠近伙伴按 E 即可交谈——第一次是正式相遇（+经验），之后可以随时回来打招呼。</div>
+                <div class="help-label">伙伴营地 · 营地祝福</div>
+                <div class="help-desc">每关都有一座没有敌人与机关的安全营地（周围 220 像素内只有台面），伙伴在营地里等你：跳上营地平台，靠近伙伴按 E 即可交谈——第一次是正式相遇（+经验），之后可以随时回来打招呼。与伙伴互动后，本关会立刻获得 TA 的「营地祝福」：苔苔的生命之叶（定时回血）、霜霜的霜晶庇护（定时护盾）、焰焰的余烬援护（定时射出余烬弹）与云云的风之托举（本关多一段跳跃）；祝福只在本关生效，重开或换关即清，伙伴本身依然不出战、不入队。</div>
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">X</span><span class="key-or">/</span><span class="key">跳过按钮</span></div>
@@ -415,6 +416,7 @@
               <span>苍穹巨鹏：俯冲（跳起躲开地面冲击）、羽刃（风刃扇形）、飓风冲锋（跳过或上高台）、雷击（离开预警圈）、旋风（远离旋转气柱），趁它硬直用尾击与火球反击</span>
               <span>生命源境：残响之灵蓄力后会射出追踪残响弹；枯寂 · THE WITHERING 会归寂坠击（跳上高台躲开冲击）、归寂回响（扇形弹幕）、归寂横扫（跳过，等它撞墙硬直）与侵蚀领域（快速离开紫色预警圈），二阶段招式更快更密</span>
               <span>路段与营地：每关 10~12 段（终章 12 段），路段越深威胁越高（敌人生命最高 ×1.16，仍受总倍率与单怪上限约束）；营地平台周围 220 像素内没有任何敌人、冰锥或机关，可以放心和伙伴聊天</span>
+              <span>营地祝福：与营地伙伴互动（首次相遇或日常闲聊）后，本关立即获得该伙伴的助力祝福并显示在 HUD——苔苔·生命之叶（生命未满时每 24 秒回复 1 点）、霜霜·霜晶庇护（每 20 秒 1.2 秒护盾）、焰焰·余烬援护（每 10 秒向最近的敌人射出 1 枚余烬弹）、云云·风之托举（本关内可三段跳）；祝福只在本关生效，重开或换关即清，伙伴不会跟着出战</span>
               <span>生命源境新增：蚀魂幽火（左右游荡的紫色鬼火，远程吐息，受击会被击退）、源核哨兵（固定炮台，蓄力后发射源核弹，蓄力时打它会打断），以及 8 处定时升降的「归寂尖刺」（亮起红光时别踩）</span>
               <span>终章三位守护者：不再是一个 Boss 的三阶段——回响守卫 · 寂影（坠击 / 回响弹 / 横扫）→ 枯蚀使徒 · 黯潮（追加侵蚀领域，弹幕更密）→ 枯寂 · WITHERING（全招式提速，最后一位守护者）依次登场，每位都是独立满血，击败前两位会回复 1 点生命并奖励经验，三位生命合计封顶 270</span>
               <span>试炼难度：每一关第一次挑战是标准难度；通关一次后再次挑战会自动进入「试炼 Lv.1」，每再通关一次 +1（最高 Lv.5）——每级敌人生命 +15%，与关卡曲线（逐关 +15%）相乘后总倍率封顶 3.0 倍，通关金币奖励同步增加（试炼 Lv.1 起奖励 +30%）</span>
@@ -455,7 +457,7 @@
               <button id="btn-settings-done" class="btn btn-primary" type="button">完成</button>
               <button id="btn-reset-save" class="btn btn-danger-ghost" type="button">重置全部存档</button>
             </div>
-            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、旅者等级与经验、纪念品收藏、已购纪念品、最佳纪录、进行中的冒险、已收录的敌人图鉴与徽章。当前版本 9.0 · 星程（开场动画已回归，可在首页「开场动画」重播）。</p>
+            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、旅者等级与经验、纪念品收藏、已购纪念品、最佳纪录、进行中的冒险、已收录的敌人图鉴与徽章。当前版本 9.1 · 心火（与营地伙伴互动后，本关获得其营地祝福；开场动画可在首页「开场动画」重播）。</p>
           </div>
         </div>
 
