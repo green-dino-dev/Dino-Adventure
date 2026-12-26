@@ -25,6 +25,9 @@ export class Enemy {
     this.type = def.type;
     this.def = def;
     this.alive = true;
+    // 9.0：dormant = 预先站在场景中但尚未被唤醒（沉睡姿态：不行动、不伤人、不可被攻击）
+    this.dormant = Boolean(def.dormant);
+    this.wakeFlash = 0;
     this.hurtFlash = 0;
     this.hitShowTimer = 0;
     this.animTime = 0;
@@ -364,6 +367,20 @@ export class Enemy {
     return true;
   }
 
+  /**
+   * 9.0：从沉睡中醒来——敌人开局就已经站在场景里，踏入其路段时由这里唤醒。
+   * 给一小段反应时间（远程敌人不会睁眼瞬间就开火），并留一下短暂的高亮提示。
+   */
+  awakeFromDormant() {
+    if (!this.dormant) return false;
+    this.dormant = false;
+    this.wakeFlash = 0.4;
+    this.animTime = 0;
+    if (typeof this.timer === 'number') this.timer = Math.max(this.timer, 0.75);
+    if (typeof this.charge === 'number') this.charge = 0;
+    return true;
+  }
+
   /** 受到伤害；返回 true 表示本次伤害导致死亡。 */
   takeDamage(amount, fromDir = 1) {
     if (!this.alive) return false;
@@ -414,8 +431,9 @@ export class Enemy {
   }
 
   update(dt, game) {
-    if (!this.alive) return;
+    if (!this.alive || this.dormant) return;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+    this.wakeFlash = Math.max(0, (this.wakeFlash || 0) - dt);
     this.hitShowTimer = Math.max(0, this.hitShowTimer - dt);
     this.animTime += dt;
 
@@ -1393,6 +1411,25 @@ export class Enemy {
 
   draw(ctx, time) {
     if (!this.alive) return;
+    if (this.dormant) {
+      // 9.0：未唤醒的敌人以「沉睡」姿态提前站在场景中——半透明呼吸浮动 + 头顶 z z 小泡泡，
+      // 玩家远远就能看清前面有什么，不再是踏入路段才凭空冒出来。
+      const bob = Math.sin(time * 2.1 + this.phase) * 1.6;
+      ctx.save();
+      ctx.globalAlpha = 0.62 + 0.08 * Math.sin(time * 1.9 + this.phase);
+      ctx.translate(0, bob);
+      this._drawBody(ctx, time);
+      ctx.restore();
+      this._drawDormantMarks(ctx, time);
+      if (this.elite) this._drawEliteMark(ctx, time, true);
+      return;
+    }
+    this._drawBody(ctx, time);
+    if (this.elite) this._drawEliteMark(ctx, time, false);
+  }
+
+  /** 敌人本体绘制分发（与沉睡特效分离，便于沉睡 / 清醒共用同一套像素造型）。 */
+  _drawBody(ctx, time) {
     if (this.type === 'slime') this._drawSlime(ctx);
     else if (this.type === 'bat') this._drawBat(ctx);
     else if (this.type === 'frost') this._drawFrost(ctx, time);
@@ -1410,6 +1447,50 @@ export class Enemy {
       else if (this.variant === 'eon') this._drawEonBoss(ctx, time);
       else this._drawBoss(ctx, time);
     }
+  }
+
+  /** 沉睡泡泡：两枚缓缓升起、渐隐的像素「z」。 */
+  _drawDormantMarks(ctx, time) {
+    const t = time * 1.25 + this.phase;
+    const baseX = Math.round(this.centerX + this.w * 0.24);
+    const baseY = Math.round(this.y - 7);
+    ctx.save();
+    const drawZ = (x, y, s, fill) => {
+      ctx.fillStyle = fill;
+      ctx.fillRect(x, y, 6 * s, 1.9 * s);
+      ctx.fillRect(x + 4.3 * s, y + 1.7 * s, 1.7 * s, 1.9 * s);
+      ctx.fillRect(x + 2.5 * s, y + 3.4 * s, 1.8 * s, 1.8 * s);
+      ctx.fillRect(x, y + 5 * s, 6 * s, 1.9 * s);
+    };
+    const drawOne = (x, y, s) => {
+      // 深色底描边 + 亮白字体，保证在天空 / 森林背景上都清晰可读
+      drawZ(x + 1.2, y + 1.4, s, 'rgba(20, 34, 26, 0.85)');
+      drawZ(x, y, s, '#ffffff');
+    };
+    const p = (t % 2) / 2;
+    ctx.globalAlpha = Math.max(0.12, 0.95 - p * 0.7);
+    drawOne(baseX + p * 7, baseY - 5 - p * 14, 1.9);
+    const p2 = ((t + 1.1) % 2) / 2;
+    ctx.globalAlpha = Math.max(0.12, 0.95 - p2 * 0.7);
+    drawOne(baseX - 10 + p2 * 5, baseY + 2 - p2 * 14, 1.35);
+    ctx.restore();
+  }
+
+  /** 精英标记：头顶一顶会轻轻摇晃的小金冠（沉睡 / 清醒都能一眼认出精英怪）。 */
+  _drawEliteMark(ctx, time, dormant) {
+    const cx = Math.round(this.centerX);
+    const y = Math.round(this.y - 13 + Math.sin(time * 4 + this.phase) * 2);
+    ctx.save();
+    ctx.globalAlpha = dormant ? 0.75 : 1;
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(cx - 5, y, 10, 3);
+    ctx.fillRect(cx - 5, y - 3, 2, 3);
+    ctx.fillRect(cx - 1, y - 4, 2, 4);
+    ctx.fillRect(cx + 3, y - 3, 2, 3);
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(cx - 4, y, 2, 1);
+    ctx.fillRect(cx - 1, y - 3, 1, 1);
+    ctx.restore();
   }
 
   /** 第二章 Boss「冰霜巨兽」：雪原巨兽轮廓 + 背脊冰晶 + 熔金犄角，前摇/硬直/二阶段均有清晰可读的视觉变化。 */

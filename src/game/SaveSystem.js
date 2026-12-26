@@ -38,6 +38,8 @@ export function createDefaultSave() {
     storySeen: false,
     // 3.0：开场动画（创世源核 → 四力 → 枯寂 → 豆豆诞生）是否已播放；可从「故事」重播
     openingSeen: false,
+    // 9.0：开场动画回归——首次进入 9.0 首页时自动重播一次（之后可在首页「开场动画」随时重播）
+    openingSeenV2: false,
     // 4.0：伙伴同行（苔苔 / 霜霜 / 焰焰 / 云云，通关对应世界后加入）与终章结局是否已观看
     companions: [],
     // 5.0：出战伙伴（最多 2 位同行）与已收录的对话 / 故事（心声回响）
@@ -246,6 +248,8 @@ export function sanitizeSave(raw) {
       raw.openingSeen === undefined
         ? Boolean(raw.storySeen || raw.best || raw.completed || raw.run || (raw.stats && (raw.stats.runsStarted || raw.stats.wins)))
         : Boolean(raw.openingSeen),
+    // 9.0 开场动画回归：老存档（8.0 及更早）没有该字段时视为未看——首次进入 9.0 自动重播一次，之后不再打扰
+    openingSeenV2: Boolean(raw.openingSeenV2),
     // 4.0 伙伴与结局：老存档（3.0 及更早）没有这两个字段时安全补全为默认值
     companions,
     party,

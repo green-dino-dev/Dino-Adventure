@@ -133,6 +133,8 @@ export class Dinosaur {
     this.blinkDuration = 0;
     this.victoryPose = false;
     this.jumpCount = 0;
+    // 9.0：剧情阶段原地待机（转头张望 / 眨眼 / 小跳）
+    this.storyIdle = false;
   }
 
   get centerX() {
@@ -164,6 +166,7 @@ export class Dinosaur {
     const storyLock = Boolean(game.isDialoguePhase && game.isDialoguePhase());
     const mods = game.mods || {};
     this.evo = Math.max(1, Math.min(3, Math.round(Number(mods.evo) || 1)));
+    this.storyIdle = false;
 
     // ---------- 计时器
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
@@ -190,14 +193,16 @@ export class Dinosaur {
     // ---------- 输入（仅可操控时）
     if (control) {
       // 6.2：对话阶段吞掉攻击类按键边沿并清掉挥到一半的横扫 / 冲刺 / 吐息，避免对话里无风险消耗敌人或结束后误触；
-      // 仍保留走位与跳跃（玩家可以在剧情里自由移动）。
+      // 9.0：剧情阶段豆豆必须立在原地——同时吞掉移动 / 跳跃输入并利落停步，但会做出转头张望、眨眼、小跳的可爱待机动作。
       if (storyLock) {
         input.consumePressed('attack');
         input.consumePressed('fire');
         input.consumePressed('dash');
         input.consumePressed('shield');
+        input.consumePressed('jump');
         this.attackTimer = 0;
         this.breathTimer = 0;
+        this.jumpBufferTimer = 0;
         if (this.dashTimer > 0) {
           this.dashTimer = 0;
           this.vx = 0;
@@ -205,7 +210,7 @@ export class Dinosaur {
       }
       const left = input.isDown('left');
       const right = input.isDown('right');
-      const move = (right ? 1 : 0) - (left ? 1 : 0);
+      const move = storyLock ? 0 : (right ? 1 : 0) - (left ? 1 : 0);
       const canAct = this.hurtTimer <= 0;
       const canStrike = canAct && !storyLock;
 
@@ -221,18 +226,20 @@ export class Dinosaur {
           this.vx = approach(this.vx, target, accel * (reversing ? (onIce ? 1.25 : 1.7) : 1) * dt);
         } else {
           const decel = this.onGround
-            ? canAct
-              ? onIce
-                ? PLAYER.iceFriction
-                : PLAYER.groundFriction
-              : 1100
+            ? storyLock
+              ? 2600
+              : canAct
+                ? onIce
+                  ? PLAYER.iceFriction
+                  : PLAYER.groundFriction
+                : 1100
             : PLAYER.airDrag;
           this.vx = approach(this.vx, 0, decel * dt);
         }
       }
 
       // 跳跃输入缓冲 & 可变跳跃高度
-      if (input.consumePressed('jump') && canAct) {
+      if (!storyLock && input.consumePressed('jump') && canAct) {
         this.jumpBufferTimer = PLAYER.jumpBuffer;
       }
       if (this.canJumpCut && !input.isDown('jump') && this.vy < 0) {
@@ -319,6 +326,7 @@ export class Dinosaur {
       if (
         mods.glide &&
         control &&
+        !storyLock &&
         !this.onGround &&
         this.vy > 0 &&
         this.hurtTimer <= 0 &&
@@ -357,6 +365,9 @@ export class Dinosaur {
       game.respawnFromPit();
       return;
     }
+
+    // 9.0：剧情阶段稳稳站在原地的待机标记（供绘制转头张望 / 眨眼 / 小跳）
+    this.storyIdle = Boolean(storyLock && control && this.onGround && Math.abs(this.vx) <= 20);
 
     // 跑步动画相位
     if (this.onGround && Math.abs(this.vx) > 28 && !this.victoryPose) {
@@ -547,6 +558,7 @@ export class Dinosaur {
       palette: EVO_PALETTES[this.evo] || null,
       glide: this.gliding,
       shieldTime: this.shieldTimer,
+      storyIdle: Boolean(this.storyIdle),
       ...options,
     });
   }
@@ -574,6 +586,7 @@ export function drawDino(ctx, footX, footY, options = {}) {
     palette = null,
     glide = false,
     shieldTime = 0,
+    storyIdle = false,
   } = options;
 
   const C = ghost ? GHOST_PALETTE : palette || EVO_PALETTES[evo] || NORMAL_PALETTE;
@@ -601,13 +614,36 @@ export function drawDino(ctx, footX, footY, options = {}) {
       happy = true;
     }
   }
+
+  // ---------- 9.0：剧情待机的小动作——东张西望（转头 + 眼珠转过去）、眨眼、眯眼笑、原地小跳、尾巴欢快地摇
+  let storyHappy = false;
+  let storyLook = 0; // 0 = 望向正前方，1 = 转过头去看身后
+  let storyTilt = 0;
+  let storyBlink = false;
+  if (storyIdle && state === 'idle') {
+    const cycle = 6.2;
+    const local = time % cycle;
+    if (local > 0.15 && local < 1.45) {
+      const k = local < 0.45 ? (local - 0.15) / 0.3 : local < 1.15 ? 1 : 1 - (local - 1.15) / 0.3;
+      storyLook = Math.max(0, Math.min(1, k));
+      storyTilt = -0.065 * storyLook;
+    }
+    if ((local > 1.75 && local < 1.87) || (local > 2.05 && local < 2.17)) storyBlink = true;
+    if (local > 2.6 && local < 3.7) storyHappy = true;
+    if (local > 4.5 && local < 5.1) {
+      const ph = (local - 4.5) / 0.6;
+      hop = Math.max(hop, Math.sin(ph * Math.PI) * 4.4);
+      storyHappy = true;
+    }
+  }
+  if (storyHappy) happy = true;
   if (state === 'victory') {
     hop = Math.abs(Math.sin(time * 7.5)) * 4.8;
   }
 
   const blink =
     !ghost &&
-    (blinking || yawn || (state === 'idle' && (time % 4.7) > 4.52) || (homeIdle && (time % 4.1) > 3.92));
+    (blinking || yawn || storyBlink || (state === 'idle' && (time % 4.7) > 4.52) || (homeIdle && (time % 4.1) > 3.92));
 
   // 呼吸 / 跑步起伏
   let upperY = 0;
@@ -629,6 +665,7 @@ export function drawDino(ctx, footX, footY, options = {}) {
   ctx.save();
   ctx.translate(Math.round(footX), Math.round(footY) - hop * p);
   ctx.scale(facing * p, p);
+  if (storyTilt) ctx.rotate(storyTilt);
   if (state === 'dash') ctx.scale(1.08, 0.94);
   else if (!ghost && landSquash > 0.02 && state !== 'attack') {
     // 落地挤压：横向略宽、纵向略扁，脚底锚点不动
@@ -782,7 +819,7 @@ export function drawDino(ctx, footX, footY, options = {}) {
     else if (state === 'jump') tip = 2.4;
     else if (state === 'fall') tip = -0.8;
     else if (state === 'hurt') tip = -2;
-    else tip = Math.sin(time * 3.1) * 1.7;
+    else tip = storyHappy ? Math.sin(time * 9.5) * 2.4 : Math.sin(time * 3.1) * 1.7;
 
     R(-13, -11 - tip * 0.15, 7, 6, C.body);
     R(-18, -14 - tip * 0.45, 6, 5, C.body);
@@ -888,10 +925,11 @@ export function drawDino(ctx, footX, footY, options = {}) {
     R(6, -24, 1, 1, C.eye);
     R(8, -27, 1, 1, C.eye);
   } else {
-    // 常规大眼睛
+    // 常规大眼睛（9.0：剧情待机转头张望时，眼珠也跟着转到眼角）
+    const lookX = storyLook > 0.5 ? -2 : 0;
     R(4, -28, 5, 6, C.eye);
-    R(7, -27, 2, 4, C.pupil);
-    R(7, -27, 1, 1, C.eye);
+    R(7 + lookX, -27, 2, 4, C.pupil);
+    R(7 + lookX, -27, 1, 1, C.eye);
     R(5, -23, 2, 1, '#d5e9dd');
   }
 

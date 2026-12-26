@@ -327,14 +327,10 @@ export class Game {
 
   // ================================================================== 开场动画（Cinematic）
 
-  /** 播放开场动画（仅首页状态；已看过的玩家也可从设置里重播）。 */
+  /** 播放开场动画（仅首页状态；首次进入自动播放，已看过的玩家也可从首页「开场动画」随时重播）。 */
   startCinematic() {
-    // 7.0 纯战斗：不再播放开场剧情动画
-    if (COMBAT_ONLY) {
-      this.save.openingSeen = true;
-      return false;
-    }
     if (this.state !== 'menu') return false;
+    // 9.0：开场动画回归——8.0 误留的 COMBAT_ONLY 早退已移除，首页与首次进入都会正常播放
     this.cinematic.active = true;
     this.cinematic.time = 0;
     this.ui?.showCinematic?.();
@@ -356,6 +352,7 @@ export class Game {
     if (wasActive) {
       this.menuTime = 0;
       this.save.openingSeen = true;
+      this.save.openingSeenV2 = true;
       this.saveSystem.save(this.save);
     }
     this.ui?.hideCinematic?.();
@@ -693,17 +690,31 @@ export class Game {
     for (const seg of this.segments) {
       if (!seg.activated && seg.startX <= startX + 20) seg.activated = true;
     }
+    // 9.0：全部路段的敌人开局就在场景里就位（未激活路段处于沉睡状态，远远就能看见），
+    // 踏入路段只是把它们唤醒——不再凭空冒出来偷袭玩家。
     for (const seg of this.segments) {
-      if (seg.activated && !seg.cleared) this._spawnJourneySegment(seg, true);
       if (seg.activated) this.runSegments.add(seg.id);
+      if (seg.cleared) {
+        seg.spawned = true;
+        continue;
+      }
+      if (seg.activated) this._spawnJourneySegment(seg);
+      else this._spawnJourneySegment(seg, { dormant: true });
     }
   }
 
-  /** 生成某个路段的敌人（不封锁走位；已击败或已存在的不重复生成）。 */
-  _spawnJourneySegment(seg, silent = false) {
-    if (!seg || seg.cleared) return;
-    seg.activated = true;
-    if (!this.runSegments.has(seg.id)) this.runSegments.add(seg.id);
+  /**
+   * 预生成某个路段的敌人（不封锁走位；已击败或已存在的不重复生成）。
+   * dormant = true 时敌人以「沉睡」姿态直接站在场景里（不行动、不伤人、不可被攻击），
+   * 等玩家踏入该路段时由 `_wakeJourneySegment` 唤醒。
+   */
+  _spawnJourneySegment(seg, opts = {}) {
+    if (!seg || seg.cleared) return 0;
+    const dormant = Boolean(opts && opts.dormant);
+    if (!dormant) {
+      seg.activated = true;
+      if (!this.runSegments.has(seg.id)) this.runSegments.add(seg.id);
+    }
     const mul = segmentHpMul(this.levelId, this.trialTier || 0, seg.tier);
     let spawned = 0;
     seg.enemies.forEach((spec, idx) => {
@@ -721,24 +732,35 @@ export class Game {
       const enemy = new Enemy(def);
       enemy.elite = elite;
       enemy.segmentId = seg.id;
+      enemy.dormant = dormant;
       this.level.enemies.push(enemy);
       spawned += 1;
-      if (!silent) {
-        const ex = enemy.centerX;
-        const ey = enemy.centerY;
-        this.spawnBurst(ex, ey, elite ? 14 : 8, elite ? ['#ffd166', '#ffb347', '#fff3c4', '#c9a0ff'] : ['#d9c8ff', '#b79be8', '#ffffff'], elite ? 170 : 130, {
-          gravity: -30,
-          lifeMin: 0.2,
-          lifeMax: 0.5,
-          sizeMin: 2,
-          sizeMax: elite ? 6 : 4,
-          glow: true,
-        });
-        if (elite) this.addFloatingText(ex, ey - 26, '精英！', '#ffd166', 18);
-      }
     });
     seg.spawned = true;
     return spawned;
+  }
+
+  /** 9.0：唤醒某个路段里沉睡的敌人（已在场，只是睁眼开战——不再有突兀的凭空出现特效）。 */
+  _wakeJourneySegment(seg) {
+    if (!seg) return 0;
+    let woken = 0;
+    for (const e of this.level.enemies) {
+      if (e.segmentId === seg.id && e.alive && e.dormant) {
+        e.awakeFromDormant();
+        woken += 1;
+        // 苏醒的小提示：头顶「!」+ 少量星屑，让玩家一眼看出它醒了
+        this.addFloatingText(e.centerX, e.y - 18, '!', e.elite ? '#ffd166' : '#ffe9a8', e.elite ? 20 : 16);
+        this.spawnBurst(e.centerX, e.centerY, e.elite ? 10 : 5, e.elite ? ['#ffd166', '#fff3c4', '#ffffff'] : ['#fff3c4', '#ffffff'], 90, {
+          gravity: -30,
+          lifeMin: 0.18,
+          lifeMax: 0.38,
+          sizeMin: 2,
+          sizeMax: e.elite ? 5 : 3,
+          glow: true,
+        });
+      }
+    }
+    return woken;
   }
 
   /** 每帧推进：伙伴营地靠近判定、路段激活 / 肃清、归寂尖刺、纪念品拾取、终章下一任守护者登场。 */
@@ -754,17 +776,20 @@ export class Game {
     } else {
       this.nearCamp = false;
     }
-    // 路段推进：踏入新路段即激活并出现该段敌人（不封锁、不停步）
+    // 路段推进：踏入新路段即激活（不封锁、不停步）；该段敌人早已沉睡在场景中，此处只是唤醒它们
     if (this.segments.length) {
       const idx = segmentIndexAt(this.levelId, d.centerX);
       for (const seg of this.segments) {
         if (seg.cleared || seg.activated) continue;
         if (seg.index <= idx) {
-          const wasActivated = seg.activated;
-          this._spawnJourneySegment(seg);
-          if (!wasActivated) {
-            this.ui?.toast(`路段 ${seg.index + 1}/${this.segments.length} · ${seg.name}（威胁 ${'★'.repeat(seg.tier)}）`, 'info', 1700);
-          }
+          seg.activated = true;
+          if (!this.runSegments.has(seg.id)) this.runSegments.add(seg.id);
+          // 兼容性兜底：若该段敌人未预先就位（如异常旧存档），补生成
+          if (!seg.spawned) this._spawnJourneySegment(seg);
+          else this._wakeJourneySegment(seg);
+          this.ui?.toast(`路段 ${seg.index + 1}/${this.segments.length} · ${seg.name}（威胁 ${'★'.repeat(seg.tier)}）`, 'info', 1700);
+          // 唤醒瞬间给一个短暂的顿帧与镜头反馈，强调「它们醒了」而不是「它们来了」
+          this.camera.addShake(2, 0.1);
         }
       }
       for (const seg of this.segments) {
@@ -1790,7 +1815,7 @@ export class Game {
       h: PLAYER.meleeHeight,
     };
     for (const enemy of this.level.enemies) {
-      if (!enemy.alive || this.meleeHitIds.has(enemy.id)) continue;
+      if (!enemy.alive || enemy.dormant || this.meleeHitIds.has(enemy.id)) continue;
       if (aabb(hitbox, enemy.getHitRect())) {
         this.meleeHitIds.add(enemy.id);
         this._hitEnemy(enemy, PLAYER.attackDamage, facing, 'melee');
@@ -1806,7 +1831,7 @@ export class Game {
     if (d.dashTimer <= 0) return;
     const body = { x: d.x + 2, y: d.y + 2, w: d.width - 4, h: d.height - 4 };
     for (const enemy of this.level.enemies) {
-      if (!enemy.alive || this.dashHitIds.has(enemy.id)) continue;
+      if (!enemy.alive || enemy.dormant || this.dashHitIds.has(enemy.id)) continue;
       if (enemy.type === 'boss' && enemy.state === 'sleep') continue;
       if (aabb(body, enemy.getHitRect())) {
         this.dashHitIds.add(enemy.id);
@@ -1854,7 +1879,7 @@ export class Game {
 
       // 撞敌人（6.2：对话阶段玩家不能出手，已在空中的弹体也只会穿过，不结算伤害）
       for (const enemy of level.enemies) {
-        if (!enemy.alive || !this.canPlayerAttack()) continue;
+        if (!enemy.alive || enemy.dormant || !this.canPlayerAttack()) continue;
         if (aabb(rect, enemy.getHitRect())) {
           this._explodeFire(p, true);
           this._hitEnemy(enemy, p.damage ?? this.mods?.fireDamage ?? PLAYER.fireDamage, p.dir, 'fire');
@@ -1926,6 +1951,8 @@ export class Game {
   _hitEnemy(enemy, damage, dir, source) {
     if (!enemy.alive) return;
     if (enemy.type === 'boss' && enemy.state === 'sleep') return;
+    // 9.0：沉睡中的路段敌人不会受到伤害（只有踏入路段被唤醒后才能交战）；调试接口除外
+    if (enemy.dormant && source !== 'debug') return;
     // 6.2：对话阶段玩家造成的伤害一律不结算（含剧情开始瞬间已经挥出的横扫 / 冲刺 / 弹体）
     if (this.isDialoguePhase() && source !== 'debug') return;
     if (source !== 'debug') this.combatTimer = 2.5;
@@ -2186,7 +2213,7 @@ export class Game {
     if (this.hp < this.maxHp) this.hp += 1;
     if (this.dino) this.dino.invulnTimer = Math.max(this.dino.invulnTimer, 1.4);
     this._gainXp(XP.bossTier, boss.centerX, boss.y - 16, false);
-    this.ui?.toast(`第 ${this.bossTier}/${FINAL_BOSS_COUNT} 位守护者「${cur.name}」倒下了！生命 +1 · 下一道回响「${next.name}」正在凝聚……`, 'success', 3200);
+    this.ui?.toast(`第 ${this.bossTier}/${FINAL_BOSS_COUNT} 位守护者「${cur.name}」倒下了！生命 +1 · 「${next.name}」即将应召而来，留意地面法阵！`, 'success', 3400);
     const outroCode = code;
     if (!COMBAT_ONLY) {
       this._skipDialogues([`boss_${outroCode}_intro`, `boss_${outroCode}_phase2`]);
@@ -2194,7 +2221,8 @@ export class Game {
       this._prioritizeDialogue();
     }
     this.bossTier = nextTier;
-    this.bossPending = { tier: nextTier, timer: 2.2 };
+    // 9.0：下一位守护者不再凭空现身——先在地面亮起 2.2 秒「归寂法阵」预警（Renderer 绘制），法阵聚拢后守护者才降临
+    this.bossPending = { tier: nextTier, timer: 2.2, total: 2.2 };
     this.camera.addShake(18, 0.7);
     this._syncRun();
     this.persist();
@@ -2217,7 +2245,17 @@ export class Game {
     this.bossPhase2Announced = false;
     this.enemyProjectiles = [];
     this.audio.eonWake?.();
-    this.ui?.toast(`第 ${tier}/${FINAL_BOSS_COUNT} 位守护者「${def.name}」登场！`, 'warn', 2600);
+    // 9.0：法阵收束 → 守护者现身的汇聚特效（位置与原法阵一致，玩家有充分预期）
+    this.spawnBurst(4382, GROUND_TOP - 70, 24, VOID_COLORS, 230, {
+      gravity: -40,
+      lifeMin: 0.3,
+      lifeMax: 0.7,
+      sizeMin: 3,
+      sizeMax: 7,
+      glow: true,
+    });
+    this.shockwaves.push({ x: 4382, y: GROUND_TOP - 70, age: 0, life: 0.5, maxRadius: 120, color: '#c9a0ff' });
+    this.ui?.toast(`第 ${tier}/${FINAL_BOSS_COUNT} 位守护者「${def.name}」应召降临！`, 'warn', 2600);
     enemy.wake();
     this._onBossWake(enemy);
     this._syncRun();
@@ -3431,7 +3469,7 @@ export class Game {
     let best = null;
     let bestWeight = Infinity;
     for (const e of this.level.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.dormant) continue;
       if (e.type === 'boss' && e.state === 'sleep') continue;
       const dist = Math.hypot(e.centerX - d.centerX, e.centerY - (d.y + 20));
       if (!e.isBoss && dist > 460) continue;
@@ -3476,7 +3514,7 @@ export class Game {
       b.y += b.vy * dt;
       const rect = { x: b.x - 7, y: b.y - 7, w: 14, h: 14 };
       for (const e of this.level.enemies) {
-        if (!e.alive) continue;
+        if (!e.alive || e.dormant) continue;
         if (e.type === 'boss' && e.state === 'sleep') continue;
         if (aabb(rect, e.getHitRect())) {
           b.dead = true;
@@ -4155,7 +4193,7 @@ export class Game {
     const d = this.dino;
     const dRect = { x: d.x + 2, y: d.y + 3, w: d.width - 4, h: d.height - 4 };
     for (const enemy of this.level.enemies) {
-      if (!enemy.alive) continue;
+      if (!enemy.alive || enemy.dormant) continue;
       // 沉睡中的 Boss 不参与接触伤害（冰霜巨兽在取得冰晶钥匙并踏入竞技场后才会苏醒）
       if (enemy.type === 'boss' && enemy.state === 'sleep') continue;
       if (aabb(dRect, enemy.getHitRect())) {
@@ -4820,7 +4858,7 @@ export class Game {
     const idx = segmentIndexAt(this.levelId, this.dino.centerX);
     const seg = this.segments[Math.max(0, Math.min(this.segments.length - 1, idx))];
     if (!seg) return null;
-    const alive = seg.activated ? this.level.enemies.filter((e) => e.alive && e.segmentId === seg.id).length : 0;
+    const alive = seg.activated ? this.level.enemies.filter((e) => e.alive && !e.dormant && e.segmentId === seg.id).length : 0;
     return {
       index: seg.index + 1,
       total: this.segments.length,
@@ -5039,6 +5077,7 @@ export class Game {
         time: this.cinematic ? Math.round(this.cinematic.time * 100) / 100 : 0,
         duration: this.cinematic?.duration || 0,
         seen: Boolean(this.save && this.save.openingSeen),
+        seenV2: Boolean(this.save && this.save.openingSeenV2),
       }),
       startCinematic: () => this.startCinematic(),
       skipCinematic: () => this.skipCinematic(),
@@ -5204,6 +5243,7 @@ export class Game {
                   elite: Boolean(e.elite),
                   arenaId: e.arenaId || null,
                   segmentId: e.segmentId || null,
+                  dormant: Boolean(e.dormant),
                   eonTier: e.eonTier || 0,
                   stage: e.bossStage || null,
                   speed: e.speed ?? null,
@@ -5278,7 +5318,7 @@ export class Game {
           // 8.0 归途：路段 / 伙伴营地 / 纪念品 / 归寂尖刺 / 三守护者连战 / 旅者经验 / 商店
           bossTier: this.bossTier || 1,
           bossCount: FINAL_BOSS_COUNT,
-          bossPending: this.bossPending ? { tier: this.bossPending.tier, timer: Math.round(this.bossPending.timer * 100) / 100 } : null,
+          bossPending: this.bossPending ? { tier: this.bossPending.tier, timer: Math.round(this.bossPending.timer * 100) / 100, total: this.bossPending.total || 2.2 } : null,
           segment: this._segmentHud(),
           segments: (this.segments || []).map((sg) => ({
             id: sg.id,
@@ -5290,7 +5330,9 @@ export class Game {
             activated: Boolean(sg.activated),
             cleared: Boolean(sg.cleared),
             total: sg.enemies.length,
+            spawned: Boolean(sg.spawned),
             alive: level ? level.enemies.filter((e) => e.alive && e.segmentId === sg.id).length : 0,
+            dormant: level ? level.enemies.filter((e) => e.alive && e.dormant && e.segmentId === sg.id).length : 0,
           })),
           camp: this.camp
             ? {
@@ -5368,6 +5410,9 @@ export class Game {
                 state: d.getVisualState(),
                 squash: Math.round((d.squash || 0) * 100) / 100,
                 stretch: Math.round((d.stretch || 0) * 100) / 100,
+                // 9.0：剧情阶段原地定格 + 可爱待机动作
+                frozen: this.isDialoguePhase(),
+                storyIdle: Boolean(d.storyIdle),
               }
             : null,
         };

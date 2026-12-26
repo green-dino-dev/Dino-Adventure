@@ -1,4 +1,4 @@
-// Dino Adventure 8.0「归途」— 冒烟测试（真实浏览器 + 真实 rAF + 真实键鼠 / 触控输入）
+// Dino Adventure 9.0「星程」— 冒烟测试（真实浏览器 + 真实 rAF + 真实键鼠 / 触控输入）
 // 运行方式：先启动 `npm run preview`（或 `npm run dev`），再执行 `npm run test:smoke`
 // 可用环境变量：DINO_URL（默认 http://127.0.0.1:4173/）、DINO_BROWSER（浏览器可执行文件路径）、
 // DINO_PROXY（可选，浏览器访问目标站点时使用的 HTTP 代理）
@@ -207,6 +207,7 @@ function baseSave(overrides = {}) {
     },
     storySeen: true,
     openingSeen: true,
+    openingSeenV2: true,
     companions: [],
     party: [],
     dialogSeen: [],
@@ -253,9 +254,23 @@ async function bootWithSave(page, save) {
   await page.waitForTimeout(220);
 }
 
-/** 从首页进入指定关卡的新一局（默认随后按 X 跳过开场世界旁白）。 */
+/** 9.0：打开冒险手册「关卡选择」页签（五关入口已从首页移入这里）。 */
+async function openLevelHandbook(page) {
+  await blur(page);
+  await page.click('#btn-map');
+  await page.waitForSelector('#overlay-adventure', { state: 'visible' });
+  await page.click('#overlay-adventure .adv-tab[data-tab="levels"]');
+  await page.waitForTimeout(150);
+}
+
+/** 从首页进入指定关卡的新一局（默认随后按 X 跳过开场世界旁白）：9.0 起经手册「关卡选择」进入。 */
 async function startRun(page, levelId, { fromStart = false, skip = true } = {}) {
-  await page.click(fromStart ? '#btn-start' : LEVEL_BTN[levelId]);
+  if (fromStart) {
+    await page.click('#btn-start');
+  } else {
+    await openLevelHandbook(page);
+    await page.click(LEVEL_BTN[levelId]);
+  }
   await waitFn(page, () => window.__DINO__.state === 'playing', null, 4500);
   await blur(page);
   await page.waitForTimeout(150);
@@ -278,7 +293,7 @@ try {
 
   // ================================================================ 1. 首页与菜单（8.0 归途基线）
   await step('1. 首页与菜单：开场动画（X 跳过）、故事简介回归、旅者档案、纪念堂 / 纪念商店入口、手册 7 页签、8.0 帮助与设置', async () => {
-    await bootWithSave(page, baseSave({ storySeen: false, openingSeen: false, wallet: 0 }));
+    await bootWithSave(page, baseSave({ storySeen: false, openingSeen: false, openingSeenV2: false, wallet: 0 }));
     await page.waitForTimeout(350);
     const info = await page.evaluate(() => {
       const c = document.getElementById('game-canvas');
@@ -308,6 +323,10 @@ try {
         menuTitle: document.getElementById('menu-title')?.textContent || '',
         menuXp: document.getElementById('menu-xp')?.textContent || '',
         navBtns: ['btn-map', 'btn-evo', 'btn-codex', 'btn-hall', 'btn-shop', 'btn-help', 'btn-settings'].filter((id) => Boolean(document.getElementById(id))),
+        hubCards: [...document.querySelectorAll('#screen-menu .hub-card')].map((c) => ({ id: c.id, text: c.innerText.replace(/\s+/g, ' ').trim(), art: Boolean(c.querySelector('.hub-ico svg')) })),
+        homeLevelBtns: document.querySelectorAll('#screen-menu #btn-level-forest, #screen-menu #btn-level-ice, #screen-menu #btn-level-volcano, #screen-menu #btn-level-sky, #screen-menu #btn-level-genesis').length,
+        replayBtn: Boolean(document.getElementById('btn-replay-cinematic')),
+        taskBoard: document.getElementById('home-record')?.innerText.replace(/\s+/g, ' ') || '',
         overlayCinematic: vis('overlay-cinematic'),
         overlayStory: vis('overlay-story'),
         cinematic: window.__DINO__.debug.cinematic(),
@@ -315,14 +334,20 @@ try {
         skipHint: document.querySelector('.cinematic-hint')?.textContent.replace(/\s+/g, ' ').trim() || '',
         storySeen: Boolean(window.__DINO__.save.storySeen),
         openingSeen: Boolean(window.__DINO__.save.openingSeen),
+        openingSeenV2: Boolean(window.__DINO__.save.openingSeenV2),
       };
     });
-    check('1.1 页面标题与 meta description 为 8.0 归途口径', /Dino Adventure/i.test(info.title) && info.title.includes('归途') && info.desc.includes('8.0') && info.desc.includes('归途') && info.desc.includes('伙伴营地'), `${info.title} / ${info.desc.slice(0, 46)}…`);
-    check('1.2 版本徽章「8.0 · 归途」、Logo 副标题「小恐龙的大冒险 · 归途」、标语 THE WAY HOME', info.versionChip.includes('8.0') && info.versionChip.includes('归途') && info.logoSub === '小恐龙的大冒险 · 归途' && info.logoT.includes('THE WAY HOME'), `${info.versionChip} / ${info.logoSub} / ${info.logoT}`);
-    check('1.3 全新存档进入首页：自动播放开场动画（overlay 可见、cinematic.active=true、openingSeen 仍为 false）', info.overlayCinematic === true && info.cinematic.active === true && info.openingSeen === false && info.storySeen === false, JSON.stringify({ overlay: info.overlayCinematic, cine: info.cinematic, openingSeen: info.openingSeen }));
+    check('1.1 页面标题与 meta description 为 9.0 星程口径', /Dino Adventure/i.test(info.title) && info.title.includes('星程') && info.desc.includes('9.0') && info.desc.includes('星程') && info.desc.includes('开场动画') && info.desc.includes('世界地图'), `${info.title} / ${info.desc.slice(0, 46)}…`);
+    check('1.2 版本徽章「9.0 · 星程」、Logo 副标题「小恐龙的大冒险 · 星程」、标语 THE JOURNEY SHINES', info.versionChip.includes('9.0') && info.versionChip.includes('星程') && info.logoSub === '小恐龙的大冒险 · 星程' && info.logoT.includes('THE JOURNEY SHINES'), `${info.versionChip} / ${info.logoSub} / ${info.logoT}`);
+    check('1.3 全新存档进入首页：开场动画自动回归播放（overlay 可见、cinematic.active=true、openingSeen / openingSeenV2 仍为 false）', info.overlayCinematic === true && info.cinematic.active === true && info.openingSeen === false && info.openingSeenV2 === false && info.cinematic.seenV2 === false && info.storySeen === false, JSON.stringify({ overlay: info.overlayCinematic, cine: info.cinematic, openingSeen: info.openingSeen, v2: info.openingSeenV2 }));
     check('1.4 开场动画跳过提示标注按键 X（按钮与提示行均含 X / 跳过动画）', info.skipBtnText.includes('跳过动画') && info.skipBtnText.includes('X') && info.skipHint.includes('X') && info.skipHint.includes('跳过动画'), `${info.skipBtnText} | ${info.skipHint.slice(0, 40)}`);
     check('1.5 首页旅者档案：Lv.1 · 初行旅者 · 0 / 60 经验', info.menuLevel === 'Lv.1' && info.menuTitle === '初行旅者' && info.menuXp === '0 / 60', JSON.stringify([info.menuLevel, info.menuTitle, info.menuXp]));
     check('1.6 首页导航含世界地图 / 进化 / 收藏 / 纪念堂 / 纪念商店 / 说明 / 设置', info.navBtns.length === 7, info.navBtns.join(','));
+    const hubExpected = [['btn-map', '世界地图'], ['btn-evo', '进化'], ['btn-codex', '收藏'], ['btn-hall', '纪念堂'], ['btn-shop', '纪念商店'], ['btn-replay-cinematic', '开场动画'], ['btn-help', '操作说明'], ['btn-settings', '设置']];
+    const hubOk = info.hubCards.length === 8 && hubExpected.every(([id, label]) => info.hubCards.some((c) => c.id === id && c.text.includes(label) && c.art)) && info.replayBtn;
+    check('1.6b 首页为 8 张功能入口卡片（图标 + 名称 + 用途说明），含「开场动画」重播入口', hubOk, JSON.stringify(info.hubCards.map((c) => c.id)));
+    check('1.6c 五个关卡大模块已从首页移除（首页无 btn-level-*），只保留在「世界地图 / 关卡选择」里', info.homeLevelBtns === 0, `homeLevelBtns=${info.homeLevelBtns}`);
+    check('1.6d 首页冒险任务板清晰展示当前目标与冒险日志（旅者 / 纪念品 / 商店收藏）', info.taskBoard.includes('当前目标') && info.taskBoard.includes('冒险日志') && info.taskBoard.includes('旅者 Lv.1') && info.taskBoard.includes('纪念品') && info.taskBoard.includes('商店收藏'), info.taskBoard.slice(0, 90));
     check('1.7 Canvas 960×540 且首页已绘制彩色像素画面；舞台 16:9 等比缩放并落在窗口内', info.canvas.w === 960 && info.canvas.h === 540 && info.colors >= 20 && Math.abs(info.stage.w / info.stage.h - 16 / 9) < 0.02 && info.stage.x >= -1 && info.stage.y >= -1 && info.stage.x + info.stage.w <= info.stage.vw + 1 && info.stage.y + info.stage.h <= info.stage.vh + 1, `${info.colors} 色 / ${info.stage.w.toFixed(0)}×${info.stage.h.toFixed(0)}`);
     check('1.8 菜单状态正确、CSS 已生效、资源加载正常', (await snap(page)).state === 'menu' && info.bg !== 'rgba(0, 0, 0, 0)' && info.resources >= 2, `${info.bg} / ${info.resources} 个资源`);
 
@@ -333,17 +358,25 @@ try {
       overlayHidden: document.getElementById('overlay-cinematic').classList.contains('hidden'),
       cine: window.__DINO__.debug.cinematic(),
       openingSeen: Boolean(window.__DINO__.save.openingSeen),
+      openingSeenV2: Boolean(window.__DINO__.save.openingSeenV2),
       menuVisible: !document.getElementById('screen-menu').classList.contains('hidden'),
     }));
-    check('1.9 按 X 跳过开场动画：动画结束、overlay 隐藏、openingSeen 写入存档并回到首页', afterSkipCine.overlayHidden && afterSkipCine.cine.active === false && afterSkipCine.openingSeen === true && afterSkipCine.menuVisible, JSON.stringify(afterSkipCine));
-    // 重播动画并点击「跳过动画 X」按钮
-    await page.evaluate(() => window.__DINO__.debug.startCinematic());
-    await page.waitForTimeout(160);
+    check('1.9 按 X 跳过开场动画：动画结束、overlay 隐藏、openingSeen 与 openingSeenV2 写入存档并回到首页', afterSkipCine.overlayHidden && afterSkipCine.cine.active === false && afterSkipCine.cine.seenV2 === true && afterSkipCine.openingSeen === true && afterSkipCine.openingSeenV2 === true && afterSkipCine.menuVisible, JSON.stringify(afterSkipCine));
+    // 首页「开场动画」卡片重播 → 点击「跳过动画 X」按钮
+    await page.click('#btn-replay-cinematic');
+    await page.waitForTimeout(200);
     const replayVisible = await visible(page, '#overlay-cinematic');
+    const replayState = await page.evaluate(() => ({ active: window.__DINO__.debug.cinematic().active, menuHidden: document.getElementById('screen-menu').classList.contains('hidden') }));
     await page.click('#btn-cinematic-skip');
     await page.waitForTimeout(280);
     const afterBtnCine = await page.evaluate(() => ({ hidden: document.getElementById('overlay-cinematic').classList.contains('hidden'), active: window.__DINO__.debug.cinematic().active, menu: !document.getElementById('screen-menu').classList.contains('hidden') }));
-    check('1.10 点击「跳过动画 X」按钮同样可跳过开场动画并回到首页', replayVisible && afterBtnCine.hidden && afterBtnCine.active === false && afterBtnCine.menu, JSON.stringify(afterBtnCine));
+    check('1.10 首页点「开场动画」卡片即可重播序章，再点「跳过动画 X」回到首页', replayVisible && replayState.active && replayState.menuHidden && afterBtnCine.hidden && afterBtnCine.active === false && afterBtnCine.menu, JSON.stringify({ replayState, afterBtnCine }));
+    // 看完后刷新：不再自动打扰（老玩家 / 新玩家都只在首次进入 9.0 / 新存档时自动播放一次）
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitFn(page, () => window.__DINO__ && window.__DINO__.state === 'menu', null, 9000);
+    await page.waitForTimeout(360);
+    const noAuto = await page.evaluate(() => ({ overlayHidden: document.getElementById('overlay-cinematic').classList.contains('hidden'), active: window.__DINO__.debug.cinematic().active, seenV2: Boolean(window.__DINO__.save.openingSeenV2), menu: !document.getElementById('screen-menu').classList.contains('hidden') }));
+    check('1.10b 看过开场动画后刷新首页不再自动播放（openingSeenV2 已持久化，可随时在首页重播）', noAuto.overlayHidden && noAuto.active === false && noAuto.seenV2 === true && noAuto.menu, JSON.stringify(noAuto));
 
     // 全新存档（storySeen=false）点「开始冒险」→ 先弹故事简介
     await blur(page);
@@ -366,7 +399,7 @@ try {
     await page.waitForTimeout(420);
     const f2 = await dataUrl(page);
     check('1.13 首页恐龙与背景动画持续运行', f1 !== f2);
-    check('1.14 “开始冒险”可用、“继续游戏”因无进行中存档禁用、冒险日志已渲染', (await visible(page, '#btn-start')) && !(await page.locator('#btn-start').isDisabled()) && (await page.locator('#btn-continue').isDisabled()) && (await text(page, '#continue-sub')).includes('暂无存档') && (await text(page, '#home-record')).includes('冒险日志'), await text(page, '#continue-sub'));
+    check('1.14 “开始冒险”可用、“继续游戏”因无进行中存档禁用、冒险任务板已渲染（当前目标 + 冒险日志）', (await visible(page, '#btn-start')) && !(await page.locator('#btn-start').isDisabled()) && (await page.locator('#btn-continue').isDisabled()) && (await text(page, '#continue-sub')).includes('暂无存档') && (await text(page, '#home-record')).includes('冒险日志') && (await text(page, '#home-record')).includes('当前目标') && (await text(page, '#home-record')).includes('微光森林'), (await text(page, '#home-record')).slice(0, 70));
     await shot(page, '80-01-home.png');
 
     // 操作说明：8.0 文案
@@ -374,9 +407,10 @@ try {
     await page.waitForSelector('#overlay-help', { state: 'visible' });
     await page.waitForTimeout(220);
     const helpText = (await text(page, '#overlay-help')).replace(/\s+/g, ' ');
-    check('1.15 操作说明含 E 交谈 / X 跳过剧情 / 路段推进 / 伙伴营地 / 纪念品与旅者经验等 8.0 条目', ['空格', 'Shift', 'J', 'K', 'Esc', 'E', 'X', '路段推进', '精英', '伙伴营地', '跳过剧情', '纪念品', '旅者经验'].every((k) => helpText.includes(k)), helpText.slice(0, 110));
+    check('1.15 操作说明含 E 交谈 / X 跳过剧情 / 路段推进 / 伙伴营地 / 纪念品与旅者经验等条目', ['空格', 'Shift', 'J', 'K', 'Esc', 'E', 'X', '路段推进', '精英', '伙伴营地', '跳过剧情', '纪念品', '旅者经验'].every((k) => helpText.includes(k)), helpText.slice(0, 110));
     check('1.16 操作说明写明「按 X / 跳过按钮」可跳过当前与排队剧情并立刻恢复战斗，并说明营地 220 像素内无敌人', helpText.includes('跳过') && helpText.includes('X') && helpText.includes('220') && helpText.includes('营地'), '');
-    check('1.17 操作说明介绍终章三位守护者（寂影 / 黯潮 / 枯寂）与终章新怪（蚀魂幽火 / 源核哨兵 / 归寂尖刺）', helpText.includes('寂影') && helpText.includes('黯潮') && helpText.includes('枯寂') && helpText.includes('蚀魂幽火') && helpText.includes('源核哨兵') && helpText.includes('归寂尖刺'), '');
+    check('1.17 操作说明介绍终章三位守护者（寂影 / 黯潮 / 枯寂）、终章新怪（蚀魂幽火 / 源核哨兵 / 归寂尖刺）与归寂法阵预警', helpText.includes('寂影') && helpText.includes('黯潮') && helpText.includes('枯寂') && helpText.includes('蚀魂幽火') && helpText.includes('源核哨兵') && helpText.includes('归寂尖刺') && helpText.includes('法阵'), '');
+    check('1.17b 操作说明写明 9.0 新体验：敌人提前站在场景里沉睡（z z 泡泡）、豆豆剧情待机会眨眼 / 东张西望 / 小跳、收藏可点开看实物大图', helpText.includes('提前') && helpText.includes('沉睡') && helpText.includes('眨眼') && helpText.includes('实物'), '');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#overlay-help', { state: 'hidden' });
 
@@ -385,7 +419,7 @@ try {
     await page.waitForSelector('#overlay-settings', { state: 'visible' });
     await page.waitForTimeout(260);
     const setInfo = await page.evaluate(() => ({ hint: document.querySelector('.settings-hint')?.textContent || '' }));
-    check('1.18 设置提示为 8.0 口径：重置会清空旅者等级与经验、纪念品收藏、已购纪念品，并标注 8.0 · 归途', setInfo.hint.includes('8.0 · 归途') && setInfo.hint.includes('旅者等级') && setInfo.hint.includes('纪念品'), setInfo.hint.slice(-34));
+    check('1.18 设置提示为 9.0 星程口径：重置会清空旅者等级与经验、纪念品收藏、已购纪念品，并标注 9.0 · 星程与开场动画重播', setInfo.hint.includes('9.0 · 星程') && setInfo.hint.includes('旅者等级') && setInfo.hint.includes('纪念品') && setInfo.hint.includes('开场动画'), setInfo.hint.slice(-42));
     await page.locator('#set-sfx').fill('40');
     check('1.19 音效滑杆调整后显示 40% 并即时写入存档', (await text(page, '#set-sfx-val')) === '40%' && (await snap(page)).settings.sfx === 0.4 && (await readSave(page)).settings.sfx === 0.4, await text(page, '#set-sfx-val'));
     await page.locator('#set-music').fill('20');
@@ -431,23 +465,56 @@ try {
     check('1.25 故事册含 5 篇世界篇章（含守护者故事）与全部 70 段对话条目', storyTab.lore === 5 && storyTab.dialogs === ALL_DIALOGUE_IDS.length && storyTab.dialogs >= 70, `lore=${storyTab.lore} dialogs=${storyTab.dialogs}`);
     await page.click('#overlay-adventure .adv-tab[data-tab="hall"]');
     await page.waitForTimeout(200);
-    const hallTab = await page.evaluate(() => ({ cards: document.querySelectorAll('#adv-body .hall-card').length, souv: document.querySelectorAll('#adv-body .hall-card[data-souvenir]').length, shop: document.querySelectorAll('#adv-body .hall-card-shop').length, body: document.getElementById('adv-body').innerText.replace(/\s+/g, ' ') }));
-    check('1.26 纪念堂：旅者档案 + 15 张纪念品卡 + 16 张商店收藏卡（共 31 张）', hallTab.cards === 31 && hallTab.souv === 15 && hallTab.shop === 16 && hallTab.body.includes('旅者档案') && hallTab.body.includes('Lv.1'), JSON.stringify(hallTab));
+    const hallTab = await page.evaluate(() => ({ cards: document.querySelectorAll('#adv-body .hall-card').length, souv: document.querySelectorAll('#adv-body .hall-card[data-souvenir]').length, shop: document.querySelectorAll('#adv-body .hall-card-shop').length, arts: document.querySelectorAll('#adv-body .hall-card .item-art-svg').length, body: document.getElementById('adv-body').innerText.replace(/\s+/g, ' ') }));
+    check('1.26 纪念堂：旅者档案 + 15 张纪念品卡 + 16 张商店收藏卡（共 31 张），每张都有实物图标', hallTab.cards === 31 && hallTab.souv === 15 && hallTab.shop === 16 && hallTab.arts === 31 && hallTab.body.includes('旅者档案') && hallTab.body.includes('Lv.1'), JSON.stringify(hallTab));
+    // 9.0：点开纪念品卡片 → 实物详情弹层（大图 / 名称 / 状态 / 线索 / 按钮）
+    await page.click('#adv-body .hall-card[data-souvenir="forest_memento_1"]');
+    await page.waitForSelector('#overlay-item', { state: 'visible' });
+    await page.waitForTimeout(180);
+    const itemD1 = await page.evaluate(() => ({
+      visible: !document.getElementById('overlay-item').classList.contains('hidden'),
+      title: document.getElementById('item-title')?.textContent.replace(/\s+/g, ' ').trim() || '',
+      text: document.getElementById('item-detail').innerText.replace(/\s+/g, ' '),
+      art: document.querySelectorAll('#item-detail .item-show-art .item-art-svg').length,
+      off: document.querySelector('#item-detail .item-show')?.classList.contains('is-off'),
+      btn: document.querySelector('#item-detail [data-adv-action]')?.textContent || '',
+      advStillOpen: !document.getElementById('overlay-adventure').classList.contains('hidden'),
+    }));
+    check('1.26b 点开未拾取的纪念品卡片：弹出实物详情（剪影大图 + ？？？ + 未拾取线索 + 前往对应关卡按钮），手册仍在下层', itemD1.visible && itemD1.title.includes('？？？') && itemD1.art === 1 && itemD1.off === true && itemD1.text.includes('尚未拾取') && itemD1.text.includes('线索') && itemD1.text.includes('微光森林') && itemD1.btn.includes('前往微光森林') && itemD1.advStillOpen, JSON.stringify({ title: itemD1.title, btn: itemD1.btn }));
+    await shot(page, '90-01-item-detail.png');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(180);
+    const itemEsc = await page.evaluate(() => ({ itemHidden: document.getElementById('overlay-item').classList.contains('hidden'), advOpen: !document.getElementById('overlay-adventure').classList.contains('hidden') }));
+    check('1.26c 在实物详情按 Esc 只关闭详情弹层，回到纪念堂（手册不关）', itemEsc.itemHidden && itemEsc.advOpen, JSON.stringify(itemEsc));
     await shot(page, '80-03-hall.png');
     await page.click('#overlay-adventure .adv-tab[data-tab="shop"]');
     await page.waitForTimeout(200);
-    const shopTab = await page.evaluate(() => ({ cards: document.querySelectorAll('#adv-body .shop-card').length, btns: document.querySelectorAll('#adv-body .btn-shop-buy').length, title: document.getElementById('adv-title').textContent, wallet: document.querySelector('#adv-body .shop-wallet')?.textContent || '' }));
-    check('1.27 纪念商店：16 件商品卡与 16 个购买按钮，分为纪念品 / 奖品 / 装饰三组', shopTab.cards === 16 && shopTab.btns === 16 && shopTab.title === '纪念商店' && shopTab.wallet === '0', JSON.stringify(shopTab));
+    const shopTab = await page.evaluate(() => ({ cards: document.querySelectorAll('#adv-body .shop-card').length, btns: document.querySelectorAll('#adv-body .btn-shop-buy').length, arts: document.querySelectorAll('#adv-body .shop-card .item-art-svg').length, views: document.querySelectorAll('#adv-body .btn-shop-view').length, title: document.getElementById('adv-title').textContent, wallet: document.querySelector('#adv-body .shop-wallet')?.textContent || '' }));
+    check('1.27 纪念商店：16 件商品卡与 16 个购买按钮，每张卡都有实物图标与「看实物」按钮，分为纪念品 / 奖品 / 装饰三组', shopTab.cards === 16 && shopTab.btns === 16 && shopTab.arts === 16 && shopTab.views === 16 && shopTab.title === '纪念商店' && shopTab.wallet === '0', JSON.stringify(shopTab));
+    await page.click('#adv-body .shop-card[data-shop-item="prize_genesis_crown"] .btn-shop-view');
+    await page.waitForSelector('#overlay-item', { state: 'visible' });
+    await page.waitForTimeout(180);
+    const itemD2 = await page.evaluate(() => ({
+      title: document.getElementById('item-title')?.textContent.replace(/\s+/g, ' ').trim() || '',
+      text: document.getElementById('item-detail').innerText.replace(/\s+/g, ' '),
+      art: document.querySelectorAll('#item-detail .item-show-art .item-art-svg').length,
+      buyDisabled: document.querySelector('#item-detail .btn-item-buy')?.disabled === true,
+      buyText: document.querySelector('#item-detail .btn-item-buy')?.textContent || '',
+    }));
+    check('1.27b 商店点「看实物」：弹出收藏详情（实物大图 + 名称 + 类别 + 价格 + 描述；金币不足时购买按钮禁用并写明所需金币）', itemD2.title.includes('归寂桂冠') && itemD2.art === 1 && itemD2.text.includes('220') && itemD2.text.includes('纪念堂') && itemD2.buyDisabled && itemD2.buyText.includes('金币不足') && itemD2.buyText.includes('220'), JSON.stringify({ title: itemD2.title, buy: itemD2.buyText, disabled: itemD2.buyDisabled }));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
     await page.click('#overlay-adventure [data-close="adventure"]');
     await page.waitForSelector('#overlay-adventure', { state: 'hidden' });
 
-    // 锁定关卡
-    const lockedInfo = await page.evaluate(() => ['ice', 'volcano', 'sky', 'genesis'].map((id) => ({ id, locked: document.getElementById(`btn-level-${id}`).classList.contains('is-locked') })));
-    check('1.28 新存档下冰雪洞穴 / 远古火山 / 苍穹之境 / 生命源境均带锁定标记，微光森林可进入', lockedInfo.every((x) => x.locked) && !(await page.evaluate(() => document.getElementById('btn-level-forest').classList.contains('is-locked'))), JSON.stringify(lockedInfo));
+    // 五关入口移到手册「关卡选择」：新存档下带锁定标记，微光森林可进入
+    await openLevelHandbook(page);
+    const lockedInfo = await page.evaluate(() => ['ice', 'volcano', 'sky', 'genesis'].map((id) => ({ id, locked: document.getElementById(`btn-level-${id}`)?.classList.contains('is-locked'), lockTagHidden: document.getElementById(`${id}-lock-tag`)?.hidden, sub: document.getElementById(`${id}-level-sub`)?.textContent || '' })));
+    check('1.28 手册「关卡选择」中：冰雪洞穴 / 远古火山 / 苍穹之境 / 生命源境均带锁定标记与未解锁标签，微光森林可进入', lockedInfo.every((x) => x.locked && x.lockTagHidden === false && x.sub === 'LOCKED') && !(await page.evaluate(() => document.getElementById('btn-level-forest').classList.contains('is-locked'))) && (await page.evaluate(() => ['forest', 'ice', 'volcano', 'sky', 'genesis'].every((id) => Boolean(document.getElementById(`btn-level-${id}`))))), JSON.stringify(lockedInfo));
     await page.click('#btn-level-ice');
     await page.waitForTimeout(250);
     const lockClick = await page.evaluate(() => ({ state: window.__DINO__.state, toast: document.getElementById('toast').textContent, advOpen: !document.getElementById('overlay-adventure').classList.contains('hidden') }));
-    check('1.29 点击未解锁的冰雪洞穴不会进入游戏：保持菜单、提示尚未解锁并打开冒险手册', lockClick.state === 'menu' && lockClick.toast.includes('尚未解锁') && lockClick.advOpen, JSON.stringify(lockClick));
+    check('1.29 点击未解锁的冰雪洞穴不会进入游戏：保持菜单、提示尚未解锁、手册保持打开', lockClick.state === 'menu' && lockClick.toast.includes('尚未解锁') && lockClick.advOpen, JSON.stringify(lockClick));
     await page.click('#overlay-adventure [data-close="adventure"]');
     await page.waitForSelector('#overlay-adventure', { state: 'hidden' });
 
@@ -500,35 +567,77 @@ try {
     check('2.3 新局基础状态：森林、生命 5、金币 0、果实 0、标准难度（试炼 0 / 倍率 1）、二段跳上限 2', s.hp === 5 && s.maxHp === 5 && s.coins === 0 && s.fruits === 0 && s.trialTier === 0 && s.enemyHpMul === 1 && s.checkpointIndex === 0 && s.maxJumps === 2 && s.player.state === 'idle', JSON.stringify({ hp: s.hp, mul: s.enemyHpMul, tier: s.trialTier, jumps: s.maxJumps }));
     check('2.4 伙伴只在营地：出战 / 同行 / 弹幕计时均为空，maxJumps=2，无区域相遇点', s.companions.length === 0 && s.partyOwned.length === 0 && s.companionOwned.length === 0 && s.companionBolts === 0 && Object.keys(s.companionTimer).length === 0 && s.guests.length === 0 && s.encounter === null && s.maxJumps === 2, JSON.stringify({ companions: s.companions, party: s.partyOwned, owned: s.companionOwned }));
     check('2.5 新局立即写入进行中存档；HUD 显示 5 颗心、区域阳光森林、旅者行（Lv.1 / 0/15）与路段 chip；遭遇战 / 试炼 / 营地徽章隐藏', s.saveRunActive === true && (await readSave(page)).run.active === true && hud0.hearts === 5 && hud0.heartsEmpty === 0 && hud0.zone === '阳光森林' && hud0.journeyVisible && hud0.levelBadge === 'Lv.1' && hud0.levelText === '初行旅者' && hud0.souv === '0/15' && !hud0.segHidden && hud0.segText.includes('路段 1/10') && hud0.segText.includes('林缘小径') && hud0.campHidden && hud0.arenaHidden && hud0.trialHidden, JSON.stringify({ zone: hud0.zone, seg: hud0.segText, lvl: hud0.levelBadge }));
+    // 9.0：过剧情时豆豆原地待机（不可移动 / 不可攻击 / 不会利用跳跃跳过怪物），并进入可爱待机
+    const storyA = await page.evaluate(() => { const s = window.__DINO__.debug.snapshot(); return { x: s.player.x, y: s.player.y, hp: s.hp, frozen: s.player.frozen, storyIdle: s.player.storyIdle, phase: s.dialogPhase, jumps: s.player.jumpsUsed }; });
+    await page.keyboard.down('ArrowRight');
+    await page.keyboard.down('KeyJ');
+    await page.keyboard.down('KeyK');
+    await page.keyboard.down('ShiftLeft');
+    await page.waitForTimeout(520);
+    const storyB = await snap(page);
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('KeyJ');
+    await page.keyboard.up('KeyK');
+    await page.keyboard.up('ShiftLeft');
+    await page.waitForTimeout(120);
+    check('2.5b 过剧情时豆豆被锁在原地：按住 → / J / K / Shift 也不移动、不尾击、不吐息、不受伤；player.frozen 与 storyIdle 均为 true', storyA.phase === true && storyA.frozen === true && storyA.storyIdle === true && storyB.dialogPhase === true && Math.abs(storyB.player.x - storyA.x) < 0.5 && Math.abs(storyB.player.vx) < 1 && storyB.player.jumpsUsed === 0 && storyB.player.attackTimer === 0 && storyB.projectiles === 0 && storyB.hp === storyA.hp && storyB.player.storyIdle === true, JSON.stringify({ x: [storyA.x, storyB.player.x], vx: storyB.player.vx, atk: storyB.player.attackTimer, proj: storyB.projectiles, idle: storyB.player.storyIdle, frozen: storyB.player.frozen }));
+    check('2.5c 剧情待机小恐龙保持站立 idle 姿态（不会出现跑动 / 跳跃动画状态），等待剧情可随时按 X 跳过', storyB.player.state === 'idle' && storyB.player.onGround === true, JSON.stringify({ state: storyB.player.state, onGround: storyB.player.onGround }));
 
-    // 初始敌人：关卡基础敌人 + 出生路段 s1（8.0）
+
+    // 9.0 初始敌人：关卡基础敌人（8.0 遗留）+ 全部路段预先站在场景里（出生路段 s1 清醒、其余路段沉睡 dormant）
     const expect0 = await page.evaluate(() => {
       const g = window.__DINO__;
       return {
-        base: g.level.enemies.filter((e) => !e.segmentId && e.id !== 'boss' && e.type !== 'boss').map((e) => ({ id: e.id, hp: e.hp, maxHp: e.maxHp })),
-        seg: g.level.enemies.filter((e) => e.segmentId === 'forest_s1').map((e) => ({ id: e.id, hp: e.hp, maxHp: e.maxHp, elite: Boolean(e.elite) })),
+        base: g.level.enemies.filter((e) => !e.segmentId && e.id !== 'boss' && e.type !== 'boss').map((e) => ({ id: e.id, hp: e.hp, maxHp: e.maxHp, dormant: Boolean(e.dormant) })),
+        segs: g.segments.map((sg) => ({ id: sg.id, list: g.level.enemies.filter((e) => e.segmentId === sg.id).map((e) => ({ id: e.id, hp: e.hp, maxHp: e.maxHp, elite: Boolean(e.elite), dormant: Boolean(e.dormant) })) })),
         total: g.level.enemies.liveCount,
       };
     });
     const baseNonBoss = TWEAKED.forest.enemies.filter((e) => e.id !== 'boss' && e.type !== 'boss');
-    const seg1 = Journey.getSegments('forest')[0];
+    const forestSegs = Journey.getSegments('forest');
     const baseProblems = baseNonBoss
       .map((e) => {
         const got = expect0.base.find((x) => x.id === e.id);
         const want = Balance.scaleEnemyHp(e.hp, Balance.enemyHpMul('forest', 0));
-        return !got || got.hp !== want || got.maxHp !== want ? `${e.id}:${got?.hp}/${want}` : null;
+        return !got || got.hp !== want || got.maxHp !== want || got.dormant ? `${e.id}:${got?.hp}/${want}${got?.dormant ? ' dormant' : ''}` : null;
       })
       .filter(Boolean);
-    const segProblems = seg1.enemies
-      .map((spec, i) => {
-        const id = `forest_s1_e${i + 1}`;
-        const got = expect0.seg.find((x) => x.id === id);
-        const want = Balance.scaleEnemyHp(spec.hp ?? 1, Balance.segmentHpMul('forest', 0, seg1.tier), { elite: Boolean(spec.elite) });
-        return !got || got.hp !== want || got.maxHp !== want ? `${id}:${got?.hp}/${want}` : null;
-      })
-      .filter(Boolean);
-    check('2.6 初始敌人 = 关卡基础敌人 + 出生路段 forest_s1 的 2 只敌人；生命逐只按 Balance 公式核对、无遭遇战敌人混入', baseProblems.length === 0 && segProblems.length === 0 && expect0.base.length === baseNonBoss.length && expect0.seg.length === seg1.enemies.length && s.enemiesAlive.every((e) => !e.arenaId) && s.arenas.length === 0, `${expect0.base.length}+${expect0.seg.length} 只 ${baseProblems.concat(segProblems).slice(0, 3).join('; ')}`);
+    const segProblems = [];
+    const segTotal = [];
+    let segDormantExpected = 0;
+    for (const sg of forestSegs) {
+      const gotSeg = expect0.segs.find((x) => x.id === sg.id);
+      const mul = Balance.segmentHpMul('forest', 0, sg.tier);
+      segTotal.push(sg.enemies.length);
+      if (!gotSeg || gotSeg.list.length !== sg.enemies.length) segProblems.push(`${sg.id} 数量 ${gotSeg?.list.length}/${sg.enemies.length}`);
+      sg.enemies.forEach((spec, i) => {
+        const id = `${sg.id}_e${i + 1}`;
+        const want = Balance.scaleEnemyHp(spec.hp ?? 1, mul, { elite: Boolean(spec.elite) });
+        const got = gotSeg?.list.find((x) => x.id === id);
+        const shouldDormant = sg.id !== 'forest_s1';
+        if (shouldDormant) segDormantExpected += 1;
+        if (!got || got.hp !== want || got.maxHp !== want || got.elite !== Boolean(spec.elite) || got.dormant !== shouldDormant) segProblems.push(`${id}:${got?.hp}/${want}${got?.dormant !== shouldDormant ? ` dormant=${got?.dormant}` : ''}`);
+      });
+    }
+    const segTotalCount = segTotal.reduce((a, b) => a + b, 0);
+    check('2.6 初始敌人 = 关卡基础敌人 + 全部 10 个路段预生成的敌人；逐只按「关卡 × 路段」公式核对生命与精英标记、无遭遇战敌人混入', baseProblems.length === 0 && segProblems.length === 0 && expect0.base.length === baseNonBoss.length && segTotalCount === Journey.journeySummary('forest').enemies && s.enemiesAlive.every((e) => !e.arenaId) && s.arenas.length === 0, `${expect0.base.length}+${segTotalCount} 只 ${baseProblems.concat(segProblems).slice(0, 3).join('; ')}`);
+    check(`2.6b 9.0 敌人提前可见不再突袭：出生路段 forest_s1 的 2 只已清醒，后面 9 个路段的 ${segDormantExpected} 只敌人已站在场景里但 dormant=true（不行动 / 不伤人）`, segDormantExpected > 0 && s.segments[0].spawned === true && s.segments[0].dormant === 0 && s.segments[0].alive === s.segments[0].total && s.segments.slice(1).every((sg) => sg.spawned === true && sg.dormant === sg.total && sg.alive === sg.total && sg.activated === false) && s.enemiesAlive.filter((e) => e.segmentId === 'forest_s1').every((e) => e.dormant === false) && s.enemiesAlive.filter((e) => e.dormant).length === segDormantExpected, JSON.stringify({ dormant: s.enemiesAlive.filter((e) => e.dormant).length, expected: segDormantExpected, segs: s.segments.slice(0, 3).map((x) => [x.id, x.spawned, x.dormant, x.total]) }));
     check('2.7 初始所有敌人生命不超过硬上限（小怪 ≤ 20 / 精英 ≤ 24）', s.enemiesAlive.every((e) => (e.elite ? e.hp <= Balance.MAX_ELITE_HP : e.hp <= Balance.MAX_MOB_HP || e.id === 'boss')), s.enemiesAlive.map((e) => `${e.type}:${e.hp}`).join(' '));
+    // 沉睡敌人不可被近战 / 火球伤害（只能等玩家踏入路段被唤醒后再战）
+    const dormantProbe = await page.evaluate(() => {
+      const g = window.__DINO__;
+      const e = g.level.enemies.find((x) => x.alive && x.dormant && x.segmentId === 'forest_s2');
+      if (!e) return { found: false };
+      const hp0 = e.hp;
+      g._hitEnemy(e, 5, 1, 'melee');
+      const hpMelee = e.hp;
+      g._hitEnemy(e, 5, 1, 'fire');
+      const hpFire = e.hp;
+      g._hitEnemy(e, 1, 1, 'debug');
+      const hpDebug = e.hp;
+      return { found: true, hp0, hpMelee, hpFire, hpDebug, dormant: e.dormant };
+    });
+    check('2.7b 沉睡敌人免疫伤害：近战 / 火球命中均不结算掉血（调试工具除外），必须踏入路段唤醒后才可交战', dormantProbe.found && dormantProbe.hpMelee === dormantProbe.hp0 && dormantProbe.hpFire === dormantProbe.hp0 && dormantProbe.hpDebug < dormantProbe.hp0, JSON.stringify(dormantProbe));
     await shot(page, '80-04-game-start.png');
 
     // 对话阶段冻结战斗与计时（剧情不打断游玩节奏，也不会被偷袭）
@@ -753,7 +862,9 @@ try {
       const overflow = s.enemiesAlive.filter((x) => x.id !== 'boss' && x.hp > (x.elite ? Balance.MAX_ELITE_HP : Balance.MAX_MOB_HP));
       curve.push({ id: levelId, mul: s.enemyHpMul });
       const nonBossAlive = s.enemiesAlive.filter((x) => x.id !== 'boss' && x.type !== 'boss').length;
-      check(`3.15 [${levelId}] 标准开局：倍率 ×${mul}、Boss/首位守护者生命 ${wantBoss}（≤120）、出生路段敌人按「关卡 × 路段」公式结算、无越界`, s.trialTier === 0 && s.enemyHpMul === mul && s.bossHp === wantBoss && wantBoss <= Balance.MAX_BOSS_HP && bad.length === 0 && overflow.length === 0 && nonBossAlive === base.length + s1.enemies.length, `mul=${s.enemyHpMul} boss=${s.bossHp}/${wantBoss} alive=${nonBossAlive} base=${base.length} s1=${s1.enemies.length} ${bad.slice(0, 3).join('; ')}`);
+      const allSegEnemies = Journey.getSegments(levelId).reduce((n, sg) => n + sg.enemies.length, 0);
+      const dormantCount = s.enemiesAlive.filter((x) => x.dormant).length;
+      check(`3.15 [${levelId}] 标准开局：倍率 ×${mul}、Boss/首位守护者生命 ${wantBoss}（≤120）、全部路段敌人都按「关卡 × 路段」公式预生成且无越界（仅出生路段清醒、其余沉睡）`, s.trialTier === 0 && s.enemyHpMul === mul && s.bossHp === wantBoss && wantBoss <= Balance.MAX_BOSS_HP && bad.length === 0 && overflow.length === 0 && nonBossAlive === base.length + allSegEnemies && dormantCount === allSegEnemies - s1.enemies.length, `mul=${s.enemyHpMul} boss=${s.bossHp}/${wantBoss} alive=${nonBossAlive} base=${base.length} segs=${allSegEnemies} dormant=${dormantCount} ${bad.slice(0, 3).join('; ')}`);
       const campDef = Journey.getCamp(levelId);
       const campRuntime = await page.evaluate(() => {
         const g = window.__DINO__;
@@ -778,7 +889,7 @@ try {
     const g5 = await snap(page);
     const mul5 = Balance.enemyHpMul('genesis', 5);
     const rt5 = await page.evaluate(() => window.__DINO__.debug.balance().runtime);
-    check('3.19 终章试炼 Lv.5：倍率 2.98（≤ 3.0）、首位守护者寂影 72/120、三位合计 268/270、初始小怪全部 ≤ 20', g5.trialTier === 5 && g5.enemyHpMul === mul5 && mul5 === 2.98 && g5.bossHp === 72 && JSON.stringify(rt5.finalBossHp) === JSON.stringify([72, 89, 107]) && rt5.bossTotalHp === 268 && rt5.bossTotalHp <= Balance.MAX_BOSS_TOTAL_HP && g5.enemiesAlive.every((x) => (x.id === 'boss' ? x.hp <= Balance.MAX_BOSS_HP : x.hp <= Balance.MAX_MOB_HP)), JSON.stringify({ mul: g5.enemyHpMul, boss: g5.bossHp, rt: rt5.finalBossHp }));
+    check('3.19 终章试炼 Lv.5：倍率 2.98（≤ 3.0）、首位守护者寂影 72/120、三位合计 268/270、初始小怪全部 ≤ 20', g5.trialTier === 5 && g5.enemyHpMul === mul5 && mul5 === 2.98 && g5.bossHp === 72 && JSON.stringify(rt5.finalBossHp) === JSON.stringify([72, 89, 107]) && rt5.bossTotalHp === 268 && rt5.bossTotalHp <= Balance.MAX_BOSS_TOTAL_HP && g5.enemiesAlive.every((x) => (x.id === 'boss' || x.type === 'boss' ? x.hp <= Balance.MAX_BOSS_HP : x.hp <= (x.elite ? Balance.MAX_ELITE_HP : Balance.MAX_MOB_HP))), JSON.stringify({ mul: g5.enemyHpMul, boss: g5.bossHp, rt: rt5.finalBossHp }));
     await tpSafe(page, 3620);
     await page.waitForTimeout(360);
     const s12 = await page.evaluate(() => {
@@ -828,7 +939,7 @@ try {
     await startRun(page, 'forest');
     const s0 = await snap(page);
     const segs = Journey.getSegments('forest');
-    check('4.4 8.0 不再有遭遇战封锁：arenas 为空、arenaActive=null、HUD 遭遇战徽章隐藏；仅第 1 路段已激活', s0.arenas.length === 0 && s0.arenaActive === null && s0.segments.length === 10 && s0.segments[0].activated === true && s0.segments.slice(1).every((x) => !x.activated) && s0.enemiesAlive.filter((e) => e.segmentId === 'forest_s1').length === segs[0].enemies.length && (await page.evaluate(() => document.getElementById('hud-arena').classList.contains('hidden'))), JSON.stringify({ arenas: s0.arenas.length, active: s0.arenaActive, segs: s0.segments.filter((x) => x.activated).length }));
+    check('4.4 不再有遭遇战封锁：arenas 为空、arenaActive=null、HUD 遭遇战徽章隐藏；仅第 1 路段已激活；其余 9 段敌人已提前站在场景里沉睡（dormant）', s0.arenas.length === 0 && s0.arenaActive === null && s0.segments.length === 10 && s0.segments[0].activated === true && s0.segments.slice(1).every((x) => !x.activated && x.spawned === true && x.dormant === x.total && x.total > 0) && s0.enemiesAlive.filter((e) => e.segmentId === 'forest_s1').length === segs[0].enemies.length && s0.enemiesAlive.filter((e) => e.segmentId === 'forest_s1').every((e) => !e.dormant) && (await page.evaluate(() => document.getElementById('hud-arena').classList.contains('hidden'))), JSON.stringify({ arenas: s0.arenas.length, active: s0.arenaActive, segs: s0.segments.filter((x) => x.activated).length, dormant: s0.segments.slice(1).map((x) => x.dormant) }));
 
     // 真实按键走入第 2 路段：不被封锁、不减速
     await tpSafe(page, segs[1].startX - 40);
@@ -843,7 +954,7 @@ try {
       const el = document.getElementById('hud-segment');
       return { hidden: el.classList.contains('hidden'), text: document.getElementById('hud-segment-text').textContent, hot: el.classList.contains('is-hot'), cleared: el.classList.contains('is-cleared'), title: el.getAttribute('title') || '' };
     });
-    check('4.5 按住 → 直接走进第 2 路段（x 越过边界，无封锁线 / 无停步）：路段 2 自动激活并出现 2 只敌人', s1.player.x > segs[1].startX + 10 && s1.segments[1].activated === true && s1.arenaActive === null && s2Alive.length === 2 && s2Alive.every((e) => e.segmentId === 'forest_s2'), `x=${s1.player.x.toFixed(1)} > ${segs[1].startX} / s2=${s2Alive.length}`);
+    check('4.5 按住 → 直接走进第 2 路段（x 越过边界，无封锁线 / 无停步）：路段 2 自动激活，原先沉睡的 2 只敌人被唤醒（dormant=false）迎战，后续路段仍在沉睡', s1.player.x > segs[1].startX + 10 && s1.segments[1].activated === true && s1.arenaActive === null && s2Alive.length === 2 && s2Alive.every((e) => e.segmentId === 'forest_s2' && e.dormant === false) && s1.segments[1].dormant === 0 && s1.segments[2].dormant === s1.segments[2].total && s1.segments[2].dormant > 0, `x=${s1.player.x.toFixed(1)} > ${segs[1].startX} / s2=${s2Alive.length} dormant=${s2Alive.filter((e) => e.dormant).length} / s3d=${s1.segments[2].dormant}`);
     check('4.6 第 2 路段敌人生命按路段 1 级倍率结算（×1.00）', segs[1].enemies.every((spec, i) => { const got = s2Alive.find((e) => e.id === `forest_s2_e${i + 1}`); return Boolean(got) && got.hp === Balance.scaleEnemyHp(spec.hp ?? 1, Balance.segmentHpMul('forest', 0, segs[1].tier), { elite: Boolean(spec.elite) }); }));
     check('4.7 HUD 路段 chip：显示「路段 2/10 · 萤火草坡 · ★☆☆☆☆ · 剩余 n」，带 is-hot（交战中）与说明 title（不封锁走位）', !hudSeg.hidden && hudSeg.text.includes('路段 2/10') && hudSeg.text.includes('萤火草坡') && hudSeg.text.includes('★☆☆☆☆') && hudSeg.text.includes('剩余') && hudSeg.hot === true && hudSeg.cleared === false && hudSeg.title.includes('不封锁走位'), `${hudSeg.text} / ${hudSeg.title.slice(0, 30)}`);
 
@@ -886,7 +997,7 @@ try {
     const s10 = sEnd.enemiesAlive.filter((e) => e.segmentId === 'forest_s10');
     const spec10 = segs[9];
     const want10 = spec10.enemies.map((spec, i) => ({ id: `forest_s10_e${i + 1}`, hp: Balance.scaleEnemyHp(spec.hp ?? 1, Balance.segmentHpMul('forest', 0, spec10.tier), { elite: Boolean(spec.elite) }), elite: Boolean(spec.elite) }));
-    check('4.12 依次踏入全部 10 个路段：全部激活并生成对应敌人，HUD 显示「路段 10/10」，全程无任何封锁', sEnd.segments.every((x) => x.activated) && sEnd.segment.index === 10 && sEnd.segment.total === 10 && sEnd.segment.name === spec10.name && sEnd.arenaActive === null && sEnd.arenas.length === 0, JSON.stringify(sEnd.segment));
+    check('4.12 依次踏入全部 10 个路段：全部激活、预生成的敌人全部苏醒（无沉睡残留），HUD 显示「路段 10/10」，全程无任何封锁', sEnd.segments.every((x) => x.activated && x.dormant === 0) && sEnd.enemiesAlive.every((e) => !e.dormant) && sEnd.segment.index === 10 && sEnd.segment.total === 10 && sEnd.segment.name === spec10.name && sEnd.arenaActive === null && sEnd.arenas.length === 0, JSON.stringify(sEnd.segment));
     check('4.13 深路段威胁更高：第 10 路段（威胁 5 级 ×1.16）含精英史莱姆，逐只生命 = 基础 × 1.16 × 精英 2.2（封顶 24）', s10.length === spec10.enemies.length && want10.every((w) => s10.some((x) => x.id === w.id && x.hp === w.hp && x.elite === w.elite)) && want10.some((w) => w.elite), JSON.stringify(s10.map((x) => [x.type, x.hp, x.elite])));
     check('4.14 路段威胁等级 1→5 递增（第 1 段 1 级、第 3 段 2 级、第 5 段 3 级、第 7 段 4 级、第 9/10 段 5 级）', segs[0].tier === 1 && segs[2].tier === 2 && segs[4].tier === 3 && segs[6].tier === 4 && segs[8].tier === 5 && segs[9].tier === 5, segs.map((x) => x.tier).join(','));
     await shot(page, '80-05-segments.png');
@@ -1109,7 +1220,22 @@ try {
     // --- 拾取纪念品（森林 3 件）
     await bootWithSave(page, saveForLevel('forest'));
     await startRun(page, 'forest');
-    await clearMobs(page);
+    // 9.0：只清掉已清醒的敌人（基础敌人 + s1），后续路段沉睡的敌人留在原地；
+    // 否则清空整关后传送到纪念品途中会顺带结算多个路段的肃清经验，干扰「首次收录 +20」的精确断言
+    await page.evaluate(() => {
+      const g = window.__DINO__;
+      for (const e of g.level.enemies) {
+        if (e.alive && !e.dormant && e.id !== 'boss' && e.type !== 'boss') g.debug.hurtEnemy(e.id, 9999);
+      }
+    });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      const g = window.__DINO__;
+      if (g.dino) {
+        g.debug.setHp(g.maxHp);
+        g.dino.invulnTimer = Math.max(g.dino.invulnTimer || 0, 1.5);
+      }
+    });
     const s0 = await snap(page);
     const forestSouv = Journey.SOUVENIRS.filter((s) => s.levelId === 'forest');
     check('7.6 森林 3 件纪念品（苔藓琥珀 / 林间明信片 / 巨像徽记）生成在关卡里，初始 0 件已收录，HUD 显示 0/15', s0.souvenirs.length === 3 && s0.souvenirs.map((x) => x.id).join(',') === forestSouv.map((x) => x.id).join(',') && s0.souvenirs.every((x) => !x.taken) && s0.souvenirsOwned.length === 0 && (await text(page, '#hud-souvenir-count')) === '0/15', JSON.stringify(s0.souvenirs.map((x) => x.id)));
@@ -1128,14 +1254,14 @@ try {
         ui.__toastWrapped = true;
       }
     });
-    await tp(page, target.x - 13, target.y - 21);
+    await tpSafe(page, target.x - 13, target.y - 21);
     await waitFn(page, (id) => { const s = window.__DINO__.debug.snapshot(); return s.souvenirs.some((x) => x.id === id && x.taken); }, target.id, 1200).catch(() => {});
     await page.waitForTimeout(220);
     const pick = await page.evaluate(() => { const g = window.__DINO__; const s = g.debug.snapshot(); return { xp: s.xp, owned: s.souvenirsOwned, taken: s.souvenirs.filter((x) => x.taken).map((x) => x.id), hud: document.getElementById('hud-souvenir-count').textContent, toast: document.getElementById('toast').textContent, toastLog: (window.__toastLog || []).slice(), saveSouv: Array.isArray(g.save.collection.souvenirs) ? [...g.save.collection.souvenirs] : [] }; });
     check('7.7 靠近纪念品即可拾取：收录进 save.collection.souvenirs、关卡内标记 taken、HUD 变 1/15、弹出「获得纪念品·已收录纪念堂」提示', pick.taken.includes(target.id) && pick.owned.includes(target.id) && pick.saveSouv.includes(target.id) && pick.hud === '1/15' && pick.toastLog.some((t) => t.includes('纪念品') && t.includes(target.name) && t.includes('纪念堂')), JSON.stringify({ owned: pick.owned, hud: pick.hud, toasts: pick.toastLog }));
     check(`7.8 首次收录纪念品：旅者经验 +${Meta.XP.souvenir}，HUD 经验条与飘字同步`, pick.xp === xpBeforePick + Meta.XP.souvenir, JSON.stringify({ before: xpBeforePick, after: pick.xp }));
     // 同一件不会重复计数
-    await tp(page, target.x - 13, target.y - 21);
+    await tpSafe(page, target.x - 13, target.y - 21);
     await page.waitForTimeout(240);
     const dup = await snap(page);
     check('7.9 已收录的纪念品不会重复获得经验（再次靠近 xp 不变）', dup.xp === pick.xp && dup.souvenirsOwned.filter((id) => id === target.id).length === 1, JSON.stringify({ xp: dup.xp }));
@@ -1253,8 +1379,43 @@ try {
       return { wallet: g.save.wallet, owned: g.save.shopOwned, walletUi: document.querySelector('#adv-body .shop-wallet')?.textContent || '', btnText: document.querySelector('#adv-body .shop-card[data-shop-item="souv_forest_pin"] .btn-shop-buy')?.textContent || '', btnDisabled: document.querySelector('#adv-body .shop-card[data-shop-item="souv_forest_pin"] .btn-shop-buy')?.disabled === true, cardOwned: document.querySelector('#adv-body .shop-card[data-shop-item="souv_forest_pin"]')?.classList.contains('is-owned'), toast: document.getElementById('toast').textContent };
     });
     check('8.7 点击购买「新芽胸针」：钱包 200 → 160、写入 shopOwned、按钮变「✓ 已收藏」并禁用、卡片进入已收藏态、toast 提示已收入纪念堂', buy1.wallet === 160 && buy1.owned.includes('souv_forest_pin') && buy1.walletUi === '160' && buy1.btnText.includes('已收藏') && buy1.btnDisabled && buy1.cardOwned && buy1.toast.includes('新芽胸针') && buy1.toast.includes('纪念堂'), JSON.stringify({ wallet: buy1.wallet, btn: buy1.btnText, toast: buy1.toast.slice(0, 36) }));
-    // 再买 3 件 → 4 件徽章
-    for (const id of ['deco_lantern', 'deco_compass', 'souv_ice_snowglobe']) {
+    // 9.0：从商店卡片「看实物」进入详情 → 在详情里直接把「营火小灯」带回家 → 详情即时刷新为已收藏
+    await page.click('#adv-body .shop-card[data-shop-item="deco_lantern"] .btn-shop-view');
+    await page.waitForSelector('#overlay-item', { state: 'visible' });
+    await page.waitForTimeout(180);
+    const detailBefore = await page.evaluate(() => ({
+      title: document.getElementById('item-title')?.textContent.replace(/\s+/g, ' ').trim() || '',
+      text: document.getElementById('item-detail').innerText.replace(/\s+/g, ' '),
+      buyText: document.querySelector('#item-detail .btn-item-buy')?.textContent || '',
+      buyDisabled: document.querySelector('#item-detail .btn-item-buy')?.disabled === true,
+      art: document.querySelectorAll('#item-detail .item-show-art .item-art-svg').length,
+      advOpen: !document.getElementById('overlay-adventure').classList.contains('hidden'),
+    }));
+    await page.click('#item-detail .btn-item-buy');
+    await page.waitForTimeout(300);
+    const detailAfter = await page.evaluate(() => {
+      const g = window.__DINO__;
+      return {
+        visible: !document.getElementById('overlay-item').classList.contains('hidden'),
+        title: document.getElementById('item-title')?.textContent.replace(/\s+/g, ' ').trim() || '',
+        text: document.getElementById('item-detail').innerText.replace(/\s+/g, ' '),
+        buyLeft: document.querySelectorAll('#item-detail .btn-item-buy').length,
+        ownedTag: Boolean(document.querySelector('#item-detail .item-owned')),
+        stateOn: document.querySelector('#item-detail .item-state')?.classList.contains('is-on') === true,
+        art: document.querySelectorAll('#item-detail .item-show-art .item-art-svg').length,
+        wallet: g.save.wallet,
+        owned: g.save.shopOwned.slice(),
+        advOpen: !document.getElementById('overlay-adventure').classList.contains('hidden'),
+        toast: document.getElementById('toast').textContent,
+      };
+    });
+    check('8.7b 从商店「看实物」进入详情（实物大图 + 可购买按钮）→ 在详情内购买「营火小灯」：钱包 160 → 125、弹层即时刷新为「✓ 已收藏 / 已在纪念堂收藏」且购买按钮消失、商店仍在下层', detailBefore.title.includes('营火小灯') && detailBefore.art === 1 && detailBefore.buyText.includes('35') && !detailBefore.buyDisabled && detailBefore.text.includes('可购买') && detailBefore.advOpen && detailAfter.visible && detailAfter.title.includes('营火小灯') && detailAfter.art === 1 && detailAfter.text.includes('✓ 已收藏') && detailAfter.text.includes('已在纪念堂收藏') && detailAfter.buyLeft === 0 && detailAfter.ownedTag && detailAfter.stateOn && detailAfter.wallet === 125 && detailAfter.owned.includes('deco_lantern') && detailAfter.advOpen && detailAfter.toast.includes('营火小灯'), JSON.stringify({ wallet: detailAfter.wallet, state: detailAfter.stateOn, ownedTag: detailAfter.ownedTag, buyLeft: detailAfter.buyLeft }));
+    await page.click('#item-detail [data-adv-action="close-item"]');
+    await page.waitForSelector('#overlay-item', { state: 'hidden' });
+    const afterDetailClose = await page.evaluate(() => ({ itemHidden: document.getElementById('overlay-item').classList.contains('hidden'), advOpen: !document.getElementById('overlay-adventure').classList.contains('hidden'), cardOwned: document.querySelector('#adv-body .shop-card[data-shop-item="deco_lantern"]')?.classList.contains('is-owned') }));
+    check('8.7c 详情内点「收好」：只关闭详情弹层并回到商店，商品卡已同步为已收藏态', afterDetailClose.itemHidden && afterDetailClose.advOpen && afterDetailClose.cardOwned, JSON.stringify(afterDetailClose));
+    // 再买 2 件（加上详情内买到的营火小灯共 4 件）
+    for (const id of ['deco_compass', 'souv_ice_snowglobe']) {
       await page.click(`#adv-body .shop-card[data-shop-item="${id}"] .btn-shop-buy`);
       await page.waitForTimeout(200);
     }
@@ -1309,7 +1470,8 @@ try {
     const homeSync = await page.evaluate(() => ({ wallet: document.getElementById('menu-wallet').textContent, level: document.getElementById('menu-level').textContent, title: document.getElementById('menu-title').textContent, hasHall: Boolean(document.getElementById('btn-hall')), hasShop: Boolean(document.getElementById('btn-shop')) }));
     check('8.14 回到首页：钱包与商店扣款同步（menu-wallet 与存档一致）、旅者档案显示正常、纪念堂 / 纪念商店入口可用', homeSync.wallet === String(buyAll.wallet) && homeSync.level === 'Lv.1' && homeSync.title === '初行旅者' && homeSync.hasHall && homeSync.hasShop, JSON.stringify(homeSync));
 
-    // 商店收藏不影响战斗数值：买齐 16 件后进森林，初始属性与未购买时完全一致
+    // 商店收藏不影响战斗数值：买齐 16 件后进森林，初始属性与未购买时完全一致（9.0：经手册关卡选择进入）
+    await openLevelHandbook(page);
     await page.click('#btn-level-forest');
     await waitFn(page, () => window.__DINO__.state === 'playing', null, 3000);
     await blur(page);
@@ -1361,7 +1523,7 @@ try {
       const s = g.debug.snapshot();
       return { tier: s.bossTier, pending: s.bossPending, bossDefeated: s.bossDefeated, barrierOpen: s.barrierOpen, gateOpen: s.gateOpen, xp: s.xp, hp: s.hp, codex: s.codex, toast: document.getElementById('toast').textContent, dialog: s.dialog?.id || null, phase: s.dialogPhase, barHidden: document.getElementById('boss-bar').classList.contains('hidden') };
     });
-    check(`9.3 击败寂影：只推进到第二位（bossTier=2、bossPending.tier=2 / 计时 2.2s 递减）、不置 bossDefeated、屏障与大门保持关闭、图鉴收录 boss_shade`, d1.tier === 2 && d1.pending?.tier === 2 && d1.pending.timer > 0 && d1.pending.timer <= 2.2 && d1.bossDefeated === false && d1.barrierOpen === false && d1.gateOpen === false && d1.codex.includes('boss_shade') && !d1.codex.includes('boss_eclipse'), JSON.stringify({ tier: d1.tier, pending: d1.pending, defeated: d1.bossDefeated, barrier: d1.barrierOpen, codex: d1.codex }));
+    check(`9.3 击败寂影：只推进到第二位（bossTier=2、bossPending.tier=2 / 计时 2.2s 递减）、不置 bossDefeated、屏障与大门保持关闭、图鉴收录 boss_shade`, d1.tier === 2 && d1.pending?.tier === 2 && d1.pending.total === 2.2 && d1.pending.timer > 0 && d1.pending.timer <= 2.2 && d1.bossDefeated === false && d1.barrierOpen === false && d1.gateOpen === false && d1.codex.includes('boss_shade') && !d1.codex.includes('boss_eclipse'), JSON.stringify({ tier: d1.tier, pending: d1.pending, defeated: d1.bossDefeated, barrier: d1.barrierOpen, codex: d1.codex }));
     check(`9.4 击败寂影的奖励与退场：旅者经验 +${Meta.XP.bossTier}、生命 +1（3 → 4）、toast 播报「第 1/3 位守护者…倒下了」与下一位「黯潮」、播放退场对话 boss_shade_outro 并进入对话阶段`, d1.xp === k1.before + Meta.XP.bossTier && d1.hp === 4 && d1.toast.includes('第 1/3 位守护者') && d1.toast.includes('寂影') && d1.toast.includes('黯潮') && d1.dialog === 'boss_shade_outro' && d1.phase === true && d1.barHidden === true, JSON.stringify({ xp: [k1.before, d1.xp], hp: d1.hp, dialog: d1.dialog, toast: d1.toast.slice(0, 44) }));
     // 对话期间守护者不登场（换场在对话结束后才继续）
     await page.waitForTimeout(260);
@@ -1864,6 +2026,8 @@ try {
       xp: 'abc',
       evo: 99,
       upgrades: { vitality: 99, dash: -3, breath: 'x' },
+      openingSeen: true,
+      openingSeenV2: true,
       shopOwned: ['souv_forest_pin', 'bogus_item', 42, 'deco_lantern', 'souv_forest_pin'],
       collection: { badges: 'x', enemies: 5, souvenirs: ['forest_memento_1', 'bogus_souvenir', 7, 'forest_memento_1'] },
       run: { active: true, levelId: 'volcano', coins: -50, hp: 99, checkpointIndex: 99, fruits: 500, time: -10, collected: [1, 'fruit_1', null], defeated: 'oops', crystals: 'x', feathers: 99, segments: ['forest_s1', 'volcano_s3', 'volcano_s99', 42], bossTier: 99, bossHp: 99999, bossDefeated: 0, chestOpened: 0, arenas: ['forest_a1', 'bad_id'] },
@@ -1919,13 +2083,14 @@ try {
     legacy.dialogSeen = ['forest_intro', 'meet_forest'];
     legacy.storySeen = false;
     legacy.openingSeen = false;
+    delete legacy.openingSeenV2;
     legacy.endingSeen = false;
     legacy.completed = false;
     legacy.collection.badges = ['first_clear'];
     await bootWithSave(page, legacy);
     await page.waitForTimeout(240);
     const legHome = await page.evaluate(() => ({ state: window.__DINO__.state, cineVisible: !document.getElementById('overlay-cinematic').classList.contains('hidden'), cine: window.__DINO__.debug.cinematic(), skipText: document.getElementById('btn-cinematic-skip')?.textContent.replace(/\s+/g, ' ').trim() || '', record: document.getElementById('home-record').innerText.replace(/\s+/g, ' ') }));
-    check('13.10 6.x 旧存档（未看剧情 + 四位伙伴 + 出战队伍）加载：不崩溃、首页记录含试炼 Lv.2；8.0 剧情回归 → 自动播放开场动画并提示「跳过动画 X」', legHome.state === 'menu' && legHome.record.includes('试炼 Lv.2') && legHome.record.includes('伙伴') === false && legHome.cine.active === true ? legHome.cineVisible && legHome.skipText.includes('X') : legHome.cineVisible && legHome.skipText.includes('X'), JSON.stringify({ cine: legHome.cineVisible, skip: legHome.skipText, record: legHome.record.slice(0, 80) }));
+    check('13.10 6.x 旧存档（未看剧情 + 四位伙伴 + 出战队伍 + 缺 openingSeenV2）加载：不崩溃、首页任务板含试炼 Lv.2 且无伙伴出战痕迹；9.0 自动重播一次开场动画并提示「跳过动画 X」', legHome.state === 'menu' && legHome.record.includes('试炼 Lv.2') && legHome.record.includes('当前目标') && legHome.record.includes('伙伴') === false && legHome.cine.active === true && legHome.cine.seenV2 === false && legHome.cineVisible && legHome.skipText.includes('X'), JSON.stringify({ cine: legHome.cineVisible, seenV2: legHome.cine.seenV2, skip: legHome.skipText, record: legHome.record.slice(0, 80) }));
     await page.keyboard.press('x');
     await page.waitForTimeout(260);
     await blur(page);
@@ -1936,6 +2101,7 @@ try {
     // 13.11 已在上一步验证旧存档点「开始冒险」会先弹故事简介；这里关闭故事简介（标记已读），改从「微光森林」关卡入口进入以验证试炼等级沿用
     await page.click('#btn-story-skip');
     await page.waitForSelector('#overlay-story', { state: 'hidden' });
+    await openLevelHandbook(page);
     await page.click('#btn-level-forest');
     await waitFn(page, () => window.__DINO__.state === 'playing', null, 3500);
     await blur(page);
@@ -1962,7 +2128,9 @@ try {
     await page.waitForTimeout(100);
     const legJump3 = await snap(page);
     const legJumpPeak = await page.evaluate(() => { clearInterval(window.__legJumpSampler); return { peak: window.__legJumpPeak, maxJumps: window.__DINO__.debug.snapshot().maxJumps }; });
-    check('13.13 旧存档也无法恢复三段跳 / 出战队伍：连续按跳最多二段跳（maxJumps=2、二段跳峰值恰好到 2 且从未到 3），运行时出战伙伴为空', legJump2.maxJumps === 2 && legJump2.player.jumpsUsed >= 1 && legJump2.player.jumpsUsed <= 2 && legJump3.maxJumps === 2 && legJump3.player.jumpsUsed >= 1 && legJump3.player.jumpsUsed <= 2 && legJumpPeak.peak === 2 && legJumpPeak.maxJumps === 2 && legJump3.companions.length === 0, JSON.stringify({ j2: legJump2.player.jumpsUsed, j3: legJump3.player.jumpsUsed, peak: legJumpPeak.peak, maxJumps: legJumpPeak.maxJumps }));
+    // 9.0 稳定化：第 3 次按下时可能仍在空中（已用满 2 段跳，被正确拒绝）并在 100ms 快照前落地（jumpsUsed 归 0），
+    // 也可能已落地而成为新一轮第 1 跳——两者都合法。真正的不变量是：峰值恰好到过 2、从未到过 3、任何时刻 jumpsUsed ≤ 2、maxJumps === 2。
+    check('13.13 旧存档也无法恢复三段跳 / 出战队伍：连续按跳最多二段跳（maxJumps=2、二段跳峰值恰好到 2 且从未到 3），运行时出战伙伴为空', legJump2.maxJumps === 2 && legJump2.player.jumpsUsed <= 2 && legJump3.maxJumps === 2 && legJump3.player.jumpsUsed <= 2 && legJumpPeak.peak === 2 && legJumpPeak.maxJumps === 2 && legJump3.companions.length === 0, JSON.stringify({ j2: legJump2.player.jumpsUsed, j3: legJump3.player.jumpsUsed, peak: legJumpPeak.peak, maxJumps: legJumpPeak.maxJumps }));
     await waitFn(page, () => window.__DINO__.debug.snapshot().player.onGround, null, 1800).catch(() => {});
     await page.click('#btn-pause');
     await waitFn(page, () => window.__DINO__.state === 'paused', null, 1200);
@@ -1981,8 +2149,14 @@ try {
     delete old.party;
     old.storySeen = true;
     old.openingSeen = true;
+    delete old.openingSeenV2;
     old.collect = undefined;
     await bootWithSave(page, old);
+    await page.waitForTimeout(220);
+    const oldCine = await page.evaluate(() => ({ visible: !document.getElementById('overlay-cinematic').classList.contains('hidden'), active: window.__DINO__.debug.cinematic().active, seenV2: window.__DINO__.debug.cinematic().seenV2 }));
+    check('13.14b 早期存档缺少 openingSeenV2：首次进入 9.0 自动重播一次开场动画（之后不再打扰）', oldCine.visible && oldCine.active === true && oldCine.seenV2 === false, JSON.stringify(oldCine));
+    await page.keyboard.press('x');
+    await page.waitForTimeout(280);
     const so = await snap(page);
     const soHome = await page.evaluate(() => ({ level: document.getElementById('menu-level').textContent, xp: document.getElementById('menu-xp').textContent, record: document.getElementById('home-record').innerText.replace(/\s+/g, ' ') }));
     check('13.14 早期存档缺少 8.0 字段：安全补全为 xp=0 / shopOwned=[] / 纪念品 0 件 / 旅者 Lv.1（0 / 60），首页无报错', so.xp === 0 && so.shopOwned.length === 0 && so.souvenirsOwned.length === 0 && so.profile.level === 1 && soHome.level === 'Lv.1' && soHome.xp === '0 / 60' && soHome.record.includes('冒险日志'), JSON.stringify({ level: soHome.level, xp: soHome.xp }));

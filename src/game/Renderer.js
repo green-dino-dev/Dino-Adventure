@@ -326,9 +326,13 @@ export class Renderer {
       else drawMover(ctx, mover, time);
     }
 
-    // 5) 敌人
+    // 5) 敌人（9.0：只绘制镜头附近的敌人；未激活路段的敌人以沉睡姿态提前站在场景中）
+    const cullL = cam.x - 140;
+    const cullR = cam.x + VIEW.width + 140;
     for (const enemy of level.enemies) {
-      if (enemy.alive) enemy.draw(ctx, time);
+      if (!enemy.alive) continue;
+      if (enemy.x + (enemy.w || 0) < cullL || enemy.x > cullR) continue;
+      enemy.draw(ctx, time);
     }
 
     // 6) 冲刺残影
@@ -374,6 +378,9 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
+
+    // 6d) 9.0：终章下一位守护者登场的「归寂法阵」预警——法阵先在地面成形、收拢，之后守护者才应召降临
+    if (g.bossPending) this._drawBossSummon(ctx, g.bossPending, time);
 
     // 7) 主角
     if (g.dino) this._drawPlayer(ctx, level, time);
@@ -457,6 +464,84 @@ export class Renderer {
       ctx.fillStyle = glow;
       ctx.fillRect(0, 280, VIEW.width, 260);
     }
+  }
+
+  /** 9.0：终章守护者降临前的归寂法阵预警（世界坐标，位于守护者落点）。 */
+  _drawBossSummon(ctx, pending, time) {
+    const cx = 4382;
+    const gy = WORLD.groundY;
+    const total = pending.total || 2.2;
+    const left = Math.max(0, pending.timer);
+    const p = Math.max(0, Math.min(1, 1 - left / total));
+    const pulse = 0.5 + 0.5 * Math.sin(time * 9);
+    // 地面辉光
+    ctx.save();
+    const glow = ctx.createRadialGradient(cx, gy - 36, 6, cx, gy - 36, 130);
+    glow.addColorStop(0, `rgba(201,160,255,${(0.34 + p * 0.26).toFixed(3)})`);
+    glow.addColorStop(0.55, `rgba(138,99,214,${(0.16 + p * 0.12).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(90,58,140,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - 140, gy - 176, 280, 190);
+    // 上升光柱（随收拢变亮变窄）
+    const beamW = 78 - p * 34;
+    const beam = ctx.createLinearGradient(0, gy - 170, 0, gy);
+    beam.addColorStop(0, 'rgba(201,160,255,0)');
+    beam.addColorStop(0.7, `rgba(201,160,255,${(0.1 + p * 0.22).toFixed(3)})`);
+    beam.addColorStop(1, `rgba(232,214,255,${(0.2 + p * 0.3).toFixed(3)})`);
+    ctx.fillStyle = beam;
+    ctx.fillRect(cx - beamW / 2, gy - 170, beamW, 170);
+    // 法阵：两圈椭圆（外圈随进度向内收拢，内圈反向旋转刻度）
+    ctx.strokeStyle = `rgba(226,208,255,${(0.55 + pulse * 0.3).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    const outer = 104 - p * 26 + pulse * 3;
+    ctx.beginPath();
+    ctx.ellipse(cx, gy - 4, outer, outer * 0.22, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(201,160,255,${(0.45 + p * 0.35).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, gy - 4, 68 - p * 20, (68 - p * 20) * 0.22, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // 法阵上的旋转符文点
+    const spin = time * (3.2 + p * 4);
+    ctx.fillStyle = '#f3e8ff';
+    for (let i = 0; i < 8; i += 1) {
+      const a = spin + (i * Math.PI) / 4;
+      const rx = 104 - p * 26;
+      const px = cx + Math.cos(a) * rx;
+      const py = gy - 4 + Math.sin(a) * rx * 0.22;
+      const s = i % 2 === 0 ? 3 : 2;
+      ctx.globalAlpha = 0.55 + 0.4 * Math.sin(time * 7 + i);
+      ctx.fillRect(Math.round(px - s / 2), Math.round(py - s / 2), s, s);
+    }
+    ctx.globalAlpha = 1;
+    // 向法阵中心汇聚的光点
+    for (let i = 0; i < 10; i += 1) {
+      const a = time * 2.1 + i * 0.63;
+      const r = 86 - ((time * 46 + i * 17) % 86);
+      const px = cx + Math.cos(a) * r;
+      const py = gy - 70 + Math.sin(a) * r * 0.55;
+      ctx.fillStyle = i % 2 === 0 ? '#e8d6ff' : '#ffd166';
+      ctx.globalAlpha = 0.35 + 0.45 * (1 - r / 86);
+      ctx.fillRect(Math.round(px), Math.round(py), 3, 3);
+    }
+    // 警示标签：法阵上方
+    ctx.globalAlpha = 1;
+    const label = `归寂法阵 · 守护者即将降临 ${(left).toFixed(1)}s`;
+    ctx.font = 'bold 15px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(label).width + 26;
+    const lx = cx - tw / 2;
+    const ly = gy - 198;
+    ctx.fillStyle = 'rgba(24, 14, 40, 0.72)';
+    ctx.fillRect(Math.round(lx), Math.round(ly), Math.round(tw), 26);
+    ctx.strokeStyle = `rgba(201,160,255,${(0.6 + pulse * 0.35).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(Math.round(lx) + 0.5, Math.round(ly) + 0.5, Math.round(tw) - 1, 25);
+    ctx.fillStyle = '#f3e8ff';
+    ctx.fillText(label, cx, ly + 14);
+    ctx.restore();
   }
 
   _surfaceBelow(level, footX, footY) {
