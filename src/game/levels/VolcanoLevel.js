@@ -752,7 +752,7 @@ export function drawVolcanoTerrain(ctx, level, time) {
   for (const solid of level.solids) {
     if (solid.kind === 'ground') drawGroundSegment(ctx, solid, time);
   }
-  for (const plat of level.platforms) drawPlatform(ctx, plat);
+  for (const plat of level.platforms) { if (!plat.camp) drawPlatform(ctx, plat); }
   for (const hazard of level.hazards) {
     if (hazard.kind === 'lava') continue;
     drawLavaSpike(ctx, hazard, time);

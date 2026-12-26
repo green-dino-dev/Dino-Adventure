@@ -13,10 +13,10 @@
     <meta name="format-detection" content="telephone=no" />
     <meta
       name="description"
-      content="Dino Adventure 7.0 纯战斗版 —— 无剧情、无伙伴，专注战斗：五关递进难度、遭遇战波次与精英、三阶段终章 Boss、统一的数值与 buff 上限管理。"
+      content="Dino Adventure 8.0 归途 —— 五关 52 段不封锁的连续旅途、伙伴营地、15 件纪念品与纪念商店、旅者经验等级、终章三位守护者连战、终章新怪与归寂尖刺；剧情可随时按 X 跳过。"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Dino Adventure · 纯战斗版</title>
+    <title>Dino Adventure · 归途</title>
   </head>
   <body>
     <div id="viewport">
@@ -27,17 +27,18 @@
         <!-- ============================== 首页 ============================== -->
         <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
           <div class="menu-panel">
-            <div class="version-chip"><span class="chip-dot"></span>7.0 · 纯战斗版</div>
+            <div class="version-chip"><span class="chip-dot"></span>8.0 · 归途</div>
             <h1 class="logo" aria-label="Dino Adventure">
               <span class="logo-line logo-dino">DINO</span>
               <span class="logo-line logo-adventure">ADVENTURE</span>
             </h1>
-            <p class="logo-cn">小恐龙的大冒险 · 纯战斗版</p>
-            <p class="logo-tagline">COMBAT ONLY — A Tiny Dinosaur, A Big Adventure.</p>
+            <p class="logo-cn">小恐龙的大冒险 · 归途</p>
+            <p class="logo-tagline">THE WAY HOME — A Tiny Dinosaur, A Big Adventure.</p>
 
             <div class="menu-profile" aria-label="成长信息">
               <span class="profile-chip" title="金币钱包：通关与收集获得，用于进化和升级"><span class="icon icon-coin"></span><b id="menu-wallet">0</b><span>金币</span></span>
               <span class="profile-chip" title="恐龙进化阶段"><i class="profile-dot" id="menu-evo-dot"></i><b id="menu-evo-name">幼龙豆豆</b><em id="menu-evo-lv">Lv.1</em></span>
+              <span class="profile-chip profile-level" id="menu-profile-chip" title="旅者等级：击败敌人、肃清路段、收藏纪念品与通关都会获得经验"><i class="profile-dot profile-dot-level" id="menu-level-dot"></i><b id="menu-level">Lv.1</b><span id="menu-title">初行旅者</span><em id="menu-xp">0 / 60</em></span>
             </div>
 
             <nav class="menu-buttons" aria-label="主菜单按钮">
@@ -81,6 +82,8 @@
                 <button id="btn-map" class="btn btn-ghost btn-nav" type="button">世界地图</button>
                 <button id="btn-evo" class="btn btn-ghost btn-nav" type="button">进化</button>
                 <button id="btn-codex" class="btn btn-ghost btn-nav" type="button">收藏</button>
+                <button id="btn-hall" class="btn btn-ghost btn-nav" type="button">纪念堂</button>
+                <button id="btn-shop" class="btn btn-ghost btn-nav btn-nav-shop" type="button">纪念商店</button>
                 <button id="btn-help" class="btn btn-ghost btn-nav" type="button">说明</button>
                 <button id="btn-settings" class="btn btn-ghost btn-nav" type="button">设置</button>
               </div>
@@ -106,11 +109,18 @@
               <span class="hud-divider"></span>
               <div class="hud-metric hud-time" title="本次冒险用时"><span class="icon icon-clock"></span><span id="hud-time">00:00</span></div>
             </div>
+            <div id="hud-journey" class="hud-journey" aria-label="旅者等级与纪念品收藏">
+              <span class="hud-level" id="hud-level" title="旅者等级与经验"><b id="hud-level-badge">Lv.1</b><span id="hud-level-text">初行旅者</span><i class="hud-xp-track"><b id="hud-xp-fill" class="hud-xp-fill"></b></i></span>
+              <span class="hud-journey-sep" aria-hidden="true">·</span>
+              <span class="hud-souvenir" id="hud-souvenir" title="纪念品收藏（全部 15 件，已收录永久保存）"><span class="souv-ico" aria-hidden="true">✦</span><span id="hud-souvenir-count">0/15</span></span>
+            </div>
 
             <div id="hud-center" class="hud-center">
               <div class="zone-chip"><span class="zone-dot"></span><span id="hud-zone-level" class="zone-level"></span><span id="hud-zone-name">阳光森林</span></div>
               <div id="hud-trial" class="trial-chip hidden" aria-label="试炼难度"><span class="trial-ico" aria-hidden="true">✦</span><span id="hud-trial-text">试炼 Lv.1</span></div>
               <div id="hud-arena" class="arena-chip hidden" aria-live="polite" aria-label="遭遇战进度"><span class="arena-ico" aria-hidden="true">⚔</span><span id="hud-arena-text">遭遇战 1/2</span></div>
+              <div id="hud-segment" class="segment-chip hidden" aria-live="polite" aria-label="当前路段"><span class="segment-ico" aria-hidden="true">▸</span><span id="hud-segment-text">路段 1/10 · 林缘小径</span></div>
+              <div id="hud-camp" class="camp-chip hidden" aria-live="polite" aria-label="营地提示"><span class="camp-ico" aria-hidden="true">⌂</span><span id="hud-camp-text">营地 · 按 E 与伙伴交谈</span></div>
               <div id="boss-bar" class="boss-bar hidden" aria-label="首领生命值">
                 <div class="boss-name"><span id="boss-name">遗迹守卫 · 苔藓巨像</span><span id="boss-hp-text">18 / 18</span></div>
                 <div class="boss-track"><div id="boss-fill" class="boss-fill"></div></div>
@@ -144,7 +154,8 @@
             </div>
           </div>
 
-          <div class="hud-tip">← → 移动 · 空格 跳跃 / 二段跳 / 滑翔 · Shift 冲刺 · J 尾击 · K 吐息 · L 护盾</div>
+          <button id="btn-camp-talk" class="camp-talk-btn hidden" type="button" aria-label="与营地伙伴交谈"><span class="camp-talk-key">E</span><span id="btn-camp-talk-text">与伙伴交谈</span></button>
+          <div class="hud-tip">← → 移动 · 空格 跳跃 / 二段跳 / 滑翔 · Shift 冲刺 · J 尾击 · K 吐息 · L 护盾 · E 交谈 · X 跳过剧情</div>
         </section>
 
         <!-- ============================== 区域横幅 ============================== -->
@@ -173,7 +184,7 @@
               <p id="dialog-text" class="dialog-text"></p>
               <div class="dialog-foot">
                 <span id="dialog-next" class="dialog-next">继续 ▸</span>
-                <button id="dialog-skip" class="dialog-skip" type="button" aria-label="跳过本段对话">跳过本段 ▸▸</button>
+                <button id="dialog-skip" class="dialog-skip" type="button" aria-label="跳过本段剧情（键盘 X）" title="跳过剧情：键盘 X / 点击此按钮">跳过剧情 <kbd>X</kbd> ▸▸</button>
               </div>
             </div>
           </div>
@@ -197,9 +208,9 @@
         <div id="overlay-cinematic" class="overlay overlay-cinematic hidden" role="dialog" aria-modal="true" aria-label="开场动画">
           <div class="cinematic-bar">
             <span class="cinematic-tag">OPENING · PRIMORDIA 初生纪元</span>
-            <button id="btn-cinematic-skip" class="btn btn-ghost cinematic-skip" type="button">跳过动画 ▸</button>
+            <button id="btn-cinematic-skip" class="btn btn-ghost cinematic-skip" type="button">跳过动画 <kbd>X</kbd> ▸</button>
           </div>
-          <p class="cinematic-hint">点击画面任意处 / 按空格或 Esc 也可以跳过</p>
+          <p class="cinematic-hint">按 <kbd>X</kbd> 跳过动画 · 点击画面任意处 / 空格 / Esc 也可以跳过</p>
         </div>
 
         <!-- ============================== 故事简介（开场 / 重播） ============================== -->
@@ -300,6 +311,9 @@
               <button class="adv-tab" data-tab="levels" type="button" role="tab" aria-selected="false">关卡选择</button>
               <button class="adv-tab" data-tab="evo" type="button" role="tab" aria-selected="false">进化</button>
               <button class="adv-tab" data-tab="codex" type="button" role="tab" aria-selected="false">收藏</button>
+              <button class="adv-tab" data-tab="story" type="button" role="tab" aria-selected="false">故事</button>
+              <button class="adv-tab" data-tab="hall" type="button" role="tab" aria-selected="false">纪念堂</button>
+              <button class="adv-tab" data-tab="shop" type="button" role="tab" aria-selected="false">商店</button>
             </div>
             <div id="adv-body" class="adv-body"></div>
           </div>
@@ -335,9 +349,24 @@
                 <div class="help-desc">近距离横扫并带出冲击波，击败巡逻的史莱姆与蝙蝠，还能打落金币。</div>
               </div>
               <div class="help-item">
-                <div class="help-keys"><span class="key">⚔</span></div>
-                <div class="help-label">遭遇战 · 精英</div>
-                <div class="help-desc">走进遭遇战区域会被临时封锁，击败全部波次才能继续前进；最后一波有金色「精英」敌人（更硬、更快、掉落更多）。每突破一场遭遇战回复 1 点生命并获得金币。</div>
+                <div class="help-keys"><span class="key">▸</span></div>
+                <div class="help-label">路段推进 · 精英</div>
+                <div class="help-desc">每关被分成 10~12 个路段，一路向前走就会依次遇到越来越强的敌人（★ → ★★★★★），不会封锁走位；清空一个路段即可获得金币与经验。带金色光晕与「精英！」提示的敌人更硬、更快、掉落更多。</div>
+              </div>
+              <div class="help-item">
+                <div class="help-keys"><span class="key">E</span><span class="key-or">/</span><span class="key">交谈按钮</span></div>
+                <div class="help-label">伙伴营地</div>
+                <div class="help-desc">每关都有一座没有敌人与机关的安全营地，伙伴在营地里等你：跳上营地平台，靠近伙伴按 E 即可交谈——第一次是正式相遇（+经验），之后可以随时回来打招呼。</div>
+              </div>
+              <div class="help-item">
+                <div class="help-keys"><span class="key">X</span><span class="key-or">/</span><span class="key">跳过按钮</span></div>
+                <div class="help-label">跳过剧情</div>
+                <div class="help-desc">剧情、伙伴与守护者对话会冻结战斗并保证安全；想快速回到战斗时，按 X（手机点字幕条右下角的「跳过剧情 X」）即可跳过当前与排队的剧情对话、立刻恢复战斗。</div>
+              </div>
+              <div class="help-item">
+                <div class="help-keys"><span class="key">✦</span><span class="key-or">→</span><span class="key">纪念商店</span></div>
+                <div class="help-label">纪念品 · 商店 · 旅者经验</div>
+                <div class="help-desc">每关藏有 3 件纪念品（共 15 件），靠近即可收录进冒险手册的「纪念堂」；金币可在「纪念商店」购买纪念品、奖品与营地装饰（只做收藏，不卖数值）。击败敌人、肃清路段、收集纪念品与通关都会累积旅者经验，提升旅者等级与称号。</div>
               </div>
               <div class="help-item">
                 <div class="help-keys"><span class="key">K</span></div>
@@ -371,7 +400,9 @@
               <span>苍穹之境：跳上浮空岛，走进上升气流会被托着往上飞（可摘到高处的风之羽）；移动云台会带着你一起走；风灵蓄力后射出风刃，雷云蓄力后落雷会先在地面出现预警圈，走开就能躲过；掉下云海裂谷会扣 1 点生命并回到检查点</span>
               <span>苍穹巨鹏：俯冲（跳起躲开地面冲击）、羽刃（风刃扇形）、飓风冲锋（跳过或上高台）、雷击（离开预警圈）、旋风（远离旋转气柱），趁它硬直用尾击与火球反击</span>
               <span>生命源境：残响之灵蓄力后会射出追踪残响弹；枯寂 · THE WITHERING 会归寂坠击（跳上高台躲开冲击）、归寂回响（扇形弹幕）、归寂横扫（跳过，等它撞墙硬直）与侵蚀领域（快速离开紫色预警圈），二阶段招式更快更密</span>
-              <span>遭遇战：每一关有 2~3 场遭遇战，踏入封锁线后要打完全部波次才能继续；最后一波带金色「精英」，每突破一场回复 1 点生命并奖励金币</span>
+              <span>路段与营地：每关 10~12 段（终章 12 段），路段越深威胁越高（敌人生命最高 ×1.16，仍受总倍率与单怪上限约束）；营地平台周围 220 像素内没有任何敌人、冰锥或机关，可以放心和伙伴聊天</span>
+              <span>生命源境新增：蚀魂幽火（左右游荡的紫色鬼火，远程吐息，受击会被击退）、源核哨兵（固定炮台，蓄力后发射源核弹，蓄力时打它会打断），以及 8 处定时升降的「归寂尖刺」（亮起红光时别踩）</span>
+              <span>终章三位守护者：不再是一个 Boss 的三阶段——回响守卫 · 寂影（坠击 / 回响弹 / 横扫）→ 枯蚀使徒 · 黯潮（追加侵蚀领域，弹幕更密）→ 枯寂 · WITHERING（全招式提速，最后一位守护者）依次登场，每位都是独立满血，击败前两位会回复 1 点生命并奖励经验，三位生命合计封顶 270</span>
               <span>试炼难度：每一关第一次挑战是标准难度；通关一次后再次挑战会自动进入「试炼 Lv.1」，每再通关一次 +1（最高 Lv.5）——每级敌人生命 +15%，与关卡曲线（逐关 +15%）相乘后总倍率封顶 3.0 倍，通关金币奖励同步增加（试炼 Lv.1 起奖励 +30%）</span>
               <span>爽快战斗：连续命中会累计「连击」（2.4 秒内不断档），连击达到 5 / 10 / 20 / 35 会有赞美飘字与轻微震屏；尾击与冲撞命中会返还少量冷却，击破敌人有顿帧与冲击波，守护者露出「破绽！」时正是输出良机</span>
               <span>手机适配：横屏后自动显示触控按钮（小屏手机会自动放大按键），支持多指同时移动 + 跳跃；点 HUD「全屏」或竖屏提示里的「全屏并尝试横屏」可进入全屏并尝试锁定横屏</span>
@@ -410,7 +441,7 @@
               <button id="btn-settings-done" class="btn btn-primary" type="button">完成</button>
               <button id="btn-reset-save" class="btn btn-danger-ghost" type="button">重置全部存档</button>
             </div>
-            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、最佳纪录、进行中的冒险、已收录的敌人图鉴与徽章。当前版本 7.0 · 纯战斗版。</p>
+            <p class="settings-hint">音量与静音设置会自动保存。重置存档会清空累计金币、旅者等级与经验、纪念品收藏、已购纪念品、最佳纪录、进行中的冒险、已收录的敌人图鉴与徽章。当前版本 8.0 · 归途。</p>
           </div>
         </div>
 
@@ -419,7 +450,7 @@
           <div class="panel panel-confirm">
             <div class="panel-kicker">RESET SAVE</div>
             <h2 id="confirm-title">重置全部存档？</h2>
-            <p class="panel-desc">累计金币、最佳纪录、进行中的冒险和音量设置都会被清空，此操作无法撤销。</p>
+            <p class="panel-desc">累计金币、旅者等级与经验、纪念品收藏、已购纪念品、最佳纪录、进行中的冒险和音量设置都会被清空，此操作无法撤销。</p>
             <div class="panel-actions panel-actions-row">
               <button class="btn btn-ghost" data-close="confirm" type="button">取消</button>
               <button id="btn-confirm-reset" class="btn btn-danger" type="button">确认重置</button>

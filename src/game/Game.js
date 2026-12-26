@@ -53,19 +53,64 @@ import { CINEMATIC_DURATION } from './Cinematic.js';
 import { getArenas } from './CombatWaves.js';
 import {
   ARENA,
+  ARENA_LOCKS,
+  CAMP_TALK_RANGE,
   COMBAT_ONLY,
   ELITE,
+  FINAL_BOSSES,
+  FINAL_BOSS_COUNT,
+  LEVEL_HP_MUL,
   MAX_BOSS_HP,
+  MAX_BOSS_TOTAL_HP,
   MAX_ELITE_HP,
   MAX_JUMPS,
   MAX_MOB_HP,
+  MAX_SEGMENT_MUL,
+  MAX_SEGMENT_TIER,
   MAX_TOTAL_HP_MUL,
+  MAX_TRIAL_TIER,
+  PARTNER_CAMP_ONLY,
   PLAYER_CAP,
+  SEGMENT,
+  SEGMENT_HP_STEP,
+  STORY_ENABLED,
+  TRIAL_HP_STEP,
   arenaClearCoins,
   checkBalanceInvariants,
   enemyHpMul,
+  finalBossDef,
+  finalBossHp,
+  levelHpMul,
   scaleEnemyHp,
+  segmentClearCoins,
+  segmentClearXp,
+  segmentHpMul,
+  segmentMul,
 } from './Balance.js';
+import {
+  CAMP_SAFE_RADIUS,
+  GENESIS_SPIKES,
+  SOUVENIRS,
+  applyLevelTweaks,
+  getCamp,
+  getSegments,
+  getSouvenirs,
+  segmentIndexAt,
+  spikePhase,
+} from './Journey.js';
+import {
+  MAX_PROFILE_LEVEL,
+  SHOP_ITEMS,
+  XP,
+  addShopPurchaseBadges,
+  addXp,
+  buyShopItem as shopBuyItem,
+  getShopItem,
+  ownedShopItems,
+  profileInfo,
+  shopSummary,
+  xpForLevel,
+} from './Meta.js';
 
 const RESULT_COLORS = ['#ff7c93', '#ffd44f', '#63cf5c', '#7fd6ff', '#ff9f5c', '#c9a0ff', '#ffffff'];
 const HIT_COLORS = ['#fff3b0', '#ffd34d', '#ffffff', '#ffe27a'];
@@ -179,9 +224,20 @@ export class Game {
     this.combo = { count: 0, timer: 0, best: 0 };
     this.trialTier = 0;
     this.enemyHpMul = 1;
-    // 7.0 纯战斗：遭遇战（CombatWaves）运行时状态
+    // 7.0 遭遇战（8.0 已停用，仅保留状态字段供旧调试接口读取）
     this.arenas = [];
     this.clearedArenaIds = new Set();
+    // 8.0 路段 / 伙伴营地 / 纪念品 / 归寂尖刺 / 终章三守护者连战
+    this.segments = [];
+    this.runSegments = new Set();
+    this.clearedSegments = new Set();
+    this.camp = null;
+    this.nearCamp = false;
+    this.souvenirs = [];
+    this.spikes = [];
+    this.bossTier = 1;
+    this.bossPending = null;
+    this.xpGained = 0;
 
     this.dyingTimer = 0;
     this.victoryTimer = 0;
@@ -209,8 +265,19 @@ export class Game {
       if (this.input.consumePressed('pause')) {
         this.pause();
       } else {
-        // 5.0 心声回响：对话非阻塞地叠加在冒险中；按 E（或点击对话框）可立即推进当前台词
-        if (this.dialog.active && this.input.consumePressed('dialog')) this.advanceDialog();
+        // 8.0：E 推进对话；在伙伴营地且正在播放区域见闻/瞬时台词时，第一下 E 直接与伙伴交谈
+        if (this.input.consumePressed('dialog')) {
+          const atCamp = Boolean(this.camp && this.camp.near);
+          const filler = this._isFillerDialogue(this.dialog.active);
+          if (this.dialog.active && !(atCamp && filler)) {
+            this.advanceDialog();
+          } else {
+            if (filler) this._dismissActiveFiller();
+            this.talkToPartner();
+          }
+        }
+        // 8.0：X 跳过当前及排队中的全部剧情对话
+        if (this.input.consumePressed('skip')) this.skipStory();
         this._updateDialog(dt);
         if (this.hitStop > 0) {
           // 命中顿帧：短暂放慢世界时间，但不吞掉任何输入（输入仍在 updatePlaying 中处理）
@@ -224,8 +291,13 @@ export class Game {
       if (this.input.consumePressed('pause')) this.resume();
     } else if (this.state === 'menu') {
       if (this.cinematic && this.cinematic.active) {
-        this.cinematic.time += dt;
-        if (this.cinematic.time >= this.cinematic.duration) this.finishCinematic();
+        // 8.0：开场动画可按 X / Esc 跳过
+        if (this.input.consumePressed('skip') || this.input.consumePressed('pause')) {
+          this.skipCinematic();
+        } else {
+          this.cinematic.time += dt;
+          if (this.cinematic.time >= this.cinematic.duration) this.finishCinematic();
+        }
       } else {
         this.menuTime += dt;
       }
@@ -311,7 +383,13 @@ export class Game {
    * 伙伴在通关对应世界后加入队伍：森林→苔苔、冰洞→霜霜、火山→焰焰、天空→云云。
    */
   _syncCompanions() {
-    // 7.0 纯战斗：伙伴系统关闭；顺带清理 6.x 旧存档里残留的伙伴 / 出战 / 对话收录字段
+    // 8.0：伙伴只驻守关卡里的「伙伴营地」，不参战、不助力、不三段跳；已拥有伙伴与对话收录保持原样
+    if (PARTNER_CAMP_ONLY) {
+      if (!Array.isArray(this.save.companions)) this.save.companions = [];
+      if (!Array.isArray(this.save.dialogSeen)) this.save.dialogSeen = [];
+      this.save.party = [];
+      return [];
+    }
     if (COMBAT_ONLY) {
       this.save.party = [];
       this.save.companions = [];
@@ -386,13 +464,16 @@ export class Game {
     this._refreshMods();
     // 6.0：已通关的关卡再次挑战时自动进入「试炼」难度（每通关一次试炼等级 +1）
     const tier = getTrialTier(this.save, def.id);
-    const baseBossHp = def.hasBoss ? (def.bossHp || BOSS.maxHp) : 0;
+    const baseBossHp = def.hasBoss ? (def.id === 'genesis' ? finalBossDef(1).baseHp : def.bossHp || BOSS.maxHp) : 0;
     const hpMul = enemyHpMul(def.id, tier);
     const freshRun = {
       active: true,
       levelId: def.id,
       guests: [],
       arenas: [],
+      segments: [],
+      segmentsDone: [],
+      bossTier: 1,
       checkpointIndex: 0,
       coins: 0,
       fruits: 0,
@@ -426,6 +507,8 @@ export class Game {
     this.level = def.createState();
     this.level.regions = def.regions;
     this.level.getRegionIndex = def.getRegionIndex;
+    // 8.0：关卡微调（为伙伴营地让出安全区、修正个别敌人 / 机关位置）
+    applyLevelTweaks(this.level, def.id);
     this.worldWidth = def.worldWidth;
     this.camera.bounds = { width: def.worldWidth, height: WORLD.height };
 
@@ -443,7 +526,13 @@ export class Game {
     this.trialTier = getTrialTier(this.save, def.id);
     // 7.0：敌人生命倍率统一走 Balance（关卡曲线 × 试炼），总倍率上限 3.0、Boss 上限 120
     this.enemyHpMul = enemyHpMul(def.id, this.trialTier);
-    const bossMaxHp = def.hasBoss ? scaleEnemyHp(def.bossHp || BOSS.maxHp, this.enemyHpMul, { boss: true }) : 0;
+    // 8.0：终章三位守护者连战——bossTier 记录当前第几位（1 寂影 → 2 黯潮 → 3 枯寂）
+    this.bossTier = def.id === 'genesis' ? clamp(Math.round(Number(run.bossTier) || 1), 1, FINAL_BOSS_COUNT) : 1;
+    const bossMaxHp = !def.hasBoss
+      ? 0
+      : def.id === 'genesis'
+        ? finalBossHp(this.bossTier, this.enemyHpMul)
+        : scaleEnemyHp(def.bossHp || BOSS.maxHp, this.enemyHpMul, { boss: true });
     this.bossHpCache = def.hasBoss
       ? this.bossDefeated
         ? 0
@@ -483,7 +572,11 @@ export class Game {
       })
       .map((d) => {
         const scaled = d.type === 'boss'
-          ? { ...d, hp: bossMaxHp }
+          ? {
+              ...d,
+              hp: bossMaxHp,
+              ...(def.id === 'genesis' ? { eonTier: this.bossTier, baseHp: finalBossDef(this.bossTier).baseHp } : {}),
+            }
           : { ...d, hp: scaleEnemyHp(d.hp, this.enemyHpMul) };
         return new Enemy(scaled, { bossHp: d.id === 'boss' ? this.bossHpCache : undefined });
       });
@@ -532,8 +625,14 @@ export class Game {
     this.encounter = null;
     this.combo = { count: 0, timer: 0, best: 0 };
     this.maxJumps = MAX_JUMPS;
-    // 7.0 遭遇战：恢复已突破的场次（检查点越过封锁线也视为已突破）
-    this._initArenas(def.id, run);
+    this.bossPending = null;
+    this.xpGained = 0;
+    // 7.0 遭遇战停用（ARENA_LOCKS=false）：8.0 改用路段推进 + 伙伴营地 + 纪念品 + 归寂尖刺
+    this.arenas = [];
+    this.clearedArenaIds = new Set();
+    this.runSegments = new Set();
+    this.clearedSegments = new Set();
+    this._initJourney(def.id, run);
     if (this.level.erosions) this.level.erosions = [];
     // Boss 阶段播报：从存档恢复时若已过半血则视为已播报，避免重复触发
     const bossAtStart = this.level.enemies.find((e) => e.id === 'boss');
@@ -557,7 +656,299 @@ export class Game {
     this.persist();
   }
 
-  // ================================================================== 7.0 遭遇战（CombatWaves）
+  // ================================================================== 8.0 归途：路段 / 营地 / 纪念品 / 尖刺
+
+  /**
+   * 初始化本关的 8.0 旅途内容：路段状态、伙伴营地（安全平台）、纪念品、归寂尖刺。
+   * 读档时已激活但尚未清空的路段会立即补出剩余敌人（已击败的按 defeatedIds 跳过）。
+   */
+  _initJourney(levelId, run) {
+    const saved = new Set(Array.isArray(run && run.segments) ? run.segments : []);
+    const done = new Set(Array.isArray(run && run.segmentsDone) ? run.segmentsDone : []);
+    this.segments = getSegments(levelId).map((s) => ({ ...s, activated: saved.has(s.id), cleared: done.has(s.id), spawned: false }));
+    this.runSegments = new Set(saved);
+    this.clearedSegments = new Set(done);
+    // 伙伴营地（安全平台：周围没有任何敌人与机关）
+    const campDef = getCamp(levelId);
+    if (campDef) {
+      this.camp = { ...campDef, met: false, near: false };
+      const deckId = `${campDef.id}_deck`;
+      if (!this.level.platforms.some((p) => p.id === deckId)) {
+        this.level.platforms.push({ id: deckId, x: campDef.x, y: campDef.y, w: campDef.w, h: 16, style: 'camp', camp: true });
+      }
+      this.camp.met = this._hasSeenDialogue(campDef.first) || (Array.isArray(this.save.companions) && this.save.companions.includes(campDef.partnerId));
+    } else {
+      this.camp = null;
+    }
+    this.nearCamp = false;
+    // 纪念品：只保留尚未收录的
+    const owned = new Set(Array.isArray(this.save.collection?.souvenirs) ? this.save.collection.souvenirs : []);
+    this.souvenirs = getSouvenirs(levelId).filter((s) => !owned.has(s.id)).map((s) => ({ ...s, taken: false }));
+    this.level.souvenirs = this.souvenirs;
+    // 归寂尖刺（仅终章）：按世界时间循环升降。注意：spec.up 是「升起时长（秒）」，运行期布尔状态另存为 raised，不能覆盖 up
+    this.spikes = levelId === 'genesis' ? GENESIS_SPIKES.map((s) => ({ ...s, raised: false, rise: 0 })) : [];
+    this.level.spikes = this.spikes;
+    // 出生点所在路段立即激活（检查点越过路段起点也算）
+    const startX = this.dino ? this.dino.centerX : 0;
+    for (const seg of this.segments) {
+      if (!seg.activated && seg.startX <= startX + 20) seg.activated = true;
+    }
+    for (const seg of this.segments) {
+      if (seg.activated && !seg.cleared) this._spawnJourneySegment(seg, true);
+      if (seg.activated) this.runSegments.add(seg.id);
+    }
+  }
+
+  /** 生成某个路段的敌人（不封锁走位；已击败或已存在的不重复生成）。 */
+  _spawnJourneySegment(seg, silent = false) {
+    if (!seg || seg.cleared) return;
+    seg.activated = true;
+    if (!this.runSegments.has(seg.id)) this.runSegments.add(seg.id);
+    const mul = segmentHpMul(this.levelId, this.trialTier || 0, seg.tier);
+    let spawned = 0;
+    seg.enemies.forEach((spec, idx) => {
+      const id = `${seg.id}_e${idx + 1}`;
+      if (this.defeatedIds.has(id)) return;
+      if (this.level.enemies.some((e) => e.id === id)) return;
+      const elite = Boolean(spec.elite);
+      const def = {
+        ...spec,
+        id,
+        segmentId: seg.id,
+        drop: Math.round((spec.drop ?? 1) * (elite ? ELITE.dropMul : 1)),
+        hp: scaleEnemyHp(spec.hp ?? 1, mul, { elite }),
+      };
+      const enemy = new Enemy(def);
+      enemy.elite = elite;
+      enemy.segmentId = seg.id;
+      this.level.enemies.push(enemy);
+      spawned += 1;
+      if (!silent) {
+        const ex = enemy.centerX;
+        const ey = enemy.centerY;
+        this.spawnBurst(ex, ey, elite ? 14 : 8, elite ? ['#ffd166', '#ffb347', '#fff3c4', '#c9a0ff'] : ['#d9c8ff', '#b79be8', '#ffffff'], elite ? 170 : 130, {
+          gravity: -30,
+          lifeMin: 0.2,
+          lifeMax: 0.5,
+          sizeMin: 2,
+          sizeMax: elite ? 6 : 4,
+          glow: true,
+        });
+        if (elite) this.addFloatingText(ex, ey - 26, '精英！', '#ffd166', 18);
+      }
+    });
+    seg.spawned = true;
+    return spawned;
+  }
+
+  /** 每帧推进：伙伴营地靠近判定、路段激活 / 肃清、归寂尖刺、纪念品拾取、终章下一任守护者登场。 */
+  _updateJourney(dt) {
+    const d = this.dino;
+    if (!d || !this.level) return;
+    // 伙伴营地靠近判定
+    if (this.camp) {
+      const onDeck = Math.abs(d.y + d.height - this.camp.y) <= 28;
+      const near = onDeck && Math.abs(d.centerX - this.camp.partnerX) <= CAMP_TALK_RANGE + 40;
+      this.camp.near = near;
+      this.nearCamp = near;
+    } else {
+      this.nearCamp = false;
+    }
+    // 路段推进：踏入新路段即激活并出现该段敌人（不封锁、不停步）
+    if (this.segments.length) {
+      const idx = segmentIndexAt(this.levelId, d.centerX);
+      for (const seg of this.segments) {
+        if (seg.cleared || seg.activated) continue;
+        if (seg.index <= idx) {
+          const wasActivated = seg.activated;
+          this._spawnJourneySegment(seg);
+          if (!wasActivated) {
+            this.ui?.toast(`路段 ${seg.index + 1}/${this.segments.length} · ${seg.name}（威胁 ${'★'.repeat(seg.tier)}）`, 'info', 1700);
+          }
+        }
+      }
+      for (const seg of this.segments) {
+        if (!seg.activated || seg.cleared) continue;
+        const alive = this.level.enemies.some((e) => e.alive && e.segmentId === seg.id);
+        if (alive) continue;
+        // 路段清空（不含营地等 0 敌人路段）：给金币与经验，不封锁、不强制停留
+        seg.cleared = true;
+        this.clearedSegments.add(seg.id);
+        if (seg.enemies.length > 0) {
+          const coins = segmentClearCoins(seg.tier);
+          this.coins += coins;
+          this.addFloatingText(d.centerX, d.y - 22, `路段肃清 +${coins} 金币`, '#ffe27a', 16);
+          this._gainXp(segmentClearXp(seg.tier), d.centerX, d.y - 40, true);
+          this.audio.coinPickup?.();
+        }
+      }
+    }
+    // 归寂尖刺：定时升降；升起时碰到扣 1 点生命（走位 / 跳跃 / 冲刺均可躲）
+    if (this.spikes.length) {
+      for (const sp of this.spikes) {
+        const f = spikePhase(sp, this.worldTime);
+        sp.raised = f.up;
+        sp.rise = f.rise;
+        if (f.up && f.rise > 0.55) {
+          const body = { x: d.x + 4, y: d.y + 4, w: d.width - 8, h: d.height - 6 };
+          const box = { x: sp.x + 2, y: GROUND_TOP - 30, w: sp.w - 4, h: 30 };
+          if (aabb(body, box)) this.damagePlayer(1, sp.x + sp.w / 2, 'spike');
+        }
+      }
+    }
+    // 纪念品：靠近即收录（永久保存到 save.collection.souvenirs）
+    for (const s of this.souvenirs) {
+      if (s.taken) continue;
+      if (Math.abs(d.centerX - s.x) <= 28 && Math.abs(d.y + d.height / 2 - s.y) <= 36) {
+        this._collectSouvenir(s);
+      }
+    }
+    // 终章：下一位守护者登场（换场 1.5 秒，给玩家喘息与整理站位的时机）
+    if (this.bossPending) {
+      this.bossPending.timer -= dt;
+      if (this.bossPending.timer <= 0 && this.state === 'playing' && !this.isDialoguePhase()) {
+        this._spawnNextFinalBoss();
+      }
+    }
+  }
+
+  _collectSouvenir(s) {
+    if (!s || s.taken) return false;
+    s.taken = true;
+    this.save.collection = this.save.collection || { badges: [], enemies: [], souvenirs: [] };
+    if (!Array.isArray(this.save.collection.souvenirs)) this.save.collection.souvenirs = [];
+    const isNew = !this.save.collection.souvenirs.includes(s.id);
+    if (isNew) this.save.collection.souvenirs.push(s.id);
+    this.addFloatingText(s.x, s.y - 14, `纪念品 · ${s.name}`, '#ffe27a', 18);
+    this.ui?.toast(`获得纪念品「${s.name}」——已收录进冒险手册的纪念堂！`, 'success', 2600);
+    this.spawnBurst(s.x, s.y, 16, ['#ffd166', '#fff3c4', '#ffffff', '#ffb347'], 180, {
+      gravity: 140,
+      lifeMin: 0.28,
+      lifeMax: 0.6,
+      sizeMin: 2,
+      sizeMax: 5,
+      glow: true,
+    });
+    if (isNew) {
+      this._gainXp(XP.souvenir, s.x, s.y - 34, true);
+      const total = this.save.collection.souvenirs.length;
+      if (total >= 8) this._awardBadge('souvenir_8');
+      if (total >= SOUVENIRS.length) this._awardBadge('souvenir_all');
+    }
+    this._syncRun();
+    this.persist();
+    return isNew;
+  }
+
+  /** 增加旅者经验；upToasts 控制是否弹等级提升提示。 */
+  _gainXp(amount, fx, fy, silent = false) {
+    const res = addXp(this.save, amount);
+    if (res.gain <= 0) return res;
+    this.xpGained = (this.xpGained || 0) + res.gain;
+    if (!silent && fx !== undefined && fy !== undefined) {
+      this.addFloatingText(fx, fy, `+${res.gain} 经验`, '#c9a0ff', 14);
+    }
+    if (res.leveledUp) {
+      this.audio.victory?.();
+      this.ui?.toast(`旅者等级提升！Lv.${res.level} · ${res.title}`, 'success', 2800);
+      if (this.dino) this.addFloatingText(this.dino.centerX, this.dino.y - 34, `Lv.${res.level} · ${res.title}`, '#ffe27a', 20);
+      this.spawnBurst(this.dino ? this.dino.centerX : 0, this.dino ? this.dino.centerY : 0, 22, ['#ffd166', '#c9a0ff', '#fff3c4', '#ffffff'], 220, {
+        gravity: -60,
+        lifeMin: 0.4,
+        lifeMax: 0.9,
+        sizeMin: 3,
+        sizeMax: 6,
+        glow: true,
+      });
+    }
+    return res;
+  }
+
+  /** 授予徽章（去重）。 */
+  _awardBadge(id) {
+    if (!id) return false;
+    this.save.collection = this.save.collection || { badges: [], enemies: [], souvenirs: [] };
+    if (!Array.isArray(this.save.collection.badges)) this.save.collection.badges = [];
+    if (this.save.collection.badges.includes(id)) return false;
+    this.save.collection.badges.push(id);
+    return true;
+  }
+
+  /** 区域见闻 / 瞬时台词：不阻塞、不占「剧情」优先级（营地按 E 时直接让位给伙伴对话）。 */
+  _isFillerDialogue(def) {
+    return Boolean(def && (def.transient || def.category === 'lore'));
+  }
+
+  /** 收起当前正在播放的见闻 / 瞬时台词（若有排队则接着播下一条）。 */
+  _dismissActiveFiller() {
+    const d = this.dialog;
+    if (!d || !this._isFillerDialogue(d.active)) return false;
+    d.active = null;
+    d.index = 0;
+    d.time = 0;
+    d.duration = 0;
+    if (d.queue.length) this._advanceDialogQueue();
+    else this.ui?.hideDialog?.();
+    return true;
+  }
+
+  /** 8.0：在伙伴营地与伙伴交谈（第一次是正式相遇，之后是闲聊，可重复）。 */
+  talkToPartner() {
+    const camp = this.camp;
+    if (!camp || this.state !== 'playing' || !this.dino) return false;
+    if (this.dialog && this.dialog.active) {
+      if (!this._isFillerDialogue(this.dialog.active)) return false;
+      this._dismissActiveFiller();
+    }
+    if (!camp.near) return false;
+    // 首次相遇以「营地是否已结识」为准：跳过相遇对话后再次按 E 进入闲聊，不重复同一段相遇
+    const firstTime = !camp.met && !this._hasSeenDialogue(camp.first);
+    const id = firstTime && getDialogue(camp.first) ? camp.first : camp.repeat;
+    if (!getDialogue(id)) return false;
+    let metNow = false;
+    if (!Array.isArray(this.save.companions)) this.save.companions = [];
+    if (!this.save.companions.includes(camp.partnerId)) {
+      this.save.companions.push(camp.partnerId);
+      metNow = true;
+    }
+    if (!camp.met) {
+      camp.met = true;
+      if (metNow) {
+        this._gainXp(XP.firstMeeting, camp.partnerX, camp.y - 70, false);
+        this.ui?.toast(`在营地遇见了${getCompanionDef(camp.partnerId)?.name || '伙伴'}！按 E 可以随时找 TA 聊天。`, 'success', 2400);
+      }
+    }
+    const def = getDialogue(id);
+    // 重复闲聊允许再次播放（onlyOnce: false）；首次相遇对话按已收录去重
+    const queued = firstTime ? this.queueDialog(def) : this.queueDialog({ ...def, onlyOnce: false });
+    this._prioritizeDialogue();
+    this.audio.click?.();
+    this._syncRun();
+    this.persist();
+    return queued || Boolean(this.dialog && this.dialog.active);
+  }
+
+  /**
+   * 8.0：跳过剧情（键盘 X / 触屏「跳过剧情」）。
+   * 结束当前对话，并清空队列里所有剧情 / 伙伴 / 守护者对话（保留区域见闻与瞬时台词），直接回到战斗。
+   */
+  skipStory() {
+    const d = this.dialog;
+    if (!d) return false;
+    const isStory = (q) => q && !q.transient && q.category !== 'lore';
+    d.queue = (d.queue || []).filter((q) => !isStory(q));
+    if (d.active && isStory(d.active)) {
+      this.skipActiveDialogue();
+      return true;
+    }
+    if (!d.active && d.queue.length) {
+      this._advanceDialogQueue();
+      return true;
+    }
+    return false;
+  }
+
+  // ================================================================== 7.0 遭遇战（CombatWaves，8.0 停用）
 
   _initArenas(levelId, run) {
     const saved = new Set(Array.isArray(run.arenas) ? run.arenas : []);
@@ -796,7 +1187,7 @@ export class Game {
 
   /** 6.0：当前生效同行助力的伙伴——终章为出战队伍；其他世界为本关相遇的同行伙伴（guest）。 */
   _aidList() {
-    if (COMBAT_ONLY) return [];
+    if (PARTNER_CAMP_ONLY || COMBAT_ONLY) return [];
     if (this.levelId === 'genesis') return this.activeCompanions || [];
     return this.guestCompanions || [];
   }
@@ -806,7 +1197,7 @@ export class Game {
    * 与「助力」不同，三段跳对任何世界都生效，不局限于终章。
    */
   _refreshMaxJumps() {
-    if (COMBAT_ONLY) {
+    if (PARTNER_CAMP_ONLY || COMBAT_ONLY) {
       this.maxJumps = MAX_JUMPS;
       return;
     }
@@ -845,7 +1236,19 @@ export class Game {
     if (d.active && d.active.id && def.id && d.active.id === def.id) return false;
     if (d.queue.some((q) => q.id && def.id && q.id === def.id && q.onlyOnce !== false)) return false;
     d.queue.push(def);
-    if (!d.active) this._advanceDialogQueue();
+    if (!d.active) {
+      this._advanceDialogQueue();
+    } else if (!this._isFillerDialogue(def) && this._isFillerDialogue(d.active)) {
+      // 8.0：正式剧情（守护者初醒 / 和解 / 伙伴对话 / 世界旁白）优先于正在播放的区域见闻：收起见闻（不计入已读），把新剧情插到队首立即播放
+      const idx = d.queue.indexOf(def);
+      if (idx >= 0) d.queue.splice(idx, 1);
+      d.queue.unshift(def);
+      d.active = null;
+      d.index = 0;
+      d.time = 0;
+      d.duration = 0;
+      this._advanceDialogQueue();
+    }
     return true;
   }
 
@@ -1044,7 +1447,7 @@ export class Game {
 
   /** 豆豆走近等待中的伙伴时触发相遇对话（对话阶段内敌人停手；对话结束后伙伴临时同行）。 */
   _updateEncounter() {
-    if (COMBAT_ONLY) return;
+    if (PARTNER_CAMP_ONLY || COMBAT_ONLY) return;
     const enc = this.encounter;
     const d = this.dino;
     if (!enc || !d || enc.state !== 'waiting') return;
@@ -1059,7 +1462,7 @@ export class Game {
 
   /** 相遇对话结束（或跳过）后，伙伴以「同行伙伴（guest）」身份陪豆豆走完本关：跟随 + 同行助力。 */
   _joinGuest(cid) {
-    if (COMBAT_ONLY) return;
+    if (PARTNER_CAMP_ONLY || COMBAT_ONLY) return;
     if (!cid || !COMPANION_IDS.includes(cid)) return false;
     this.pendingGuest = null;
     if (this.encounter && this.encounter.companionId === cid) this.encounter.state = 'joined';
@@ -1096,6 +1499,11 @@ export class Game {
 
   /** 5.0：切换出战伙伴并立即生效（测试与界面共用；界面会先写入 save 再调用 refreshParty）。 */
   applyParty(ids) {
+    if (PARTNER_CAMP_ONLY) {
+      this.save.party = [];
+      this.activeCompanions = [];
+      return [];
+    }
     if (COMBAT_ONLY) return [];
     const next = setPartyInSave(this.save, ids);
     this.companionTimers = this.companionTimers || {};
@@ -1247,7 +1655,9 @@ export class Game {
         if (enemy.alive) enemy.update(dt, this);
       }
       // 5.0：守护者生命降到一半进入二阶段时，说出「执念」台词（每个 Boss 每场战斗一次）
-      if (this.state === 'playing' && boss && boss.alive && boss.state === 'active' && boss.phase2 && !this.bossPhase2Announced) {
+      // 8.0：连战守护者（eonFixed）没有阶段转换，只在半血时补一句「执念」台词
+      const phase2Ready = boss && boss.alive && boss.state === 'active' && (boss.eonFixed ? boss.hp <= boss.maxHp * 0.5 : boss.phase2);
+      if (this.state === 'playing' && phase2Ready && !this.bossPhase2Announced) {
         this.bossPhase2Announced = true;
         this._onBossPhase2(boss);
       }
@@ -1270,8 +1680,8 @@ export class Game {
       if (this.state === 'playing') this._updateEruptions(dt);
       if (this.state === 'playing') this._updateSkyBolts(dt);
       if (this.state === 'playing') this._updateCyclones(dt);
-      // 7.0：遭遇战（伙伴与相遇已关闭）
-      if (this.state === 'playing') this._updateArenas(dt);
+      // 8.0：路段推进 / 伙伴营地 / 纪念品 / 归寂尖刺 / 终章连战换场
+      if (this.state === 'playing') this._updateJourney(dt);
       if (this.state !== 'playing') {
         this._updateEffects(dt);
         this._updateHud();
@@ -1579,11 +1989,24 @@ export class Game {
     if (died) this._onEnemyDefeated(enemy, dir);
   }
 
+  _bossCode(boss) {
+    if (boss && boss.variant === 'eon' && boss.eonTier) {
+      const key = finalBossDef(boss.eonTier).key;
+      return key === 'shade' ? 'shade' : key === 'eclipse' ? 'eclipse' : 'eon';
+    }
+    return (boss && boss.variant) || 'moss';
+  }
+
+  _isInterimFinalBoss(boss) {
+    return Boolean(boss && boss.type === 'boss' && boss.variant === 'eon' && this.levelId === 'genesis' && (boss.eonTier || 0) > 0 && this.bossTier < FINAL_BOSS_COUNT);
+  }
+
   _onEnemyDefeated(enemy, dir) {
-    this.defeatedIds.add(enemy.id);
+    // 8.0：终章前两位守护者倒下后还会有下一位登场，此时不把 'boss' 记入已击败
+    if (!this._isInterimFinalBoss(enemy)) this.defeatedIds.add(enemy.id);
     // 收藏图鉴：记录首次击败的敌人 / Boss
     const codexId = enemy.type === 'boss'
-      ? (enemy.variant === 'frost' ? 'boss_frost' : enemy.variant === 'lava' ? 'boss_lava' : enemy.variant === 'sky' ? 'boss_sky' : enemy.variant === 'eon' ? 'boss_eon' : 'boss_moss')
+      ? (enemy.variant === 'frost' ? 'boss_frost' : enemy.variant === 'lava' ? 'boss_lava' : enemy.variant === 'sky' ? 'boss_sky' : enemy.variant === 'eon' ? (enemy.eonTier === 1 ? 'boss_shade' : enemy.eonTier === 2 ? 'boss_eclipse' : 'boss_eon') : 'boss_moss')
       : enemy.type;
     if (codexId) {
       this.save.collection = this.save.collection || { badges: [], enemies: [] };
@@ -1636,7 +2059,7 @@ export class Game {
       enemy.centerX,
       enemy.y - 14,
       enemy.isBoss
-        ? (enemy.variant === 'lava' ? '巨龙倒下！' : enemy.variant === 'sky' ? '巨鹏坠落！' : enemy.variant === 'eon' ? '枯寂散去！' : '守卫倒下！')
+        ? (enemy.variant === 'lava' ? '巨龙倒下！' : enemy.variant === 'sky' ? '巨鹏坠落！' : enemy.variant === 'eon' ? (enemy.eonTier ? finalBossDef(enemy.eonTier).name.split(' · ')[0] + ' 退场！' : '枯寂散去！') : '守卫倒下！')
         : '击败！',
       '#ffe27a',
       enemy.isBoss ? 24 : 16
@@ -1647,6 +2070,7 @@ export class Game {
     if (enemy.isBoss) {
       this._onBossDefeated(enemy);
     } else {
+      this._gainXp(enemy.elite ? XP.eliteKill : XP.kill);
       this._syncRun();
       this.persist();
     }
@@ -1690,7 +2114,7 @@ export class Game {
         : skyBoss
           ? '苍穹巨鹏苏醒了！看准前摇：俯冲 / 羽刃 / 飓风冲锋 / 雷击 / 旋风，趁硬直用尾击与火球反击！'
           : eonBoss
-            ? '枯寂苏醒了！看准前摇：归寂坠击 / 归寂回响 / 归寂横扫 / 侵蚀领域，趁硬直用尾击与火球反击！'
+            ? `第 ${boss.eonTier || 1}/${FINAL_BOSS_COUNT} 位守护者「${finalBossDef(boss.eonTier || 1).name}」苏醒了！看准前摇，趁硬直用尾击与火球反击！`
             : iceBoss
               ? '冰霜巨兽苏醒了！看准前摇：跳砸 / 冲锋 / 弹幕，趁硬直用尾击与火球反击！'
               : '遗迹守卫苏醒了！躲开落点，用尾击与火球反击！',
@@ -1726,7 +2150,7 @@ export class Game {
     // 5.0 心声回响：守护者「初醒」的自白——它不是恶，只是把自己的执念攥得太紧、忘了为何而守
     this.bossPhase2Announced = false;
     if (!COMBAT_ONLY) {
-      this._queueDialogIfNew(`boss_${boss.variant || 'moss'}_intro`);
+      this._queueDialogIfNew(`boss_${this._bossCode(boss)}_intro`);
       this._prioritizeDialogue();
     }
     this._syncRun();
@@ -1735,9 +2159,9 @@ export class Game {
 
   /** 5.0：守护者（或枯寂）生命降到一半，进入二阶段——说出「执念」，同行伙伴回以鼓励。 */
   _onBossPhase2(boss) {
-    const code = boss.variant || 'moss';
-    const color = code === 'lava' ? '#ffd166' : code === 'sky' ? '#bfeaff' : code === 'eon' ? '#e6d6ff' : code === 'frost' ? '#bfeaff' : '#f0dcff';
-    const cry = code === 'lava' ? '巨龙震怒！' : code === 'sky' ? '巨鹏振翅！' : code === 'eon' ? '归寂更深了…' : code === 'frost' ? '风雪骤起！' : '巨像暴走！';
+    const code = this._bossCode(boss);
+    const color = code === 'lava' ? '#ffd166' : code === 'sky' ? '#bfeaff' : code === 'eon' ? '#e6d6ff' : code === 'shade' ? '#d9d2ff' : code === 'eclipse' ? '#e8d4ff' : code === 'frost' ? '#bfeaff' : '#f0dcff';
+    const cry = code === 'lava' ? '巨龙震怒！' : code === 'sky' ? '巨鹏振翅！' : code === 'eon' ? '枯寂·最后回响！' : code === 'shade' ? '寂影分身！' : code === 'eclipse' ? '黯潮汹涌！' : code === 'frost' ? '风雪骤起！' : '巨像暴走！';
     this.camera.addShake(boss.variant === 'eon' || boss.variant === 'lava' ? 10 : 8, 0.4);
     this.addFloatingText(boss.centerX, boss.y - 20, cry, color, 24);
     if (!COMBAT_ONLY) {
@@ -1749,11 +2173,67 @@ export class Game {
     this.persist();
   }
 
+  /** 8.0：终章非最终守护者倒下——回血、清弹、播「退场」对话，并安排下一位守护者登场。 */
+  _onInterimFinalBossDefeated(boss) {
+    const code = this._bossCode(boss);
+    const nextTier = this.bossTier + 1;
+    const cur = finalBossDef(this.bossTier);
+    const next = finalBossDef(nextTier);
+    this.bossHpCache = 0;
+    this.bossPhase2Announced = false;
+    this.enemyProjectiles = [];
+    if (Array.isArray(this.level.erosions)) this.level.erosions = this.level.erosions.filter((f) => f.state !== 'warn');
+    if (this.hp < this.maxHp) this.hp += 1;
+    if (this.dino) this.dino.invulnTimer = Math.max(this.dino.invulnTimer, 1.4);
+    this._gainXp(XP.bossTier, boss.centerX, boss.y - 16, false);
+    this.ui?.toast(`第 ${this.bossTier}/${FINAL_BOSS_COUNT} 位守护者「${cur.name}」倒下了！生命 +1 · 下一道回响「${next.name}」正在凝聚……`, 'success', 3200);
+    const outroCode = code;
+    if (!COMBAT_ONLY) {
+      this._skipDialogues([`boss_${outroCode}_intro`, `boss_${outroCode}_phase2`]);
+      this._queueDialogIfNew(`boss_${outroCode}_outro`);
+      this._prioritizeDialogue();
+    }
+    this.bossTier = nextTier;
+    this.bossPending = { tier: nextTier, timer: 2.2 };
+    this.camera.addShake(18, 0.7);
+    this._syncRun();
+    this.persist();
+    this._updateHud();
+  }
+
+  /** 8.0：唤出终章下一位守护者（满血、独立登场）。 */
+  _spawnNextFinalBoss() {
+    const tier = this.bossTier;
+    const def = finalBossDef(tier);
+    const hp = finalBossHp(tier, this.enemyHpMul);
+    this.bossPending = null;
+    this.level.enemies = this.level.enemies.filter((e) => !(e.id === 'boss' && !e.alive));
+    const enemy = new Enemy(
+      { id: 'boss', type: 'boss', variant: 'eon', eonTier: tier, baseHp: def.baseHp, x: 4320, y: GROUND_TOP - 144, w: 124, h: 100, hp, minX: 4000, maxX: 4700, drop: 20 },
+      { bossHp: hp }
+    );
+    this.level.enemies.push(enemy);
+    this.bossHpCache = hp;
+    this.bossPhase2Announced = false;
+    this.enemyProjectiles = [];
+    this.audio.eonWake?.();
+    this.ui?.toast(`第 ${tier}/${FINAL_BOSS_COUNT} 位守护者「${def.name}」登场！`, 'warn', 2600);
+    enemy.wake();
+    this._onBossWake(enemy);
+    this._syncRun();
+    this.persist();
+  }
+
   _onBossDefeated(boss) {
     const iceBoss = boss.variant === 'frost';
     const lavaBoss = boss.variant === 'lava';
     const skyBoss = boss.variant === 'sky';
     const eonBoss = boss.variant === 'eon';
+    // 8.0：终章前两位守护者退场 → 换场后下一位登场（不解除屏障、不结算）
+    if (this._isInterimFinalBoss(boss)) {
+      this._onInterimFinalBossDefeated(boss);
+      return;
+    }
     this.bossDefeated = true;
     this.bossHpCache = 0;
     this.level.barrier.open = true;
@@ -1810,11 +2290,13 @@ export class Game {
 
     // 5.0 心声回响：守护者「和解」——卸下执念、重归平静（非阻塞对话框；终章为枯寂退回循环）
     // 6.0：若它的「初醒 / 执念」对话还没播完（玩家抢先击败），跳过剩余台词，让「和解」立刻接上
+    const outroCode = this._bossCode(boss);
     if (!COMBAT_ONLY) {
-      this._skipDialogues([`boss_${boss.variant || 'moss'}_intro`, `boss_${boss.variant || 'moss'}_phase2`]);
-      this._queueDialogIfNew(`boss_${boss.variant || 'moss'}_outro`);
+      this._skipDialogues([`boss_${outroCode}_intro`, `boss_${outroCode}_phase2`]);
+      this._queueDialogIfNew(`boss_${outroCode}_outro`);
       this._prioritizeDialogue();
     }
+    this._gainXp(XP.bossTier, boss.centerX, boss.y - 18, false);
     this._syncRun();
     this.persist();
   }
@@ -2843,6 +3325,11 @@ export class Game {
 
   /** 伙伴同行：仅终章「生命源境」生效。按各自助力冷却为豆豆提供治疗 / 庇护 / 余烬援护。 */
   _updateCompanions(dt) {
+    if (PARTNER_CAMP_ONLY || COMBAT_ONLY) {
+      this.activeCompanions = [];
+      this.guestCompanions = [];
+      return;
+    }
     if (COMBAT_ONLY) return;
     // 6.0：终章为出战队伍提供助力；其他世界由本关相遇的同行伙伴（guest）提供助力
     const aidList = this._aidList();
@@ -2959,7 +3446,7 @@ export class Game {
 
   /** 伙伴余烬弹：轻微追踪目标、命中敌人造成 1 点伤害、越界或超时消散。 */
   _updateCompanionBolts(dt) {
-    if (COMBAT_ONLY) return;
+    if (PARTNER_CAMP_ONLY || COMBAT_ONLY) return;
     const bolts = this.companionBolts;
     if (!bolts || !bolts.length) return;
     for (const b of bolts) {
@@ -3330,38 +3817,46 @@ export class Game {
     const d = this.dino;
     const cp = this.level.checkpoints[this.checkpointIndex];
     const spawn = { x: cp.x - d.width / 2, y: GROUND_TOP - d.height };
-    this.hp = Math.max(0, this.hp - 1);
-    this.damageTaken += 1;
-    this.audio.hurt();
-    this.camera.addShake(11, 0.35);
-    this.ui?.flashDamage();
-    this.spawnBurst(d.centerX, 560, 12, ['#9fd6d0', '#ffffff', '#5cae8c'], 140, {
-      gravity: -40,
-      lifeMin: 0.3,
-      lifeMax: 0.6,
-      sizeMin: 3,
-      sizeMax: 6,
-    });
+    // 8.0：剧情对话阶段豆豆不会受伤（与 damagePlayer 同口径）——落坑照常送回检查点，但不扣生命、不打断对话
+    const canHurt = !this.isDialoguePhase();
+    if (canHurt) {
+      this.hp = Math.max(0, this.hp - 1);
+      this.damageTaken += 1;
+      this.audio.hurt();
+      this.camera.addShake(11, 0.35);
+      this.ui?.flashDamage();
+      this.spawnBurst(d.centerX, 560, 12, ['#9fd6d0', '#ffffff', '#5cae8c'], 140, {
+        gravity: -40,
+        lifeMin: 0.3,
+        lifeMax: 0.6,
+        sizeMin: 3,
+        sizeMax: 6,
+      });
 
-    if (this.hp <= 0) {
-      d.x = spawn.x;
-      d.y = spawn.y;
-      d.vx = 0;
-      d.vy = 0;
-      d.onGround = true;
-      d.hurtTimer = 0.9;
-      this.camera.snapTo(d);
-      this._handleDeath('pit');
-      return;
+      if (this.hp <= 0) {
+        d.x = spawn.x;
+        d.y = spawn.y;
+        d.vx = 0;
+        d.vy = 0;
+        d.onGround = true;
+        d.hurtTimer = 0.9;
+        this.camera.snapTo(d);
+        this._handleDeath('pit');
+        return;
+      }
     }
 
     d.teleportSafe(spawn, PLAYER.respawnInvuln);
     d.onGround = true;
     d.coyoteTimer = PLAYER.coyoteTime;
     this.camera.snapTo(d);
-    this.camera.addShake(5, 0.2);
-    this.ui?.toast('掉进深坑了！生命 -1，已回到最近的检查点', 'warn', 2200);
-    this.addFloatingText(d.centerX, d.y - 8, '-1', '#ff8f8f', 18);
+    if (canHurt) {
+      this.camera.addShake(5, 0.2);
+      this.ui?.toast('掉进深坑了！生命 -1，已回到最近的检查点', 'warn', 2200);
+      this.addFloatingText(d.centerX, d.y - 8, '-1', '#ff8f8f', 18);
+    } else {
+      this.ui?.toast('已回到最近的检查点', 'info', 1800);
+    }
     this._syncRun();
     this.persist();
     this._updateHud();
@@ -3485,9 +3980,12 @@ export class Game {
       this.save.collection.enemies = Array.from(seen);
     }
 
-    // 4.0 / 5.0：首次通关某个世界后，该世界的伙伴加入队伍（森林→苔苔、冰洞→霜霜、火山→焰焰、天空→云云）；
-    // 新伙伴会自动排进出战队伍（最多 2 位同行：未满直接加入，已满则接替最早加入的那一位）。
-    const newCompanion = COMBAT_ONLY ? null : companionForWorld(levelId);
+    // 8.0：旅者经验——通关基础 + 星级 + 首通（路上的击杀 / 路段 / 纪念品经验已在获得时入账）
+    const prevProfile = profileInfo(this.save.xp);
+    const clearXp = XP.clearBase + XP.clearPerStar * rewards.stars + (rewards.firstClear ? XP.firstClear : 0);
+    const xpRes = addXp(this.save, clearXp);
+    // 4.0 / 5.0：首次通关某个世界后，该世界的伙伴加入队伍（8.0 改为伙伴只驻守营地，不参战、不自动入队）
+    const newCompanion = COMBAT_ONLY || PARTNER_CAMP_ONLY ? null : companionForWorld(levelId);
     let companionJoined = false;
     if (newCompanion) {
       if (!Array.isArray(this.save.companions)) this.save.companions = [];
@@ -3497,8 +3995,8 @@ export class Game {
         addCompanionToParty(this.save, newCompanion.id);
       }
     }
-    this.save.party = COMBAT_ONLY ? [] : getParty(this.save);
-    const party = COMBAT_ONLY ? [] : [...this.save.party];
+    this.save.party = COMBAT_ONLY || PARTNER_CAMP_ONLY ? [] : getParty(this.save);
+    const party = COMBAT_ONLY || PARTNER_CAMP_ONLY ? [] : [...this.save.party];
     // 5.0：companions 表示本次出战伙伴（最多 2 位），companionOwned 才是全部已相遇伙伴
     const companions = [...party];
     const isFinale = levelId === 'genesis';
@@ -3548,6 +4046,15 @@ export class Game {
       companions,
       party,
       companionOwned: COMBAT_ONLY ? [] : COMPANION_IDS.filter((id) => this.save.companions.includes(id)),
+      // 8.0：旅者经验与成长
+      xpGained: (this.xpGained || 0) + clearXp,
+      clearXp,
+      previousLevel: prevProfile.level,
+      leveledUp: xpRes.level > prevProfile.level,
+      profile: xpRes.info,
+      souvenirs: Array.isArray(this.save.collection.souvenirs) ? this.save.collection.souvenirs.length : 0,
+      bossTier: this.bossTier || 1,
+      segmentsCleared: (this.clearedSegments && this.clearedSegments.size) || 0,
       companion: newCompanion
         ? {
             id: newCompanion.id,
@@ -4255,6 +4762,10 @@ export class Game {
     run.feathers = this.feathers || 0;
     run.guests = [];
     run.arenas = Array.from(this.clearedArenaIds || []);
+    // 8.0：路段进度与终章守护者连战进度
+    run.segments = Array.from(this.runSegments || []);
+    run.segmentsDone = Array.from(this.clearedSegments || []);
+    run.bossTier = this.bossTier || 1;
     run.chestOpened = Boolean(this.level.chest.opened);
     run.damageTaken = this.damageTaken;
     run.bossDefeated = Boolean(this.bossDefeated);
@@ -4262,7 +4773,8 @@ export class Game {
       run.bossHp = 0;
     } else {
       const boss = this.level.enemies.find((e) => e.id === 'boss');
-      run.bossHp = boss && boss.alive ? Math.max(1, boss.hp) : this.bossHpCache;
+      if (this.bossPending) run.bossHp = finalBossHp(this.bossTier, this.enemyHpMul);
+      else run.bossHp = boss && boss.alive ? Math.max(1, boss.hp) : this.bossHpCache || finalBossHp(this.bossTier || 1, this.enemyHpMul);
     }
     run.updatedAt = Date.now();
   }
@@ -4301,6 +4813,23 @@ export class Game {
   }
 
   // ================================================================== HUD 数据
+
+  /** 8.0：当前路段进度（第 n/总 段 · 名称 · 威胁星级 · 剩余敌人）。 */
+  _segmentHud() {
+    if (!this.segments || !this.segments.length || !this.dino) return null;
+    const idx = segmentIndexAt(this.levelId, this.dino.centerX);
+    const seg = this.segments[Math.max(0, Math.min(this.segments.length - 1, idx))];
+    if (!seg) return null;
+    const alive = seg.activated ? this.level.enemies.filter((e) => e.alive && e.segmentId === seg.id).length : 0;
+    return {
+      index: seg.index + 1,
+      total: this.segments.length,
+      name: seg.name,
+      tier: seg.tier,
+      cleared: Boolean(seg.cleared),
+      alive,
+    };
+  }
 
   getHudInfo() {
     const d = this.dino;
@@ -4345,7 +4874,18 @@ export class Game {
         : { cd: 0, max: 12, active: false, unlocked: false },
       glide: Boolean(this.mods?.glide),
       gliding: Boolean(d && d.gliding),
-      boss: showBossBar ? { hp: boss.hp, maxHp: boss.maxHp, name: this.levelDef?.bossName || '遗迹守卫 · 苔藓巨像' } : null,
+      boss: showBossBar
+        ? {
+            hp: boss.hp,
+            maxHp: boss.maxHp,
+            name:
+              this.levelId === 'genesis' && boss.eonTier
+                ? `守护者 ${boss.eonTier}/${FINAL_BOSS_COUNT} · ${finalBossDef(boss.eonTier).name}`
+                : this.levelDef?.bossName || '遗迹守卫 · 苔藓巨像',
+            tier: this.levelId === 'genesis' ? boss.eonTier || 1 : 0,
+            total: this.levelId === 'genesis' ? FINAL_BOSS_COUNT : 0,
+          }
+        : null,
       companions: (this.activeCompanions || []).map((id) => ({
         id,
         ready: (this.companionTimers?.[id] ?? 0) <= 0,
@@ -4356,9 +4896,19 @@ export class Game {
       combo: this.combo ? { count: this.combo.count, timer: this.combo.timer, best: this.combo.best } : { count: 0, timer: 0, best: 0 },
       dialogPhase: this.isDialoguePhase(),
       guest: [...(this.guestCompanions || [])],
-      // 7.0 遭遇战 HUD 与试炼总倍率
+      // 7.0 遭遇战 HUD（8.0 已停用）与试炼总倍率
       arena: this._arenaHud(),
       trialHpMul: Math.round((this.enemyHpMul || 1) * 100) / 100,
+      // 8.0：路段进度、伙伴营地、纪念品、旅者经验
+      segment: this._segmentHud(),
+      camp: this.camp ? { near: Boolean(this.camp.near), partnerId: this.camp.partnerId, met: Boolean(this.camp.met), partnerX: this.camp.partnerX, y: this.camp.y } : null,
+      souvenirs: {
+        have: Array.isArray(this.save.collection?.souvenirs) ? this.save.collection.souvenirs.length : 0,
+        total: SOUVENIRS.length,
+        level: this.souvenirs.filter((x) => !x.taken).length,
+      },
+      profile: profileInfo(this.save.xp),
+      xpGained: this.xpGained || 0,
     };
   }
 
@@ -4367,26 +4917,123 @@ export class Game {
     this.ui.updateHUD(this.getHudInfo());
   }
 
+  // ================================================================== 8.0 纪念商店
+
+  /** 在纪念商店用金币（save.wallet）购买商品；不卖数值，只做收藏与纪念。 */
+  buyShopItem(id) {
+    const res = shopBuyItem(this.save, id);
+    if (!res.ok) {
+      if (res.reason === 'poor') this.ui?.toast(`金币不足：还需要 ${res.item.price - (Number(this.save.wallet) || 0)} 金币`, 'warn', 2000);
+      else if (res.reason === 'owned') this.ui?.toast('这件纪念品已经收藏过了', 'info', 1600);
+      return res;
+    }
+    const gained = addShopPurchaseBadges(this.save);
+    const item = res.item;
+    this.audio.coinPickup?.();
+    this.ui?.toast(`购得【${item.kind}】${item.name}！已收入纪念堂。`, 'success', 2400);
+    if (gained.includes('shop_4')) this.ui?.toast('徽章解锁：小小收藏家（已购 4 件）', 'success', 2400);
+    if (gained.includes('shop_10')) this.ui?.toast('徽章解锁：陈列室主人（已购 10 件）', 'success', 2400);
+    if (gained.includes('shop_all')) this.ui?.toast('徽章解锁：归途收藏家（全部购齐）', 'success', 2600);
+    this.persist();
+    this._updateHud();
+    return { ...res, badges: gained };
+  }
+
   // ================================================================== 调试 / 自动化测试接口
 
   _createDebugApi() {
     this.debug = {
-      /** 7.0：数值与 buff 总闸快照（含不变量自检结果，空数组 = 通过）。 */
-      balance: () => ({
-        combatOnly: COMBAT_ONLY,
-        invariants: checkBalanceInvariants(),
-        caps: {
-          totalHpMul: MAX_TOTAL_HP_MUL,
-          bossHp: MAX_BOSS_HP,
-          eliteHp: MAX_ELITE_HP,
-          mobHp: MAX_MOB_HP,
-          player: { ...PLAYER_CAP },
-          maxJumps: MAX_JUMPS,
-        },
-        elite: { ...ELITE },
-        arena: { ...ARENA },
-        runtime: { tier: this.trialTier || 0, enemyHpMul: this.enemyHpMul || 1, maxJumps: this.maxJumps || MAX_JUMPS },
+      /** 8.0：数值与 buff 总闸快照（含不变量自检结果，空数组 = 通过）。 */
+      balance: () => {
+        const mul = this.enemyHpMul || LEVEL_HP_MUL[this.levelId || 'forest'] || 1;
+        const hpMulAt = (levelId, tier) => enemyHpMul(levelId, tier);
+        return {
+          combatOnly: COMBAT_ONLY,
+          storyEnabled: STORY_ENABLED,
+          partnerCampOnly: PARTNER_CAMP_ONLY,
+          arenaLocks: ARENA_LOCKS,
+          invariants: checkBalanceInvariants(),
+          caps: {
+            totalHpMul: MAX_TOTAL_HP_MUL,
+            bossHp: MAX_BOSS_HP,
+            bossTotalHp: MAX_BOSS_TOTAL_HP,
+            eliteHp: MAX_ELITE_HP,
+            mobHp: MAX_MOB_HP,
+            player: { ...PLAYER_CAP },
+            maxJumps: MAX_JUMPS,
+            segmentMul: MAX_SEGMENT_MUL,
+            segmentTier: MAX_SEGMENT_TIER,
+            trialTier: MAX_TRIAL_TIER,
+            profileLevel: MAX_PROFILE_LEVEL,
+          },
+          levelHpMul: { ...LEVEL_HP_MUL },
+          elite: { ...ELITE },
+          arena: { ...ARENA },
+          segment: {
+            ...SEGMENT,
+            hpStep: SEGMENT_HP_STEP,
+            maxTier: MAX_SEGMENT_TIER,
+            maxMul: MAX_SEGMENT_MUL,
+            trialStep: TRIAL_HP_STEP,
+            maxTrialTier: MAX_TRIAL_TIER,
+            clearCoinsByTier: [1, 2, 3, 4, 5].map((t) => segmentClearCoins(t)),
+            clearXpByTier: [1, 2, 3, 4, 5].map((t) => segmentClearXp(t)),
+            mulByTier: [1, 2, 3, 4, 5].map((t) => segmentMul(t)),
+          },
+          finalBossCount: FINAL_BOSS_COUNT,
+          finalBosses: FINAL_BOSSES.map((b) => ({ tier: b.tier, key: b.key, name: b.name, baseHp: b.baseHp, en: b.en })),
+          xpRules: { ...XP },
+          shopCount: SHOP_ITEMS.length,
+          // 运行时（测试跨关卡验证倍率时用 hpMulAt）
+          runtime: {
+            levelId: this.levelId || null,
+            tier: this.trialTier || 0,
+            enemyHpMul: mul,
+            maxJumps: this.maxJumps || MAX_JUMPS,
+            levelMul: levelHpMul(this.levelId || 'forest'),
+            bossTier: this.bossTier || 1,
+            finalBossHp: [1, 2, 3].map((t) => finalBossHp(t, mul)),
+            bossTotalHp: [1, 2, 3].reduce((sum, t) => sum + finalBossHp(t, mul), 0),
+            maxMobHp: Math.max(...['slime', 'bat'].map(() => scaleEnemyHp(4, mul))),
+            maxEliteHp: scaleEnemyHp(4, mul, { elite: true }),
+            hpMulAt,
+          },
+        };
+      },
+      /** 8.0：旅者经验 / 等级 / 商店便捷接口（测试与调试用）。 */
+      gainXp: (amount = 10) => this._gainXp(Math.max(0, Math.round(Number(amount) || 0)), undefined, undefined, true),
+      addWallet: (amount = 100) => {
+        this.save.wallet = clamp((Number(this.save.wallet) || 0) + Math.round(Number(amount) || 0), 0, 999999);
+        this.persist();
+        this._updateHud();
+        return this.save.wallet;
+      },
+      buyItem: (id) => this.buyShopItem(id),
+      shop: () => ({
+        wallet: Number(this.save.wallet) || 0,
+        owned: ownedShopItems(this.save).map((it) => it.id),
+        summary: shopSummary(this.save),
+        items: SHOP_ITEMS.map((it) => ({ id: it.id, name: it.name, kind: it.kind, price: it.price, owned: (this.save.shopOwned || []).includes(it.id) })),
       }),
+      /** 8.0：与营地伙伴交谈（等同按 E）。 */
+      talkPartner: () => this.talkToPartner(),
+      /** 8.0：跳过剧情（等同按 X）。 */
+      skipStory: () => this.skipStory(),
+      /** 8.0：生成一只指定敌人（调试 wisp / sentry 行为）。 */
+      spawnEnemy: (spec = {}) => {
+        if (!this.level) return null;
+        const def = { type: 'slime', x: 300, y: GROUND_TOP - 30, minX: 200, maxX: 400, hp: 2, drop: 1, ...spec };
+        if (def.id === undefined) def.id = `dbg_${def.type}_${Math.round(def.x ?? def.cx ?? 0)}_${this.level.enemies.length}`;
+        const enemy = new Enemy(def);
+        this.level.enemies.push(enemy);
+        return enemy.id;
+      },
+      removeEnemy: (id) => {
+        if (!this.level) return false;
+        const before = this.level.enemies.length;
+        this.level.enemies = this.level.enemies.filter((e) => e.id !== id);
+        return this.level.enemies.length !== before;
+      },
       cinematic: () => ({
         active: Boolean(this.cinematic && this.cinematic.active),
         time: this.cinematic ? Math.round(this.cinematic.time * 100) / 100 : 0,
@@ -4556,6 +5203,8 @@ export class Game {
                   maxHp: e.maxHp || e.hp,
                   elite: Boolean(e.elite),
                   arenaId: e.arenaId || null,
+                  segmentId: e.segmentId || null,
+                  eonTier: e.eonTier || 0,
                   stage: e.bossStage || null,
                   speed: e.speed ?? null,
                   cooldown: e.def?.cooldown ?? null,
@@ -4626,6 +5275,42 @@ export class Game {
           enemyHpMul: this.enemyHpMul || 1,
           guests: [],
           arenas: (this.arenas || []).map((x) => ({ id: x.id, name: x.name, state: x.state, wave: x.waveIndex + 1, waves: x.waves.length, cleared: x.state === 'cleared', lockX: x.lockX })),
+          // 8.0 归途：路段 / 伙伴营地 / 纪念品 / 归寂尖刺 / 三守护者连战 / 旅者经验 / 商店
+          bossTier: this.bossTier || 1,
+          bossCount: FINAL_BOSS_COUNT,
+          bossPending: this.bossPending ? { tier: this.bossPending.tier, timer: Math.round(this.bossPending.timer * 100) / 100 } : null,
+          segment: this._segmentHud(),
+          segments: (this.segments || []).map((sg) => ({
+            id: sg.id,
+            index: sg.index,
+            name: sg.name,
+            tier: sg.tier,
+            startX: sg.startX,
+            endX: sg.endX,
+            activated: Boolean(sg.activated),
+            cleared: Boolean(sg.cleared),
+            total: sg.enemies.length,
+            alive: level ? level.enemies.filter((e) => e.alive && e.segmentId === sg.id).length : 0,
+          })),
+          camp: this.camp
+            ? {
+                id: this.camp.id,
+                partnerId: this.camp.partnerId,
+                partnerX: this.camp.partnerX,
+                x: this.camp.x,
+                y: this.camp.y,
+                w: this.camp.w,
+                near: Boolean(this.camp.near),
+                met: Boolean(this.camp.met),
+              }
+            : null,
+          souvenirs: (this.souvenirs || []).map((sv) => ({ id: sv.id, name: sv.name, x: sv.x, y: sv.y, taken: Boolean(sv.taken) })),
+          souvenirsOwned: Array.isArray(this.save.collection?.souvenirs) ? [...this.save.collection.souvenirs] : [],
+          spikes: (this.spikes || []).map((sp) => ({ id: sp.id, x: sp.x, w: sp.w, up: Boolean(sp.raised), rise: Math.round((sp.rise || 0) * 100) / 100 })),
+          xp: Number(this.save.xp) || 0,
+          xpGained: this.xpGained || 0,
+          profile: profileInfo(this.save.xp),
+          shopOwned: Array.isArray(this.save.shopOwned) ? [...this.save.shopOwned] : [],
           arenaActive: this._activeArena() ? { id: this._activeArena().id, state: this._activeArena().state, lockX: this._activeArena().lockX, waveIndex: this._activeArena().waveIndex } : null,
           encounter: this.encounter ? { companionId: this.encounter.companionId, x: this.encounter.x, state: this.encounter.state } : null,
           bossPhase2Announced: Boolean(this.bossPhase2Announced),

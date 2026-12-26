@@ -5779,3 +5779,675 @@ body.is-touch .combo-count {
 @media (prefers-reduced-motion: reduce) {
   .arena-chip.is-telegraph { animation: none; }
 }
+
+/* ==========================================================================
+   8.0 归途：旅者等级 / 纪念品 / 路段 / 营地 / 纪念堂 / 纪念商店
+   ========================================================================== */
+
+/* ---------- 首页：旅者档案 chip 与三枚成长信息 ---------- */
+.menu-profile {
+  gap: 5px;
+}
+
+.menu-profile .profile-chip {
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+
+.profile-chip.profile-level {
+  border-color: rgba(201, 160, 255, 0.55);
+  background: rgba(5, 19, 13, 0.52);
+}
+
+.profile-chip.profile-level span {
+  color: #e6d8ff;
+  font-weight: 800;
+}
+
+.profile-dot-level {
+  background: linear-gradient(135deg, #b79be8, #ffe27a);
+  box-shadow: 0 0 6px rgba(183, 155, 232, 0.75);
+}
+
+/* ---------- HUD：旅者等级与纪念品行（位于左上状态卡下方） ---------- */
+.hud-journey {
+  position: absolute;
+  left: 0;
+  top: 46px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 23px;
+  padding: 0 10px;
+  border: 1.5px solid rgba(240, 205, 133, 0.55);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(22, 52, 38, 0.88) 0%, rgba(12, 34, 24, 0.9) 100%);
+  box-shadow: 0 2px 0 rgba(6, 20, 13, 0.7);
+  color: #fff3c4;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hud-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#hud-level-badge {
+  color: #ffe27a;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+#hud-level-text {
+  color: #e9f8dc;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.hud-xp-track {
+  display: inline-block;
+  width: 46px;
+  height: 6px;
+  margin-left: 2px;
+  border: 1px solid rgba(10, 20, 14, 0.8);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.hud-xp-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #b79be8 0%, #ffe27a 100%);
+  transition: transform 0.25s ease-out;
+}
+
+.hud-journey-sep {
+  color: rgba(255, 243, 196, 0.45);
+  font-weight: 900;
+}
+
+.hud-souvenir {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-souvenir .souv-ico {
+  color: #ffe27a;
+  font-size: 11px;
+  text-shadow: 0 0 6px rgba(255, 210, 90, 0.8);
+}
+
+.hud-souvenir.is-complete #hud-souvenir-count {
+  color: #ffe27a;
+  text-shadow: 0 0 8px rgba(255, 210, 90, 0.7);
+}
+
+/* 旅者行占位后，技能栏与连击条顺延下移，避免重叠 */
+.skill-hud {
+  top: 74px;
+}
+
+body.is-touch .skill-hud {
+  top: 72px;
+}
+
+/* ---------- HUD 中栏：路段与营地芯片 ---------- */
+.segment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  max-width: min(72vw, 440px);
+  padding: 0 11px;
+  border: 2px solid #b79be8;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(40, 30, 72, 0.92) 0%, rgba(22, 16, 44, 0.94) 100%);
+  box-shadow: 0 2px 0 rgba(8, 4, 18, 0.78), 0 0 12px rgba(160, 120, 255, 0.28);
+  color: #efe4ff;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.segment-chip .segment-ico {
+  color: #c9a0ff;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.segment-chip.is-hot {
+  border-color: #ffb347;
+  color: #ffe9b8;
+  box-shadow: 0 2px 0 rgba(8, 4, 18, 0.78), 0 0 12px rgba(255, 180, 71, 0.35);
+}
+
+.segment-chip.is-cleared {
+  border-color: #7bd66b;
+  color: #c8f7c0;
+  box-shadow: 0 2px 0 rgba(8, 4, 18, 0.78), 0 0 10px rgba(110, 220, 110, 0.25);
+}
+
+.segment-chip.is-cleared .segment-ico {
+  color: #8ef07e;
+}
+
+.camp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  max-width: min(72vw, 420px);
+  padding: 0 13px;
+  border: 2px solid #ffe27a;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(58, 44, 16, 0.94) 0%, rgba(32, 24, 10, 0.95) 100%);
+  box-shadow: 0 2px 0 rgba(10, 6, 2, 0.78), 0 0 14px rgba(255, 226, 122, 0.45);
+  color: #fff3c4;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: camp-chip-pop 0.28s ease-out;
+}
+
+.camp-chip .camp-ico {
+  color: #ffe27a;
+  font-size: 13px;
+  line-height: 1;
+}
+
+@keyframes camp-chip-pop {
+  from { transform: translateY(-4px) scale(0.96); opacity: 0.4; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* 触屏 / 鼠标可点的营地交谈按钮（位于底部字幕条上方） */
+.camp-talk-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 78px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 16px 0 8px;
+  border: 2px solid #ffe27a;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(58, 44, 16, 0.96) 0%, rgba(32, 24, 10, 0.96) 100%);
+  box-shadow: 0 3px 0 rgba(10, 6, 2, 0.82), 0 0 16px rgba(255, 226, 122, 0.4);
+  color: #fff3c4;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  z-index: 30;
+}
+
+.camp-talk-btn:active {
+  transform: translateX(-50%) translateY(2px);
+  box-shadow: 0 1px 0 rgba(10, 6, 2, 0.82);
+}
+
+.camp-talk-btn .camp-talk-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: #ffe27a;
+  color: #2a2418;
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+/* 触屏下营地按钮与字幕条错位：字幕条在顶部（触屏布局），按钮保持在底部偏上 */
+body.is-touch .camp-talk-btn {
+  bottom: 116px;
+  height: 38px;
+  font-size: 14px;
+}
+
+/* ---------- 跳过剧情提示：键盘 X 徽标 ---------- */
+.dialog-skip kbd,
+.cinematic-skip kbd,
+.cinematic-hint kbd {
+  display: inline-block;
+  min-width: 15px;
+  margin: 0 2px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #ffe27a;
+  color: #2a2418;
+  font-family: var(--font-pixel);
+  font-size: 0.92em;
+  font-weight: 900;
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 1px 0 rgba(10, 6, 2, 0.55);
+}
+
+.cinematic-skip kbd {
+  background: #ffd166;
+  margin-left: 4px;
+}
+
+.cinematic-hint kbd {
+  min-width: 16px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+/* ---------- 结算：旅者经验一行 ---------- */
+.score-xp {
+  display: block;
+  margin-top: 2px;
+  color: #d9c8ff;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+
+.score-xp.is-up {
+  color: #ffe27a;
+  text-shadow: 0 0 8px rgba(255, 226, 122, 0.55);
+}
+
+/* ---------- 冒险手册：纪念堂（浅色纸张主题） ---------- */
+.hall-profile {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 2px solid #dcc28b;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 253, 245, 0.94), rgba(250, 240, 216, 0.9));
+}
+
+.hall-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.hall-profile-head strong {
+  color: #234b35;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.hall-profile-head em {
+  margin-left: auto;
+  color: #8b6c43;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.hall-xp-track {
+  height: 10px;
+  margin-bottom: 6px;
+  border: 2px solid #b99a62;
+  border-radius: 999px;
+  background: #eadcbe;
+  overflow: hidden;
+}
+
+.hall-xp-track b {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9a7bd8 0%, #f0b64a 100%);
+  transition: width 0.3s ease-out;
+}
+
+.hall-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 4px;
+  color: #6b573c;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hall-stats b {
+  color: #234b35;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.hall-note {
+  margin: 2px 0 0;
+  color: #8b6c43;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.hall-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.hall-grid-shop {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.hall-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 2px solid #dcc28b;
+  border-radius: 10px;
+  background: rgba(255, 253, 245, 0.88);
+  min-height: 64px;
+}
+
+.hall-card.is-off {
+  filter: grayscale(0.45);
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.hall-card.is-on {
+  border-color: #e2b95a;
+  background: linear-gradient(180deg, #fffdf3, #fdf1cf);
+  box-shadow: inset 0 0 0 1px rgba(255, 215, 110, 0.35);
+}
+
+.hall-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #2b1a0e;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #ffe27a, #e9b04a);
+  color: #5a3a14;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.hall-card.is-off .hall-ico {
+  background: #e6d8bc;
+  color: #9a8a70;
+  border-color: #8f7d5f;
+}
+
+.hall-ico-souv {
+  background: linear-gradient(135deg, #ffe9a8, #ffc24d);
+}
+
+.hall-ico-prize {
+  background: linear-gradient(135deg, #d9c2ff, #9a7bd8);
+  color: #2c1a4a;
+}
+
+.hall-ico-deco {
+  background: linear-gradient(135deg, #c8f0d2, #6fbf86);
+  color: #1c4229;
+}
+
+.hall-card-body {
+  min-width: 0;
+}
+
+.hall-card-body strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: #2b3f2c;
+  font-size: 11.5px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.hall-kind {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f0e2bf;
+  color: #7a5c2a;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.hall-card-body em {
+  display: block;
+  margin: 1px 0 2px;
+  color: #96703a;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.hall-card-body p {
+  margin: 0;
+  color: #6b573c;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* ---------- 冒险手册：纪念商店 ---------- */
+.shop-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 7px 12px;
+  border: 2px solid #dcc28b;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 253, 245, 0.94), rgba(250, 240, 216, 0.9));
+}
+
+.shop-head-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shop-head-body strong {
+  color: #234b35;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.shop-wallet {
+  margin-left: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ffe27a;
+  border: 1.5px solid #2b1a0e;
+  color: #7a4a10;
+  font-style: normal;
+  font-family: var(--font-pixel);
+  font-size: 14px;
+}
+
+.shop-head-body span {
+  color: #8b6c43;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.shop-desc {
+  margin: -2px 0 5px;
+  color: #8b6c43;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.shop-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 2px solid #dcc28b;
+  border-radius: 11px;
+  background: rgba(255, 253, 245, 0.9);
+}
+
+.shop-card.is-owned {
+  border-color: #9ac9a4;
+  background: linear-gradient(180deg, #f6fdf3, #e8f6e2);
+}
+
+.shop-card.is-poor {
+  border-style: dashed;
+}
+
+.shop-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border: 2px solid #2b1a0e;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #ffe9a8, #ffc24d);
+  color: #5a3a14;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.shop-card.is-owned .shop-ico {
+  background: linear-gradient(135deg, #c8f0d2, #6fbf86);
+  color: #1c4229;
+}
+
+.shop-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.shop-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.shop-card-head strong {
+  color: #2b3f2c;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.shop-price {
+  flex-shrink: 0;
+  color: #a85b16;
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.shop-price small {
+  font-family: var(--font-ui);
+  font-size: 9px;
+}
+
+.shop-card-body p {
+  margin: 2px 0 5px;
+  color: #6b573c;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.btn-shop-buy {
+  width: 100%;
+  height: 28px;
+  font-size: 11.5px;
+  padding: 0 8px;
+  pointer-events: auto;
+}
+
+.btn-shop-buy[disabled] {
+  cursor: default;
+}
+
+/* 小屏：收紧 8.0 新增元素 */
+@media (max-width: 900px) {
+  body.is-touch .hud-journey {
+    top: 46px;
+    height: 21px;
+    font-size: 10px;
+  }
+
+  body.is-touch .hud-xp-track {
+    width: 38px;
+  }
+
+  .hall-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hall-grid-shop {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .shop-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px), (max-height: 420px) {
+  .segment-chip,
+  .camp-chip {
+    height: 22px;
+    padding: 0 9px;
+    font-size: 11px;
+    max-width: 56vw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camp-chip {
+    animation: none;
+  }
+
+  .hud-xp-fill,
+  .hall-xp-track b {
+    transition: none;
+  }
+}

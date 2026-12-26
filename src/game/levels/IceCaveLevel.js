@@ -574,7 +574,7 @@ export function drawIceTerrain(ctx, level, time) {
   for (const solid of level.solids) {
     if (solid.kind === 'ground') drawIceGroundSegment(ctx, solid);
   }
-  for (const plat of level.platforms) drawIcePlatform(ctx, plat);
+  for (const plat of level.platforms) { if (!plat.camp) drawIcePlatform(ctx, plat); }
   for (const spike of level.hazards) drawIceSpikes(ctx, spike);
   for (const solid of level.solids) {
     if (solid.kind === 'block') drawIceBlock(ctx, solid, time);

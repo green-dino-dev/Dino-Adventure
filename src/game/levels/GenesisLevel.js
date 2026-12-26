@@ -134,10 +134,10 @@ function buildEnemies() {
     { id: 'echo_5', type: 'echo', cx: 2760, cy: 234, range: 340, cooldown: 2.0, hp: 4, drop: 3 },
     { id: 'echo_6', type: 'echo', cx: 3340, cy: 198, range: 340, cooldown: 2.0, hp: 4, drop: 3 },
     { id: 'echo_7', type: 'echo', cx: 3780, cy: 226, range: 330, cooldown: 1.9, hp: 4, drop: 3 },
-    // 终章 Boss：枯寂 · THE WITHERING（踏入源核之心竞技场后苏醒）
+    // 终章守护者连战（8.0）：这是第一位「回响守卫 · 寂影」；击败后 Game 会依次唤出黯潮与枯寂
     {
-      id: 'boss', type: 'boss', variant: 'eon',
-      x: 4200, y: GROUND_TOP - 144, w: 124, h: 100, hp: 40,
+      id: 'boss', type: 'boss', variant: 'eon', eonTier: 1,
+      x: 4260, y: GROUND_TOP - 144, w: 124, h: 100, hp: 24,
       minX: 4000, maxX: 4700, drop: 20,
     },
   ];
@@ -429,7 +429,7 @@ export function drawGenesisTerrain(ctx, level, time) {
     }
   }
   // 2) 根须台
-  for (const plat of level.platforms) drawGenesisPlatform(ctx, plat, time);
+  for (const plat of level.platforms) { if (!plat.camp) drawGenesisPlatform(ctx, plat, time); }
 }
 
 export function drawGenesisCheckpoint(ctx, cp, time) {

@@ -157,7 +157,10 @@ export class Enemy {
         this.flap = 0;
         this.mode = 'hover'; // hover → slam（坠击中）→ recover（落地硬直）→ hover
         this.slamVy = 0;
-        this.bossStage = 1; // 6.2：终局三阶段（1 回响之影 → 2 双影共鸣 → 3 源核真形）
+        // 8.0：终章三位守护者连战——eonTier 1/2/3 对应 寂影 / 黯潮 / 枯寂，各自独立满血、不出阶段转换
+        this.eonTier = def.eonTier ? clamp(Math.round(def.eonTier), 1, 3) : 0;
+        this.eonFixed = this.eonTier > 0;
+        this.bossStage = this.eonFixed ? this.eonTier : 1;
       } else {
         this.x = def.x;
         this.y = def.y;
@@ -289,6 +292,39 @@ export class Enemy {
       this.facing = -1;
       this.hurtTimer = 0;
       this.knockDir = 0;
+    } else if (this.type === 'wisp') {
+      // 8.0 蚀魂幽火：终章回廊的紫色幽火，在巢穴附近缓慢贴向玩家
+      this.w = 30;
+      this.h = 30;
+      this.homeX = def.cx;
+      this.homeY = def.cy;
+      this.x = def.cx - this.w / 2;
+      this.y = def.cy - this.h / 2;
+      this.speed = def.speed ?? 56;
+      this.range = def.range ?? 220;
+      this.hp = def.hp ?? 2;
+      this.maxHp = this.hp;
+      this.drop = def.drop ?? 2;
+      this.facing = -1;
+      this.hurtTimer = 0;
+      this.knockDir = 0;
+    } else if (this.type === 'sentry') {
+      // 8.0 源核哨兵：固定在地面的机关塔，蓄力后朝玩家射出紫色弹，不吃击退
+      this.w = 38;
+      this.h = 44;
+      this.x = def.x;
+      this.y = def.y ?? GROUND_TOP - this.h;
+      this.range = def.range ?? 380;
+      this.cooldown = def.cooldown ?? 2.4;
+      this.timer = 0.8 + (this.phase % 1) * 0.6;
+      this.chargeTime = 0.55;
+      this.charge = 0;
+      this.hp = def.hp ?? 3;
+      this.maxHp = this.hp;
+      this.drop = def.drop ?? 3;
+      this.facing = -1;
+      this.hurtTimer = 0;
+      this.knockDir = 0;
     }
   }
 
@@ -314,6 +350,8 @@ export class Enemy {
     if (this.type === 'gale') return { x: this.x + 4, y: this.y + 3, w: this.w - 8, h: this.h - 6 };
     if (this.type === 'storm') return { x: this.x + 6, y: this.y + 4, w: this.w - 12, h: this.h - 6 };
     if (this.type === 'echo') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 8 };
+    if (this.type === 'wisp') return { x: this.x + 4, y: this.y + 4, w: this.w - 8, h: this.h - 8 };
+    if (this.type === 'sentry') return { x: this.x + 5, y: this.y + 6, w: this.w - 10, h: this.h - 8 };
     return { x: this.x + 10, y: this.y + 6, w: this.w - 20, h: this.h - 8 };
   }
 
@@ -357,6 +395,15 @@ export class Enemy {
       if (this.charge > 0) {
         this.charge = 0;
         this.timer = Math.max(this.timer, this.type === 'storm' ? 1.1 : 0.8);
+      }
+    } else if (this.type === 'wisp') {
+      this.hurtTimer = 0.24;
+      this.knockDir = fromDir;
+    } else if (this.type === 'sentry') {
+      // 哨兵是固定机关塔：不被击退，但蓄力中受击会被打断并延后下一次射击
+      if (this.charge > 0) {
+        this.charge = 0;
+        this.timer = Math.max(this.timer, 0.7);
       }
     }
     if (this.hp <= 0) {
@@ -596,6 +643,73 @@ export class Enemy {
         }
       } else {
         this.timer = Math.min(this.timer, 1.0);
+      }
+      return;
+    }
+
+    if (this.type === 'wisp') {
+      // 8.0 蚀魂幽火：在巢穴 ±range 内缓慢贴向玩家；玩家离开范围就飘回巢穴
+      const worldW = game.level?.width || WORLD.width;
+      if (this.hurtTimer > 0) {
+        // 受击僵直期间只被击退、不追击，让击退反馈清晰可见
+        this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+        this.x = clamp(this.x + this.knockDir * 120 * dt, 16, worldW - this.w - 16);
+        this.y += Math.sin(this.animTime * 3.2 + this.phase) * 10 * dt;
+        return;
+      }
+      const player = game.dino;
+      let tx = this.homeX;
+      let ty = this.homeY;
+      let chasing = false;
+      if (player && game.state === 'playing' && !(game.isDialoguePhase && game.isDialoguePhase())) {
+        const px = player.x + player.width / 2;
+        const py = player.y + player.height / 2;
+        if (Math.abs(px - this.homeX) <= this.range && Math.abs(py - this.homeY) <= 250) {
+          tx = px;
+          ty = py;
+          chasing = true;
+        }
+      }
+      this.facing = tx >= this.centerX ? 1 : -1;
+      const dx = tx - this.centerX;
+      const dy = ty - this.centerY;
+      const len = Math.hypot(dx, dy) || 1;
+      if (len > 4) {
+        const sp = this.speed * (chasing ? 1 : 0.8);
+        this.x = clamp(this.x + (dx / len) * sp * dt, Math.max(8, this.homeX - this.range - 50 - this.w / 2), Math.min(worldW - this.w - 8, this.homeX + this.range + 50 - this.w / 2));
+        this.y = clamp(this.y + (dy / len) * sp * dt, 40, GROUND_TOP - this.h - 4);
+      } else {
+        this.y += Math.sin(this.animTime * 3.2 + this.phase) * 10 * dt;
+      }
+      return;
+    }
+
+    if (this.type === 'sentry') {
+      // 8.0 源核哨兵：固定炮台，蓄力 0.55 秒后朝玩家射出紫色弹
+      if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+      const player = game.dino;
+      if (!player || game.state !== 'playing' || (game.isDialoguePhase && game.isDialoguePhase())) {
+        this.charge = 0;
+        return;
+      }
+      const px = player.x + player.width / 2;
+      const py = player.y + player.height / 2;
+      const inRange = Math.abs(px - this.centerX) <= this.range && Math.abs(py - this.centerY) < 300;
+      this.facing = px >= this.centerX ? 1 : -1;
+      if (this.charge > 0) {
+        this.charge = Math.max(0, this.charge - dt);
+        if (this.charge === 0) {
+          if (inRange) game.spawnEnemyShard(this);
+          this.timer = this.cooldown;
+        }
+      } else if (inRange) {
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          this.charge = this.chargeTime;
+          game.onEchoCharge?.(this);
+        }
+      } else {
+        this.timer = Math.min(this.timer, 0.6);
       }
       return;
     }
@@ -1128,18 +1242,22 @@ export class Enemy {
   _updateEonBoss(dt, game) {
     const player = game.dino;
     const ratio = this.maxHp > 0 ? this.hp / this.maxHp : 0;
-    const p2 = ratio <= 0.5;
-    const p3 = ratio <= 1 / 3;
+    const tier = this.eonTier || 0;
+    const fixed = Boolean(this.eonFixed);
+    const p2 = fixed ? tier >= 2 : ratio <= 0.5;
+    const p3 = fixed ? tier >= 3 : ratio <= 1 / 3;
     this.phase2 = p2;
-    // 6.2：终局三阶段——回响之影（>2/3）→ 双影共鸣（2/3~1/3）→ 源核真形（<1/3）
-    const stage = p3 ? 3 : ratio <= 2 / 3 ? 2 : 1;
-    if (stage !== this.bossStage) {
+    // 8.0：三位守护者各自独立（fixed）：寂影三招、黯潮四招提速、枯寂四招全开且前摇/硬直更短
+    const stage = fixed ? tier : p3 ? 3 : ratio <= 2 / 3 ? 2 : 1;
+    if (!fixed && stage !== this.bossStage) {
       const prev = this.bossStage || 1;
       this.bossStage = stage;
       if (stage > prev && this.state === 'active') game.onEonBossStage?.(this, stage);
     }
-    const p2plus = ratio <= 2 / 3; // 二、三阶段都提速；三阶段进一步压缩前摇
-    const tempo = p3 ? 0.88 : 1;
+    const p2plus = fixed ? tier >= 2 : ratio <= 2 / 3; // 二、三阶段都提速；三阶段进一步压缩前摇
+    const tempo = fixed ? (tier === 1 ? 1.08 : tier === 2 ? 0.96 : 0.88) : p3 ? 0.88 : 1;
+    // 招式后的收势时间：寂影更宽裕，黯潮适中，枯寂最短
+    const rest = fixed ? (tier === 1 ? 1.12 : tier === 2 ? 0.92 : 0.8) : p2plus ? 0.85 : 1.1;
     this.flap += dt * (p2 ? 9 : 7) * (p3 ? 1.15 : 1);
     const hoverBase = GROUND_TOP - this.h - (p2plus ? 58 : 44) - (p3 ? 6 : 0);
     const hoverTarget = hoverBase + Math.sin(this.animTime * 1.7) * 6;
@@ -1157,8 +1275,8 @@ export class Enemy {
         this.y = groundY;
         this.mode = 'recover';
         this.attack = 'slam';
-        this.attackTimer = p2plus ? 1.05 : 1.3; // 落地硬直 = 玩家的反击窗口
-        this.timer = p2plus ? 0.85 : 1.1;
+        this.attackTimer = fixed ? (tier === 1 ? 1.42 : tier === 2 ? 1.12 : 0.98) : p2plus ? 1.05 : 1.3; // 落地硬直 = 玩家的反击窗口
+        this.timer = rest;
         game.onBossLand?.(this);
         game.onEonBossSlam?.(this);
       }
@@ -1184,8 +1302,8 @@ export class Enemy {
       if (atWall || this.attackTimer <= 0) {
         this.vx = 0;
         this.attack = 'stun';
-        this.stunTimer = p2plus ? 0.72 : 0.96;
-        this.timer = p2plus ? 0.82 : 1.06;
+        this.stunTimer = fixed ? (tier === 1 ? 1.0 : tier === 2 ? 0.78 : 0.68) : p2plus ? 0.72 : 0.96;
+        this.timer = rest;
         if (atWall) {
           game.camera.addShake?.(9, 0.26);
           game.onEonBossWallCrash?.(this);
@@ -1220,12 +1338,12 @@ export class Enemy {
         game.onEonBossStrike?.(this);
       } else if (this.attack === 'burst') {
         game.onEonBossBurst?.(this);
-        this.attackTimer = p2plus ? 0.62 : 0.82;
-        this.timer = p2plus ? 0.8 : 1.06;
+        this.attackTimer = fixed ? 0.86 : p2plus ? 0.62 : 0.82;
+        this.timer = rest;
       } else if (this.attack === 'field') {
         game.onEonBossField?.(this);
-        this.attackTimer = p2plus ? 0.62 : 0.82;
-        this.timer = p2plus ? 0.8 : 1.06;
+        this.attackTimer = fixed ? 0.86 : p2plus ? 0.62 : 0.82;
+        this.timer = rest;
       }
       return;
     }
@@ -1249,11 +1367,17 @@ export class Enemy {
     if (this.timer <= 0 && player) {
       const dx = player.x + player.width / 2 - this.centerX;
       this.facing = dx >= 0 ? 1 : -1;
-      const cycle = p3
-        ? ['slam', 'burst', 'strike', 'field', 'burst', 'slam', 'strike', 'field']
-        : p2plus
-          ? ['slam', 'burst', 'strike', 'burst', 'field', 'strike']
-          : ['slam', 'burst', 'strike', 'field'];
+      const cycle = fixed
+        ? tier === 1
+          ? ['slam', 'burst', 'strike', 'burst']
+          : tier === 2
+            ? ['slam', 'burst', 'strike', 'field', 'burst']
+            : ['slam', 'burst', 'strike', 'field', 'burst', 'slam', 'strike', 'field']
+        : p3
+          ? ['slam', 'burst', 'strike', 'field', 'burst', 'slam', 'strike', 'field']
+          : p2plus
+            ? ['slam', 'burst', 'strike', 'burst', 'field', 'strike']
+            : ['slam', 'burst', 'strike', 'field'];
       const pick = cycle[this.attackIndex % cycle.length];
       this.attackIndex += 1;
       this.attack = pick;
@@ -1277,6 +1401,8 @@ export class Enemy {
     else if (this.type === 'gale') this._drawGale(ctx, time);
     else if (this.type === 'storm') this._drawStorm(ctx, time);
     else if (this.type === 'echo') this._drawEcho(ctx, time);
+    else if (this.type === 'wisp') this._drawWisp(ctx, time);
+    else if (this.type === 'sentry') this._drawSentry(ctx, time);
     else if (this.type === 'boss') {
       if (this.variant === 'frost') this._drawFrostBoss(ctx, time);
       else if (this.variant === 'lava') this._drawLavaBoss(ctx, time);
@@ -3140,6 +3266,94 @@ export class Enemy {
       ctx.fillText('Z', footX + 58, this.y - 18 + drift * 0.6);
       ctx.restore();
     }
+  }
+
+  /** 8.0 蚀魂幽火：紫色鬼火，拖着小尾焰缓慢贴近玩家。 */
+  _drawWisp(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const cy = this.y + this.h / 2 + Math.sin(time * 3 + this.phase) * 2;
+    const flash = this.hurtFlash > 0;
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+    // 外圈幽光
+    const halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, 30);
+    halo.addColorStop(0, flash ? 'rgba(255,255,255,0.6)' : 'rgba(190,120,255,0.42)');
+    halo.addColorStop(1, 'rgba(120,60,220,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - 32, cy - 32, 64, 64);
+    // 尾焰（向下拖曳的紫色火舌）
+    for (let i = 0; i < 3; i += 1) {
+      const p = ((time * 2.1 + i * 0.3 + this.phase) % 1 + 1) % 1;
+      const tx = cx + Math.sin(time * 6 + i * 1.9) * 4 - this.facing * 2;
+      const ty = cy + 6 + p * 16;
+      R(tx - 3, ty, 6 - i, 5, i === 0 ? '#d9b3ff' : i === 1 ? '#a86bff' : 'rgba(140,90,230,0.6)');
+    }
+    // 魂火主体
+    R(cx - 9, cy - 10, 18, 16, flash ? '#ffffff' : '#8f5be0');
+    R(cx - 7, cy - 13, 14, 5, flash ? '#ffffff' : '#c9a0ff');
+    R(cx - 12, cy - 4, 24, 9, flash ? '#ffffff' : '#6a3fc0');
+    R(cx - 6, cy + 5, 12, 4, flash ? '#ffffff' : '#4a2a8a');
+    // 眼睛（朝向玩家一侧）
+    R(cx - 7 + (this.facing > 0 ? 2 : 0), cy - 4, 4, 4, '#fff3c4');
+    R(cx + 3 + (this.facing > 0 ? 2 : 0), cy - 4, 4, 4, '#fff3c4');
+    R(cx - 6 + (this.facing > 0 ? 2 : 0), cy - 3, 2, 2, '#3a1a6a');
+    R(cx + 4 + (this.facing > 0 ? 2 : 0), cy - 3, 2, 2, '#3a1a6a');
+    this._drawMiniHealth(ctx, cx, this.y - 8);
+  }
+
+  /** 8.0 源核哨兵：嵌入地面的源核机关塔，蓄力时炮口聚起紫光。 */
+  _drawSentry(ctx, time) {
+    const cx = this.x + this.w / 2;
+    const footY = this.y + this.h;
+    const flash = this.hurtFlash > 0;
+    const charging = this.charge > 0;
+    const k = charging ? 1 - this.charge / this.chargeTime : 0;
+    const R = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+    // 地面阴影
+    ctx.fillStyle = 'rgba(10, 8, 20, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(cx, footY, 24, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 基座（梯形石墩）
+    R(cx - 18, footY - 10, 36, 10, flash ? '#ffffff' : '#3d3558');
+    R(cx - 14, footY - 18, 28, 9, flash ? '#ffffff' : '#4f4670');
+    R(cx - 10, footY - 30, 20, 13, flash ? '#ffffff' : '#6a5c96');
+    // 顶端源核
+    R(cx - 7, footY - 38, 14, 8, flash ? '#ffffff' : '#8d7cc4');
+    R(cx - 3, footY - 35, 6, 6, charging ? '#ffd166' : '#c9a0ff');
+    // 侧翼导轨
+    R(cx - 16, footY - 28, 5, 10, flash ? '#ffffff' : '#9384c9');
+    R(cx + 11, footY - 28, 5, 10, flash ? '#ffffff' : '#9384c9');
+    // 炮口（朝面向方向）
+    const dir = this.facing >= 0 ? 1 : -1;
+    const mx = dir > 0 ? cx + 8 : cx - 18;
+    R(mx, footY - 24, 10, 6, flash ? '#ffffff' : '#2a2040');
+    R(mx + (dir > 0 ? 7 : 0), footY - 23, 3, 4, charging ? '#fff0b8' : '#7a5cc0');
+    // 符文环
+    const rune = 0.45 + 0.3 * Math.sin(time * 4 + this.phase);
+    R(cx - 12, footY - 22, 24, 1.5, `rgba(201,160,255,${rune.toFixed(3)})`);
+    // 蓄力光球
+    if (charging) {
+      const gx = cx + dir * (22 + k * 5);
+      const gy = footY - 21;
+      const grad = ctx.createRadialGradient(gx, gy, 1, gx, gy, 13);
+      grad.addColorStop(0, 'rgba(255,240,184,0.95)');
+      grad.addColorStop(0.5, 'rgba(201,160,255,0.7)');
+      grad.addColorStop(1, 'rgba(150,100,230,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 13, 0, Math.PI * 2);
+      ctx.fill();
+      R(gx - 3, gy - 3, 6, 6, '#fff3c4');
+    }
+    // 顶部警示灯
+    R(cx - 2, footY - 44, 4, 6, charging ? '#ffd166' : '#b58cff');
+    this._drawMiniHealth(ctx, cx, this.y - 10);
   }
 
   _drawMiniHealth(ctx, cx, y) {

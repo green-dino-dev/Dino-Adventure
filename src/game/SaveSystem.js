@@ -9,6 +9,8 @@ import {
   SAVE_KEY,
 } from './config.js';
 import { getArenas } from './CombatWaves.js';
+import { SHOP_ITEMS } from './Meta.js';
+import { SOUVENIRS } from './Journey.js';
 
 const LEVEL_RECORD_IDS = ['forest', 'ice', 'volcano', 'sky', 'genesis'];
 const COMPANION_IDS = ['moss', 'frost', 'ember', 'aeri'];
@@ -46,7 +48,10 @@ export function createDefaultSave() {
     wallet: 0,
     evo: 1,
     upgrades: { vitality: 0, dash: 0, breath: 0 },
-    collection: { badges: [], enemies: [] },
+    // 8.0：旅者经验（等级由 Meta.profileInfo 推导）、纪念商店已购商品、纪念品收藏
+    xp: 0,
+    shopOwned: [],
+    collection: { badges: [], enemies: [], souvenirs: [] },
     run: null,
   };
 }
@@ -129,6 +134,10 @@ function sanitizeRun(raw) {
   // 7.0：已突破的遭遇战（仅保留本关真实存在的场次 id）
   const validArenas = getArenas(levelId).map((a) => a.id);
   const arenas = stringList(raw.arenas, 16).filter((id) => validArenas.includes(id));
+  // 8.0：已激活的路段（仅保留本关真实存在的路段 id）、已肃清路段与终章守护者进度（1..3）
+  const segments = stringList(raw.segments, 20).filter((id) => id.startsWith(levelId + '_s'));
+  const segmentsDone = stringList(raw.segmentsDone, 20).filter((id) => id.startsWith(levelId + '_s'));
+  const bossTier = clampInt(raw.bossTier, 1, 3, 1);
 
   return {
     active: true,
@@ -145,6 +154,9 @@ function sanitizeRun(raw) {
     // 6.0：本关内已相遇的同行伙伴（guest，离开关卡后清空；正式加入仍以 save.companions 为准）
     guests: stringList(raw.guests).filter((id) => COMPANION_IDS.includes(id)).slice(0, 4),
     arenas,
+    segments,
+    segmentsDone,
+    bossTier,
     feathers: clampInt(raw.feathers, 0, 3, 0),
     chestOpened: Boolean(raw.chestOpened),
     bossHp,
@@ -185,9 +197,12 @@ function sanitizeUpgrades(raw) {
 
 function sanitizeCollection(raw) {
   const src = isPlainObject(raw) ? raw : {};
+  const validSouvenirs = new Set(SOUVENIRS.map((s) => s.id));
   return {
     badges: stringList(src.badges, 24),
-    enemies: stringList(src.enemies, 24),
+    enemies: stringList(src.enemies, 32),
+    // 8.0：纪念品只保留真实存在的 id，避免脏数据把 HUD 计数 / 纪念堂进度撑大
+    souvenirs: stringList(src.souvenirs, 24).filter((id) => validSouvenirs.has(id)),
   };
 }
 
@@ -220,6 +235,8 @@ export function sanitizeSave(raw) {
     best,
     levels,
     wallet: Math.max(0, toInt(raw.wallet, 0)),
+    xp: clampInt(raw.xp, 0, 999999, 0),
+    shopOwned: stringList(raw.shopOwned, 32).filter((id) => SHOP_ITEMS.some((it) => it.id === id)),
     evo: clampInt(raw.evo, 1, MAX_EVO, 1),
     upgrades: sanitizeUpgrades(raw.upgrades),
     collection: sanitizeCollection(raw.collection),

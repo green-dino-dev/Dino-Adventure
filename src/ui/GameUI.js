@@ -28,6 +28,14 @@ import {
 } from '../game/Dialogues.js';
 import { getEncounterByCompanion } from '../game/Encounters.js';
 import { COMBAT_ONLY } from '../game/Balance.js';
+import { SOUVENIRS } from '../game/Journey.js';
+import {
+  MAX_PROFILE_LEVEL,
+  SHOP_ITEMS,
+  ownedShopItems,
+  profileInfo,
+  shopSummary,
+} from '../game/Meta.js';
 import { drawDino } from '../game/entities/Dinosaur.js';
 import {
   WORLDS,
@@ -120,6 +128,9 @@ export class GameUI {
       'dialog-skip', 'hud-trial', 'hud-trial-text', 'hud-arena', 'hud-arena-text', 'hud-combo', 'hud-combo-count', 'hud-combo-fill',
       'btn-fullscreen', 'btn-rotate-fullscreen', 'rotate-status',
       'overlay-adventure', 'adv-title', 'adv-kicker', 'adv-wallet', 'adv-evo-chip', 'adv-body',
+      'menu-level', 'menu-title', 'menu-xp', 'menu-level-dot', 'menu-profile-chip', 'btn-hall', 'btn-shop',
+      'hud-souvenir', 'hud-souvenir-count', 'hud-level', 'hud-level-badge', 'hud-level-text', 'hud-xp-fill',
+      'hud-segment', 'hud-segment-text', 'hud-camp', 'hud-camp-text', 'btn-camp-talk', 'btn-camp-talk-text',
       'overlay-help', 'overlay-settings', 'overlay-confirm', 'btn-confirm-reset',
       'set-sfx', 'set-sfx-val', 'set-music', 'set-music-val', 'set-muted', 'btn-settings-done', 'btn-reset-save',
       'rotate-hint', 'btn-rotate-continue',
@@ -253,6 +264,25 @@ export class GameUI {
       hudComboCount: this._els['hud-combo-count'],
       hudComboFill: this._els['hud-combo-fill'],
       btnFullscreen: this._els['btn-fullscreen'],
+      menuLevel: this._els['menu-level'],
+      menuTitle: this._els['menu-title'],
+      menuXp: this._els['menu-xp'],
+      menuLevelDot: this._els['menu-level-dot'],
+      menuProfileChip: this._els['menu-profile-chip'],
+      btnHall: this._els['btn-hall'],
+      btnShop: this._els['btn-shop'],
+      hudSouvenir: this._els['hud-souvenir'],
+      hudSouvenirCount: this._els['hud-souvenir-count'],
+      hudLevel: this._els['hud-level'],
+      hudLevelBadge: this._els['hud-level-badge'],
+      hudLevelText: this._els['hud-level-text'],
+      hudXpFill: this._els['hud-xp-fill'],
+      hudSegment: this._els['hud-segment'],
+      hudSegmentText: this._els['hud-segment-text'],
+      hudCamp: this._els['hud-camp'],
+      hudCampText: this._els['hud-camp-text'],
+      btnCampTalk: this._els['btn-camp-talk'],
+      btnCampTalkText: this._els['btn-camp-talk-text'],
     };
 
     this.skillEls = {
@@ -432,6 +462,11 @@ export class GameUI {
 
   setTouchVisible(visible) {
     this.els.touch.classList.toggle('hidden', !(visible && this.isTouch));
+    // 8.0：离开战斗 / 暂停 / 结算时，营地交谈按钮也一并收起（恢复显示后由 updateHUD 按营地状态重新判定）
+    if (!visible && this.els.btnCampTalk) {
+      this.els.btnCampTalk.classList.add('hidden');
+      if (this._hudCache) this._hudCache.campBtn = false;
+    }
   }
 
   /** 6.0 手机适配：同步 HUD「全屏 / 退出全屏」按钮的文案与按下状态。 */
@@ -476,6 +511,13 @@ export class GameUI {
     if (this.els.menuEvoName) this.els.menuEvoName.textContent = evo.name;
     if (this.els.menuEvoLv) this.els.menuEvoLv.textContent = `Lv.${evo.level}`;
     if (this.els.menuEvoDot) this.els.menuEvoDot.style.background = evo.palette.body;
+    // 8.0 归途：旅者等级 / 称号 / 经验条
+    const prof = profileInfo(save.xp);
+    if (this.els.menuLevel) this.els.menuLevel.textContent = `Lv.${prof.level}`;
+    if (this.els.menuTitle) this.els.menuTitle.textContent = prof.title;
+    if (this.els.menuXp) this.els.menuXp.textContent = prof.maxed ? '已满级' : `${prof.cur} / ${prof.need}`;
+    if (this.els.menuLevelDot) this.els.menuLevelDot.style.setProperty('--xp', prof.progress.toFixed(2));
+    if (this.els.menuProfileChip) this.els.menuProfileChip.title = `旅者 Lv.${prof.level} · ${prof.title}（${prof.titleEn}）｜经验 ${prof.xp}${prof.maxed ? '' : `（距下一级还差 ${prof.need - prof.cur}）`}；击败敌人、肃清路段、收藏纪念品与通关都会获得经验`;
 
     // 冰雪洞穴：按顺序解锁；未解锁时显示条件，点击给出提示
     const ice = save.levels?.ice;
@@ -571,6 +613,7 @@ export class GameUI {
         <div class="record-line"><span class="record-tag">冒险日志 · 最佳纪录</span><span>${best.score} 分</span></div>
         <div class="record-sub">用时 ${formatTime(best.time)} · 金币 ${best.coins} · 星星果实 ${best.fruits}/${best.fruitTotal || FRUIT_TOTAL} · ${'★'.repeat(getLevelStars(save, 'forest'))} · 试炼 Lv.${getTrialTier(save, 'forest')}</div>
         <div class="record-sub">累计金币 ${totalCoins} · 已通关 ${wins} 次</div>
+        <div class="record-sub">旅者 Lv.${prof.level} · ${prof.title} · 纪念品 ${(save.collection?.souvenirs || []).length}/${SOUVENIRS.length} · 商店收藏 ${ownedShopItems(save).length}/${SHOP_ITEMS.length}</div>
         ${iceLine}
         ${volcanoLine}
         ${skyLine}
@@ -580,6 +623,7 @@ export class GameUI {
       this.els.homeRecord.innerHTML = `
         <div class="record-line"><span class="record-tag">冒险日志</span><span>累计金币 ${totalCoins}</span></div>
         <div class="record-sub">还没有通关纪录，向右出发去创造第一个吧！</div>
+        <div class="record-sub">旅者 Lv.${prof.level} · ${prof.title} · 纪念品 ${(save.collection?.souvenirs || []).length}/${SOUVENIRS.length} · 商店收藏 ${ownedShopItems(save).length}/${SHOP_ITEMS.length}</div>
         ${iceLine}
         ${volcanoLine}
         ${skyLine}
@@ -659,6 +703,33 @@ export class GameUI {
       } else if (cache.feather !== null) {
         cache.feather = null;
         els.hudFeather.classList.add('hidden');
+      }
+    }
+
+    // 8.0：纪念品收藏（全部 15 件）
+    if (els.hudSouvenir) {
+      const souv = info.souvenirs || { have: 0, total: SOUVENIRS.length };
+      const souvText = `${souv.have}/${souv.total}`;
+      if (cache.souvenir !== souvText) {
+        cache.souvenir = souvText;
+        els.hudSouvenirCount.textContent = souvText;
+        els.hudSouvenir.classList.toggle('is-complete', souv.have >= souv.total);
+        els.hudSouvenir.title = `纪念品收藏 ${souv.have}/${souv.total}：沿途拾取的纪念品会永久收录进冒险手册的纪念堂`;
+      }
+    }
+
+    // 8.0：旅者等级与经验（击败敌人 / 肃清路段 / 纪念品 / 通关都会累积）
+    if (els.hudLevel) {
+      const pf = info.profile || profileInfo(0);
+      const lvText = `Lv.${pf.level} · ${pf.title}`;
+      const profKey = `${pf.level}|${pf.title}|${pf.cur}|${pf.need}|${pf.maxed}`;
+      if (cache.profileKey !== profKey) {
+        cache.profileKey = profKey;
+        if (els.hudLevelBadge) els.hudLevelBadge.textContent = `Lv.${pf.level}`;
+        if (els.hudLevelText) els.hudLevelText.textContent = pf.title;
+        if (els.hudXpFill) els.hudXpFill.style.transform = `scaleX(${pf.maxed ? 1 : pf.progress.toFixed(2)})`;
+        els.hudLevel.title = `旅者 ${lvText}｜经验 ${pf.cur}/${pf.need}${pf.maxed ? '（已满级）' : ''}`;
+        els.hudLevel.setAttribute('aria-label', `旅者等级 ${pf.level} ${pf.title}，经验 ${pf.cur}/${pf.need}`);
       }
     }
 
@@ -778,7 +849,47 @@ export class GameUI {
       els.stage?.classList.toggle('is-dialog-phase', dialogPhase);
     }
 
-    // 7.0 遭遇战提示（进行中显示：第 n/m 波 · 名称 · 剩余敌人）
+    // 8.0 路段提示（当前路段 · 威胁星级 · 是否肃清；不封锁走位）
+    const seg = info.segment || null;
+    if (els.hudSegment) {
+      const segText = seg
+        ? `路段 ${seg.index}/${seg.total} · ${seg.name} · ${'★'.repeat(seg.tier)}${'☆'.repeat(Math.max(0, 5 - seg.tier))}${seg.cleared ? ' · 已肃清' : seg.alive > 0 ? ` · 剩余 ${seg.alive}` : ''}`
+        : '';
+      if (cache.segmentText !== segText) {
+        cache.segmentText = segText;
+        els.hudSegment.classList.toggle('hidden', !seg);
+        els.hudSegment.classList.toggle('is-cleared', Boolean(seg && seg.cleared));
+        els.hudSegment.classList.toggle('is-hot', Boolean(seg && seg.alive > 0));
+        if (els.hudSegmentText) els.hudSegmentText.textContent = segText;
+        if (seg) els.hudSegment.title = `路段 ${seg.index}/${seg.total}「${seg.name}」威胁 ${seg.tier}/5：踏入即开战，不封锁走位；肃清后获得金币与经验`;
+      }
+    }
+
+    // 8.0 营地提示（站上营地平台并靠近伙伴时显示）
+    const camp = info.camp || null;
+    if (els.hudCamp) {
+      const partner = camp ? COMPANIONS.find((c) => c.id === camp.partnerId) : null;
+      const partnerName = partner?.name || '伙伴';
+      const nearCamp = Boolean(camp && camp.near);
+      const campText = nearCamp ? `营地 · ${camp.met ? '按 E 与' + partnerName + '交谈' : '按 E 和' + partnerName + '打招呼'}` : '';
+      if (cache.campText !== campText) {
+        cache.campText = campText;
+        els.hudCamp.classList.toggle('hidden', !nearCamp);
+        if (els.hudCampText) els.hudCampText.textContent = campText;
+      }
+      if (els.btnCampTalk) {
+        const showBtn = Boolean(nearCamp && this.isTouch);
+        if (cache.campBtn !== showBtn) {
+          cache.campBtn = showBtn;
+          els.btnCampTalk.classList.toggle('hidden', !showBtn);
+        }
+        if (nearCamp && els.btnCampTalkText) {
+          els.btnCampTalkText.textContent = camp.met ? `与${partnerName}交谈` : `和${partnerName}打招呼`;
+        }
+      }
+    }
+
+    // 7.0 遭遇战提示（进行中显示：第 n/m 波 · 名称 · 剩余敌人；8.0 已停用）
     const arena = info.arena || null;
     if (els.hudArena) {
       const arenaText = arena
@@ -842,6 +953,11 @@ export class GameUI {
     this.hideDialog();
     this.els.stage.dataset.screen = 'paused';
     this.els.touch.classList.add('hidden');
+    // 8.0：暂停时同时收起营地交谈按钮，避免它浮在暂停面板上
+    if (this.els.btnCampTalk) {
+      this.els.btnCampTalk.classList.add('hidden');
+      if (this._hudCache) this._hudCache.campBtn = false;
+    }
     this.els.overlayPause.classList.remove('hidden');
     window.setTimeout(() => {
       if (!this.els.overlayPause.classList.contains('hidden')) {
@@ -967,14 +1083,10 @@ export class GameUI {
       const skyDesc = result.chestOpened
         ? '小恐龙豆豆乘着气流穿过云海与漂浮群岛，在苍穹遗迹击败了苍穹巨鹏，穿过天空圣境之门，四力重新相连，还顺手找到了隐藏宝箱！'
         : '小恐龙豆豆乘着气流穿过云海与漂浮群岛，在苍穹遗迹击败了苍穹巨鹏，穿过天空圣境之门，四力重新相连，初生纪元的天空重现晴朗。';
-      // 7.0 纯战斗：终章结算不再提伙伴与守护者并肩，只讲豆豆独自击败三阶段枯寂
-      const genesisDesc = COMBAT_ONLY
-        ? result.chestOpened
-          ? '小恐龙豆豆穿过寂静回廊与回响之径，在生命源核前击败三阶段形态的枯寂 · THE WITHERING，穿过新生之门，让四力重归循环，还顺手找到了隐藏宝箱！'
-          : '小恐龙豆豆穿过寂静回廊与回响之径，在生命源核前击败三阶段形态的枯寂 · THE WITHERING，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。'
-        : result.chestOpened
-          ? '小恐龙豆豆带着同行的伙伴穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩让枯寂 · THE WITHERING 平息，穿过新生之门，让四力重归循环，还顺手找到了隐藏宝箱！'
-          : '小恐龙豆豆带着同行的伙伴穿过寂静回廊与回响之径，在生命源核前与四位守护者并肩让枯寂 · THE WITHERING 平息，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。';
+      // 8.0 归途：终章结算——连续击败三位守护者（回响守卫 · 寂影 → 枯蚀使徒 · 黯潮 → 枯寂 · THE WITHERING）
+      const genesisDesc = result.chestOpened
+        ? '小恐龙豆豆带着营地伙伴的祝福穿过寂静回廊与回响之径，在生命源核前连续击败回响守卫 · 寂影、枯蚀使徒 · 黯潮与枯寂 · THE WITHERING 三位守护者，穿过新生之门，让四力重归循环，还顺手找到了隐藏宝箱！'
+        : '小恐龙豆豆带着营地伙伴的祝福穿过寂静回廊与回响之径，在生命源核前连续击败回响守卫 · 寂影、枯蚀使徒 · 黯潮与枯寂 · THE WITHERING 三位守护者，穿过新生之门，让四力重归循环——生命完成了最伟大的进化。';
       this.els.resultKicker.textContent = isIce || isVolcano || isSky || isGenesis ? (isGenesis ? 'FINALE CLEAR' : 'STAGE CLEAR') : 'ADVENTURE COMPLETE';
       this.els.resultTitle.textContent = isGenesis ? '终章通关！' : isSky ? '天空通关！' : isVolcano ? '火山通关！' : isIce ? '洞穴通关！' : '冒险成功！';
       this.els.resultDesc.textContent = isGenesis
@@ -1003,9 +1115,13 @@ export class GameUI {
         </div>
       `;
 
+      const prof = result.profile || profileInfo(this.save.xp);
+      const xpGain = Number(result.xpGained) || 0;
       this.els.resultStats.innerHTML = `
         <div class="result-stat"><span class="stat-label">金币</span><span class="stat-value">${result.coins}</span></div>
         <div class="result-stat is-highlight"><span class="stat-label">星星果实</span><span class="stat-value">${result.fruits}<small> / ${result.fruitTotal}</small></span></div>
+        <div class="result-stat"><span class="stat-label">旅者经验</span><span class="stat-value">+${xpGain}</span></div>
+        <div class="result-stat"><span class="stat-label">纪念品</span><span class="stat-value">${result.souvenirs ?? 0}<small> / ${SOUVENIRS.length}</small></span></div>
         <div class="result-stat"><span class="stat-label">通关时间</span><span class="stat-value">${formatTime(result.time)}</span></div>
       `;
       const rewardParts = [`通关 +${result.clearBonus ?? 0}`, `星级 +${result.starBonus ?? 0}`];
@@ -1018,6 +1134,7 @@ export class GameUI {
           : `<span>历史最佳 ${result.bestScore}</span>`}
         <span>时间奖励 +${result.timeBonus ?? 0}</span>
         <span class="score-reward">金币奖励 +${result.rewardTotal ?? 0}（${rewardParts.join(' · ')}）· 钱包 ${result.wallet ?? 0}</span>
+        <span class="score-xp${result.leveledUp ? ' is-up' : ''}">旅者 Lv.${prof.level} · ${prof.title}${result.leveledUp ? '  ' + '升级！' : ''} · 经验 ${prof.maxed ? '已满级' : `${prof.cur}/${prof.need}`} · 肃清路段 ${result.segmentsCleared ?? 0} 段${isGenesis ? ` · 守护者 ${result.bossTier ?? 3}/3` : ''}</span>
       `;
       this.els.btnResultRetry.textContent = '重新挑战';
       this.els.btnResultHome.textContent = '返回首页';
@@ -1045,7 +1162,7 @@ export class GameUI {
       } else {
         unlockMain = '<div class="unlock-main"><span class="unlock-badge is-soft">已通关</span>可重玩本关刷新星级与最佳成绩</div>';
       }
-      this.els.resultUnlock.innerHTML = `${unlockMain}<div class="unlock-note">本次拾取 ${result.coins} 金币已计入钱包 · 当前钱包 ${result.wallet ?? 0}</div>${badgeHtml}`;
+      this.els.resultUnlock.innerHTML = `${unlockMain}<div class="unlock-note">本次拾取 ${result.coins} 金币已计入钱包 · 当前钱包 ${result.wallet ?? 0} · 纪念品收藏 ${result.souvenirs ?? 0}/${SOUVENIRS.length}（可在「纪念堂 / 纪念商店」查看）</div>${badgeHtml}`;
       // 5.0 心声回响：新伙伴加入时，让它在结算单上说第一句话（小传 + 口头禅 + 同行说明）
       if (this.els.resultCompanion) {
         const comp = result.companion;
@@ -1320,6 +1437,22 @@ export class GameUI {
       this.audio.unlock();
       this.openAdventure('codex');
     });
+    els.btnHall?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.openAdventure('hall');
+    });
+    els.btnShop?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.openAdventure('shop');
+    });
+    // 8.0 营地交谈按钮（触屏）：点击等同按 E
+    els.btnCampTalk?.addEventListener('click', (event) => {
+      event.preventDefault();
+      this.audio.unlock();
+      this.audio.click?.();
+      const ok = this.game.talkToPartner?.();
+      if (!ok) this.toast('靠近营地里的伙伴再按 E 交谈吧', 'info', 1800);
+    });
     // 冒险手册内的动态按钮（委托）
     els.advBody?.addEventListener('click', (event) => {
       const target = event.target && typeof event.target.closest === 'function' ? event.target.closest('[data-adv-action]') : null;
@@ -1365,7 +1498,7 @@ export class GameUI {
       event.preventDefault();
       event.stopPropagation();
       this.audio.click();
-      this.game.skipActiveDialogue?.();
+      this.game.skipStory?.() ?? this.game.skipActiveDialogue?.();
     });
 
     // 6.0 手机适配：全屏切换（HUD 按钮）与「全屏并尝试横屏」（竖屏提示里的兜底入口）
@@ -1506,7 +1639,7 @@ export class GameUI {
       if (els.overlayCinematic && !els.overlayCinematic.classList.contains('hidden')) {
         const key = event.key;
         const code = event.code;
-        if (key === 'Escape' || code === 'Escape' || code === 'Space' || key === ' ' || key === 'Enter' || code === 'Enter') {
+        if (key === 'Escape' || code === 'Escape' || code === 'Space' || key === ' ' || key === 'Enter' || code === 'Enter' || code === 'KeyX' || key === 'x' || key === 'X') {
           event.preventDefault();
           this._finishCinematic();
         }
@@ -1549,7 +1682,7 @@ export class GameUI {
   _renderAdventure() {
     const save = this.save;
     // 7.0 纯战斗：手册只保留 世界地图 / 关卡选择 / 进化 / 收藏（伙伴与故事页签已移除）
-    const tab = ['map', 'levels', 'evo', 'codex'].includes(this._advTab) ? this._advTab : 'map';
+    const tab = ['map', 'levels', 'evo', 'codex', 'hall', 'shop', 'story'].includes(this._advTab) ? this._advTab : 'map';
     const evo = getEvolution(save.evo || 1);
     if (this.els.advWallet) this.els.advWallet.textContent = String(Math.max(0, Number(save.wallet) || 0));
     if (this.els.advEvoChip) this.els.advEvoChip.textContent = `Lv.${evo.level} · ${evo.name}`;
@@ -1558,6 +1691,9 @@ export class GameUI {
       levels: ['LEVEL SELECT', '关卡选择'],
       evo: ['EVOLUTION', '进化'],
       codex: ['COLLECTION', '收藏'],
+      hall: ['MEMORIAL HALL', '纪念堂'],
+      shop: ['SOUVENIR SHOP', '纪念商店'],
+      story: ['STORY BOOK', '故事册'],
     }[tab] || ['WORLD MAP', '世界地图'];
     if (this.els.advKicker) this.els.advKicker.textContent = meta[0];
     if (this.els.advTitle) this.els.advTitle.textContent = meta[1];
@@ -1570,6 +1706,9 @@ export class GameUI {
     if (tab === 'levels') this.els.advBody.innerHTML = this._advLevelsHtml();
     else if (tab === 'evo') this.els.advBody.innerHTML = this._advEvoHtml();
     else if (tab === 'codex') this.els.advBody.innerHTML = this._advCodexHtml();
+    else if (tab === 'hall') this.els.advBody.innerHTML = this._advHallHtml();
+    else if (tab === 'shop') this.els.advBody.innerHTML = this._advShopHtml();
+    else if (tab === 'story') this.els.advBody.innerHTML = this._advStoryHtml();
     else this.els.advBody.innerHTML = this._advMapHtml();
     if (tab === 'evo') {
       this._stopCompanionPreview();
@@ -1611,7 +1750,7 @@ export class GameUI {
     }).join('');
     return `
       <div class="world-route">${nodes}</div>
-      <p class="adv-foot">四力共鸣：通关一个世界即可点亮对应的自然共鸣，并解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。${COMBAT_ONLY ? '集齐四力后终章「生命源境」开启——迎战三阶段形态的枯寂 · THE WITHERING，让归寂 EON 归位。' : '集齐四力后终章「生命源境」开启——带上同行的伙伴，与四位守护者并肩，让枯寂平息、让归寂 EON 归位。'}</p>
+      <p class="adv-foot">四力共鸣：通关一个世界即可点亮对应的自然共鸣，并解锁下一个世界；已通关的世界可以重玩刷新星级与最佳成绩。集齐四力后终章「生命源境」开启——在源核之心连续迎战回响守卫 · 寂影、枯蚀使徒 · 黯潮与枯寂 · THE WITHERING 三位守护者，让归寂 EON 归位；每一关的营地伙伴都会在归途上等你。</p>
     `;
   }
 
@@ -1760,6 +1899,8 @@ export class GameUI {
         <div class="codex-stat"><span>进化阶段</span><strong>Lv.${evo.level} ${evo.name}</strong></div>
         <div class="codex-stat"><span>四力共鸣</span><strong>${resonanceOn}/${RESONANCES.length}</strong></div>
         <div class="codex-stat"><span>徽章 / 图鉴</span><strong>${badgesOn}/${BADGES.length} · ${codexOn}/${ENEMY_CODEX.length}</strong></div>
+        <div class="codex-stat"><span>旅者等级</span><strong>Lv.${profileInfo(save.xp).level} ${profileInfo(save.xp).title}</strong></div>
+        <div class="codex-stat"><span>纪念品 / 商店</span><strong>${(save.collection?.souvenirs || []).length}/${SOUVENIRS.length} · ${ownedShopItems(save).length}/${SHOP_ITEMS.length}</strong></div>
       </div>`;
     const badges = BADGES.map((b) => {
       const on = hasBadge(save, b.id);
@@ -1783,6 +1924,101 @@ export class GameUI {
         <div><h3 class="evo-h">冒险徽章</h3><div class="badge-grid">${badges}</div></div>
         <div><h3 class="evo-h">敌人图鉴</h3><div class="codex-grid">${codex}</div></div>
       </div>`;
+  }
+
+  /** 8.0 纪念堂：旅者档案 + 15 件纪念品（关卡拾取）+ 16 件商店收藏（纪念品 / 奖品 / 装饰）。 */
+  _advHallHtml() {
+    const save = this.save;
+    const prof = profileInfo(save.xp);
+    const ownedSouv = new Set(Array.isArray(save.collection?.souvenirs) ? save.collection.souvenirs : []);
+    const shopOwned = new Set(ownedShopItems(save).map((it) => it.id));
+    const sum = shopSummary(save);
+    const worldNames = { forest: '微光森林', ice: '冰雪洞穴', volcano: '远古火山', sky: '苍穹之境', genesis: '生命源境' };
+    const souvCards = SOUVENIRS.map((sv) => {
+      const on = ownedSouv.has(sv.id);
+      return `
+        <div class="hall-card ${on ? 'is-on' : 'is-off'}" data-souvenir="${sv.id}" data-world="${sv.levelId}">
+          <span class="hall-ico" aria-hidden="true">${on ? '✦' : '?'}</span>
+          <div class="hall-card-body">
+            <strong>${on ? sv.name : '？？？'}</strong>
+            <em>${worldNames[sv.levelId] || sv.levelId} · ${on ? '已收录' : '尚未拾取'}</em>
+            <p>${on ? sv.desc : '继续在该关卡里探索高台与角落，靠近这枚金色徽章即可收录。'}</p>
+          </div>
+        </div>`;
+    }).join('');
+    const shopCards = SHOP_ITEMS.map((it) => {
+      const on = shopOwned.has(it.id);
+      return `
+        <div class="hall-card hall-card-shop ${on ? 'is-on' : 'is-off'}" data-shop-item="${it.id}" data-kind="${it.kind}">
+          <span class="hall-ico hall-ico-${it.kind === '纪念品' ? 'souv' : it.kind === '奖品' ? 'prize' : 'deco'}" aria-hidden="true">${on ? it.glyph : '?'}</span>
+          <div class="hall-card-body">
+            <strong>${on ? it.name : '？？？'}<i class="hall-kind">${it.kind}</i></strong>
+            <em>${on ? '已收藏' : `纪念商店 · ${it.price} 金币`}</em>
+            <p>${on ? it.desc : '在纪念商店用金币把它带回家吧。'}</p>
+          </div>
+        </div>`;
+    }).join('');
+    return `
+      <div class="hall-profile">
+        <div class="hall-profile-head">
+          <span class="unlock-badge">旅者档案</span>
+          <strong>Lv.${prof.level} · ${prof.title}</strong>
+          <em>${prof.titleEn} · ${prof.maxed ? '已满级' : `经验 ${prof.cur} / ${prof.need}`}</em>
+        </div>
+        <div class="hall-xp-track" role="progressbar" aria-valuemin="0" aria-valuemax="${prof.need}" aria-valuenow="${prof.cur}" aria-label="旅者经验"><b style="width:${Math.round(prof.progress * 1000) / 10}%"></b></div>
+        <div class="hall-stats">
+          <span>纪念品 <b>${ownedSouv.size}/${SOUVENIRS.length}</b></span>
+          <span>商店收藏 <b>${sum.total}/${sum.all}</b>（纪念品 ${sum.souvenir} · 奖品 ${sum.prize} · 装饰 ${sum.deco}）</span>
+          <span>累计经验 <b>${prof.xp}</b></span>
+          <span>金币钱包 <b>${save.wallet || 0}</b></span>
+        </div>
+        <p class="hall-note">击败敌人、精英与守护者，肃清路段，拾取纪念品，与营地伙伴相遇以及通关都会累积旅者经验（最高 Lv.${MAX_PROFILE_LEVEL}）；纪念品只在旅途中拾取或收藏，不影响战斗数值。</p>
+      </div>
+      <h3 class="evo-h">旅途纪念品 · SOUVENIRS（${ownedSouv.size}/${SOUVENIRS.length}）</h3>
+      <div class="hall-grid">${souvCards}</div>
+      <h3 class="evo-h">纪念商店收藏 · COLLECTION（${sum.total}/${sum.all}）</h3>
+      <div class="hall-grid hall-grid-shop">${shopCards}</div>
+      <p class="adv-foot">纪念品散落在五关的 52 个路段沿途（多数在高台或石台上）；商店收藏只是纪念与陈列，不卖数值，不影响平衡。集齐 8 件 / 15 件纪念品、购买 4 / 10 / 全部商品都会解锁对应徽章。</p>`;
+  }
+
+  /** 8.0 纪念商店：用金币（钱包）购买纪念品 / 奖品 / 营地装饰。 */
+  _advShopHtml() {
+    const save = this.save;
+    const wallet = Math.max(0, Number(save.wallet) || 0);
+    const owned = new Set(ownedShopItems(save).map((it) => it.id));
+    const sum = shopSummary(save);
+    const groups = [
+      { kind: '纪念品', en: 'SOUVENIRS', desc: '五关主题的小纪念品，买下后永久陈列在纪念堂。' },
+      { kind: '奖品', en: 'PRIZES', desc: '通关荣誉奖品，奖励一路走来的旅者。' },
+      { kind: '装饰', en: 'CAMP DECOR', desc: '营地风格的小装饰，让纪念堂更像家。' },
+    ];
+    const sections = groups.map((g) => {
+      const items = SHOP_ITEMS.filter((it) => it.kind === g.kind);
+      const cards = items.map((it) => {
+        const has = owned.has(it.id);
+        const poor = !has && wallet < it.price;
+        return `
+          <div class="shop-card ${has ? 'is-owned' : ''}${poor ? ' is-poor' : ''}" data-shop-item="${it.id}" data-kind="${it.kind}">
+            <span class="shop-ico" aria-hidden="true">${it.glyph}</span>
+            <div class="shop-card-body">
+              <div class="shop-card-head"><strong>${it.name}</strong><span class="shop-price">${it.price} <small>金币</small></span></div>
+              <p>${it.desc}</p>
+              <button class="btn ${has ? 'btn-ghost' : 'btn-primary'} btn-shop-buy" type="button" data-adv-action="buy-item" data-item="${it.id}" ${has ? 'disabled' : ''} aria-label="${has ? it.name + ' 已收藏' : '购买' + it.name + '，' + it.price + ' 金币'}">${has ? '✓ 已收藏' : poor ? `金币不足 · ${it.price}` : `购买 · ${it.price} 金币`}</button>
+            </div>
+          </div>`;
+      }).join('');
+      return `
+        <h3 class="evo-h">${g.kind} · ${g.en}（${items.filter((it) => owned.has(it.id)).length}/${items.length}）</h3>
+        <p class="shop-desc">${g.desc}</p>
+        <div class="shop-grid">${cards}</div>`;
+    }).join('');
+    return `
+      <div class="shop-head">
+        <span class="unlock-badge">纪念商店</span>
+        <div class="shop-head-body"><strong>金币钱包 <em class="shop-wallet">${wallet}</em></strong><span>已收藏 ${sum.total}/${sum.all}（纪念品 ${sum.souvenir} · 奖品 ${sum.prize} · 装饰 ${sum.deco}）· 金币来自拾取与通关奖励，可在「进化」或这里使用</span></div>
+      </div>
+      ${sections}
+      <p class="adv-foot">纪念商店只出售收藏与纪念，不卖生命、攻击或任何战斗数值——所有商品都不会改变关卡难度与平衡。购买 4 / 10 / 全部商品可解锁「小小收藏家 / 陈列室主人 / 归途收藏家」徽章。</p>`;
   }
 
   /** 4.0 / 5.0 伙伴手册：四位伙伴的来历、小传、同行助力与「同行 / 待命」切换（最多 2 位同行）。 */
@@ -2118,6 +2354,20 @@ export class GameUI {
       this._renderAdventure();
       return;
     }
+    if (action === 'buy-item') {
+      const id = el.dataset.item;
+      const res = this.game.buyShopItem?.(id);
+      if (!res) return;
+      if (!res.ok) {
+        if (res.reason === 'poor') this.toast(`金币不足：还需要 ${res.item.price - (Number(save.wallet) || 0)} 金币`, 'warn', 2200);
+        else if (res.reason === 'owned') this.toast('这件纪念品已经收藏过了', 'info', 1800);
+        return;
+      }
+      this.audio.checkpoint?.();
+      this._renderAdventure();
+      this.syncHome();
+      return;
+    }
     if (action === 'evolve') {
       const res = evolveDino(save);
       if (!res.ok) {
@@ -2192,6 +2442,8 @@ export class GameUI {
     }
     if (name === 'adventure') {
       this._stopEvoPreview();
+      // 8.0：纪念商店 / 纪念堂购买后回到首页时同步钱包与旅者档案
+      if (this.game && this.game.state === 'menu') this.syncHome();
     }
     if (name === 'settings') {
       // 关闭设置时，确认框也一并关闭

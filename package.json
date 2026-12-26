@@ -1,8 +1,8 @@
 {
   "name": "dino-adventure",
   "private": true,
-  "version": "7.0.0",
-  "description": "Dino Adventure 7.0 纯战斗版：无剧情无伙伴，五关递进难度、遭遇战波次与精英、三阶段终章 Boss、统一数值与 buff 上限管理。",
+  "version": "8.0.0",
+  "description": "Dino Adventure 8.0 归途：五关 52 段不封锁的连续旅途、伙伴营地、15 件纪念品与纪念商店、旅者经验等级、终章三位守护者连战、蚀魂幽火 / 源核哨兵与归寂尖刺；剧情可随时按 X 跳过。",
   "type": "module",
   "scripts": {
     "dev": "vite",

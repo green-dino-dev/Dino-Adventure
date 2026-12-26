@@ -66,6 +66,7 @@ import {
 import { drawDino } from './entities/Dinosaur.js';
 import { drawCoin, drawFruit } from './entities/Collectible.js';
 import { drawCinematic } from './Cinematic.js';
+import { drawCamp, drawSouvenir, drawSpikes } from './Journey.js';
 
 const TAU = Math.PI * 2;
 
@@ -295,7 +296,11 @@ export class Renderer {
     }
     if (genesis && level.erosions && level.erosions.length) drawErosionFields(ctx, level.erosions, time);
 
-    // 3) 收集物
+    // 2c) 8.0 归途：伙伴营地（安全平台 + 伙伴 + 交互气泡）与终章归寂尖刺
+    if (g.camp) drawCamp(ctx, g.camp, time, Boolean(g.camp.near), Boolean(g.camp.met));
+    if (level.spikes && level.spikes.length) drawSpikes(ctx, level.spikes, time);
+
+    // 3) 收集物（含 8.0 纪念品）
     for (const coin of level.coins) {
       if (coin.taken) continue;
       drawCoin(ctx, coin.x, coin.y, time, hash(coin.x * 0.13 + coin.y * 0.07) * 6.28);
@@ -307,6 +312,12 @@ export class Renderer {
     }
     if (ice && level.crystals) drawCrystals(ctx, level.crystals, time);
     if (sky && level.feathers) drawFeathers(ctx, level.feathers, time);
+    // 8.0 纪念品（每关 3 件，普通 / 隐藏陈列在关卡各处）
+    if (level.souvenirs) {
+      for (const s of level.souvenirs) {
+        if (!s.taken) drawSouvenir(ctx, s, time);
+      }
+    }
 
     // 4) 移动障碍
     for (const mover of level.movers) {

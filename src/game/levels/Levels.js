@@ -130,7 +130,7 @@ const DEFINITIONS = {
     name: '生命源境',
     chapter: '终章 · 生命源境',
     en: 'GENESIS SANCTUARY',
-    desc: '穿过寂静回廊与回响之径，在生命源核前迎战三阶段形态的枯寂 · THE WITHERING。',
+    desc: '穿过寂静回廊与回响之径，在生命源核前连续迎战回响守卫 · 寂影、枯蚀使徒 · 黯潮与枯寂 · THE WITHERING 三位守护者，让四力重归循环。',
     worldWidth: GENESIS_WORLD_WIDTH,
     theme: 'genesis',
     hasBoss: true,

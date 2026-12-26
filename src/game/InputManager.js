@@ -16,6 +16,8 @@ const KEY_MAP = {
   KeyK: 'fire',
   KeyL: 'shield',
   KeyE: 'dialog',
+  // 8.0：X 跳过剧情（对话播放中跳过当前及排队中的全部剧情对话；开场动画中直接跳过动画）
+  KeyX: 'skip',
   Escape: 'pause',
 };
 

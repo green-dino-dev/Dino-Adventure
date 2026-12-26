@@ -589,7 +589,7 @@ export function drawSkyTerrain(ctx, level, time) {
   // 2) 浮空岛
   for (let i = 0; i < level.solids.length; i += 1) drawIsland(ctx, level.solids[i], time, i);
   // 3) 平台与移动云台
-  for (const plat of level.platforms) drawSkyPlatform(ctx, plat, time);
+  for (const plat of level.platforms) { if (!plat.camp) drawSkyPlatform(ctx, plat, time); }
 }
 
 export function drawSkyCheckpoint(ctx, cp, time) {

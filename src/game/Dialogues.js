@@ -45,6 +45,8 @@ export const SPEAKERS = Object.freeze({
   boss_lava: { key: 'boss_lava', name: '熔岩巨龙', role: 'MAGMA BEAST · 烈焰火山守护者', color: '#ff8a4c', glow: '#ffe1a1', kind: 'boss', glyph: '焰' },
   boss_sky: { key: 'boss_sky', name: '苍穹巨鹏', role: 'SKY SENTINEL · 苍穹守护者', color: '#8fd3ff', glow: '#e8f7ff', kind: 'boss', glyph: '羽' },
   boss_eon: { key: 'boss_eon', name: '枯寂 · THE WITHERING', role: '失衡的回声 · 不是敌人', color: '#c9a0ff', glow: '#e8dcff', kind: 'boss', glyph: '枯' },
+  boss_shade: { key: 'boss_shade', name: '回响守卫 · 寂影', role: 'ECHO WARDEN · 源核的第一道回响', color: '#9a8cff', glow: '#d9d2ff', kind: 'boss', glyph: '影' },
+  boss_eclipse: { key: 'boss_eclipse', name: '枯蚀使徒 · 黯潮', role: 'ECLIPSE HERALD · 归寂的潮汐', color: '#b07bd8', glow: '#e8d4ff', kind: 'boss', glyph: '潮' },
 });
 
 export const SPEAKER_KEYS = Object.freeze(Object.keys(SPEAKERS));
@@ -718,6 +720,159 @@ register({
     ['dino', '谢谢你让我们看见失衡的样子。现在，回到循环里去吧——该结束的结束，该休息的休息。'],
     ['boss_eon', '……好……'],
     ['narrator', '枯寂化作一道很轻的回声，慢慢退回生命源核深处。归寂 EON 终于归位：结束之后，新的开始正悄悄发芽。'],
+  ]),
+});
+
+// ---- 8.0 终章三位守护者：寂影 → 黯潮 → 枯寂 -----------------------------------------------------
+
+register({
+  id: 'boss_shade_intro',
+  category: 'boss',
+  worldId: 'genesis',
+  title: '回响守卫 · 初醒',
+  lines: lines([
+    ['narrator', '源核之心的大门在身后合拢。第一道紫影从光脉里浮起——它不是枯寂，而是枯寂投下的第一道回响。'],
+    ['boss_shade', '……止步……此处……不欢迎……流动……'],
+    ['dino', '你就是回响守卫 · 寂影吧？你把归寂的回声挡在门外，是不想让别人听见它吗？'],
+    ['boss_shade', '……回声……太吵……静下来……才不会……痛……'],
+    ['dino', '可回声不是噪音呀。它是在提醒我们：有些声音，值得被听见。让我过去，我把你的话带进去。'],
+  ]),
+});
+
+register({
+  id: 'boss_shade_phase2',
+  category: 'boss',
+  worldId: 'genesis',
+  title: '回响守卫 · 执念',
+  lines: lines([
+    ['boss_shade', '……那就……让你也……静下来……'],
+    ['dino', '你的拳头里全是害怕。别怕——回声散了，你还在。'],
+  ]),
+});
+
+register({
+  id: 'boss_shade_outro',
+  category: 'boss',
+  worldId: 'genesis',
+  title: '回响守卫 · 被听见并不吵',
+  lines: lines([
+    ['narrator', '寂影的轮廓在光里一点点淡去，化作一圈安静的回响沉入地面。'],
+    ['boss_shade', '……原来……被听见……并不吵……'],
+    ['dino', '谢谢你守在这里。剩下的路，我自己去走。'],
+  ]),
+});
+
+register({
+  id: 'boss_eclipse_intro',
+  category: 'boss',
+  worldId: 'genesis',
+  title: '枯蚀使徒 · 初醒',
+  lines: lines([
+    ['narrator', '回廊尽头，暗紫色的潮水漫过石阶。枯蚀使徒 · 黯潮从潮心站起，四周的光脉一寸寸黯下去。'],
+    ['boss_eclipse', '……潮水……会带走……所有的……疼……'],
+    ['dino', '你是黯潮吧？你想用遗忘盖住伤口，可被潮水带走的东西，连美好的也一起没了。'],
+    ['boss_eclipse', '……记得……太累……不如……不记得……'],
+    ['dino', '累的时候可以歇一歇，但别把整颗心都交给潮水。我会把你冲走的东西，一样一样带回来。'],
+  ]),
+});
+
+register({
+  id: 'boss_eclipse_phase2',
+  category: 'boss',
+  worldId: 'genesis',
+  title: '枯蚀使徒 · 执念',
+  lines: lines([
+    ['boss_eclipse', '……那就……一起……沉下去……'],
+    ['dino', '潮水退去之后，礁石还在。我不会沉的！'],
+  ]),
+});
+
+register({
+  id: 'boss_eclipse_outro',
+  category: 'boss',
+  worldId: 'genesis',
+  title: '枯蚀使徒 · 退潮之后',
+  lines: lines([
+    ['narrator', '黯潮退成一片浅浅的水洼，露出一枚被浪磨圆的紫色贝壳。'],
+    ['boss_eclipse', '……退潮……之后……原来……还有……路……'],
+    ['dino', '看，潮水退去不是失去，是让路重新露出来。前面就是源核了——最后一位，我自己去面对。'],
+  ]),
+});
+
+// ---- 8.0 伙伴营地闲聊（可重复交谈，不冻结战斗、不必收录） ---------------------------------------
+
+register({
+  id: 'camp_forest',
+  category: 'companion',
+  worldId: 'forest',
+  companionId: 'moss',
+  onlyOnce: false,
+  title: '苔苔的营地 · 歇一会儿',
+  lines: lines([
+    ['narrator', '营地的小灯暖融融的，四周安静得只剩虫鸣。苔苔趴在平台边朝豆豆招手。'],
+    ['moss', '豆豆！这里是我搭的小营地，没有怪物会来——放心歇一会儿吧！'],
+    ['moss', '森林的守护者其实不坏，它只是太怕失去叶子了。你见到它的时候，记得替我告诉它：新芽比落叶更值得期待。'],
+    ['moss', '对了，看到路边发光的菱形小徽章别错过，那是旅途的纪念品，可以收进纪念堂哦！'],
+  ]),
+});
+
+register({
+  id: 'camp_ice',
+  category: 'companion',
+  worldId: 'ice',
+  companionId: 'frost',
+  onlyOnce: false,
+  title: '霜霜的营地 · 暖一暖',
+  lines: lines([
+    ['narrator', '营地平台悬在冰湖上方，厚厚的绒毯把寒气挡在外面。霜霜正捧着一杯热腾腾的苔藓茶。'],
+    ['frost', '呼……外面冷吧？来，暖一暖。这里没有雪怪，也没有暴风。'],
+    ['frost', '霜冻把记忆冻住了，可冰化了不等于忘记——你替我告诉那头大兽：记忆是拿来带在身上的，不是拿来锁住的。'],
+    ['frost', '还有，冰面很滑，冲刺比硬停更稳；在营地歇够了再出发也不迟。'],
+  ]),
+});
+
+register({
+  id: 'camp_volcano',
+  category: 'companion',
+  worldId: 'volcano',
+  companionId: 'ember',
+  onlyOnce: false,
+  title: '焰焰的营地 · 纳凉台',
+  lines: lines([
+    ['narrator', '营地平台架在离火山口不远的高台上，四周出奇地凉快。焰焰正对着一小簇火苗发呆。'],
+    ['ember', '嘿！这是我偷偷搭的纳凉台，连熔岩甲虫都爬不上来，安心坐！'],
+    ['ember', '火山口那位大概还在拼命烧火，想让所有人觉得它很强……你告诉它，火照亮别人的时候才最亮。'],
+    ['ember', '路边的纪念品徽章记得捡！我可攒了好多，等回去了咱们比一比谁的收藏多。'],
+  ]),
+});
+
+register({
+  id: 'camp_sky',
+  category: 'companion',
+  worldId: 'sky',
+  companionId: 'aeri',
+  onlyOnce: false,
+  title: '云云的营地 · 等风来',
+  lines: lines([
+    ['narrator', '营地平台浮在两座岛之间的云隙上，风把云吹成软绵绵的台阶。云云正在这里等风。'],
+    ['aeri', '哇，你找到这里啦！这里云最稳，没有雷云也没有飓风，是我最喜欢的地方！'],
+    ['aeri', '云上的大鹏总觉得所有翅膀都得飞同一条路……你替我告诉它：不一样的翅膀，也能一起飞呀。'],
+    ['aeri', '对了对了，发光的菱形纪念品在浮岛上到处都是，把它们的名字都记下来吧！'],
+  ]),
+});
+
+register({
+  id: 'camp_genesis',
+  category: 'companion',
+  worldId: 'genesis',
+  companionId: 'moss',
+  onlyOnce: false,
+  title: '苔苔的营地 · 源核前夜',
+  lines: lines([
+    ['narrator', '这里是源核前最后的营地，回廊里的一切喧嚣都被挡在平台之外。苔苔把一盏小灯挂在灯柱上。'],
+    ['moss', '豆豆，歇一会儿吧。前面就是源核之心了，三道回响都在等你。'],
+    ['moss', '寂影、黯潮、枯寂——它们其实都是同一个声音：怕失去。你每打败一个，就多听懂一点它们想说的话。'],
+    ['moss', '地上升起的紫色尖刺有规律地升降，看准空档再过去；会飞的幽火和地上的哨兵，也要记得绕开正面。'],
   ]),
 });
 

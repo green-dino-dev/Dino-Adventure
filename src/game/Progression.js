@@ -80,7 +80,8 @@ export const WORLDS = Object.freeze([
     force: '共生',
     theme: '联结 · 重生',
     // 7.0 纯战斗：终章不再有同行伙伴与守护者助阵，改为独自迎战三阶段枯寂
-    desc: '穿过寂静回廊与回响之径，在生命源核前独自迎战三阶段形态的枯寂 · THE WITHERING，让四力重归循环，完成生命最伟大的进化。',
+    // 8.0：终章改为三位守护者连战（寂影 → 黯潮 → 枯寂），沿途还有伙伴营地与归寂尖刺
+    desc: '穿过寂静回廊与回响之径，在源核之心连续迎战三位守护者——回响守卫 · 寂影、枯蚀使徒 · 黯潮与枯寂 · THE WITHERING，让四力重归循环。',
     levelName: '生命源境',
     levelId: 'genesis',
     status: 'ready',
@@ -438,7 +439,11 @@ export const ENEMY_CODEX = Object.freeze([
   { id: 'storm', name: '雷云', desc: '悬停在云海间的雷暴云，蓄力后会在你头顶劈下闪电。' },
   { id: 'boss_sky', name: '苍穹巨鹏', desc: '第四章 Boss：俯冲、羽刃、飓风冲锋、雷击与旋风。' },
   { id: 'echo', name: '残响之灵', desc: '游荡在生命源境回廊里的归寂残响，蓄力后吐出追踪的残响弹。' },
-  { id: 'boss_eon', name: '枯寂 · THE WITHERING', desc: '终章 Boss：归寂坠击、归寂回响、归寂横扫与侵蚀领域；按生命分为回响之影 / 双影共鸣 / 源核真形三阶段。' },
+  { id: 'wisp', name: '蚀魂幽火', desc: '终章回廊里游荡的紫色幽火，发现豆豆后会不紧不慢地贴上来；引开它再回头解决。' },
+  { id: 'sentry', name: '源核哨兵', desc: '钉在地上的源核机关塔，蓄力后朝豆豆射出一枚紫色弹；不吃击退，绕开或冲刺穿越。' },
+  { id: 'boss_shade', name: '回响守卫 · 寂影', desc: '终章第一位守护者：归寂坠击、归寂回响、归寂横扫三招循环，节奏最容易读。' },
+  { id: 'boss_eclipse', name: '枯蚀使徒 · 黯潮', desc: '终章第二位守护者：速度更快，并会在连招中加入侵蚀领域。' },
+  { id: 'boss_eon', name: '枯寂 · THE WITHERING', desc: '终章第三位、也是最后一位守护者：四招全开，前摇更短、落地硬直更短——把前两场学会的全部用上。' },
 ]);
 
 export const BADGES = Object.freeze([
@@ -451,7 +456,12 @@ export const BADGES = Object.freeze([
   { id: 'volcano_clear', name: '熔心征服者', desc: '击败熔岩巨龙，通关远古火山。' },
   { id: 'sky_clear', name: '苍穹征服者', desc: '击败苍穹巨鹏，通关苍穹之境。' },
   { id: 'four_forces', name: '四力共鸣', desc: '通关四大世界，让生命循环重新流动。' },
-  { id: 'genesis_clear', name: '归寂回响', desc: '独自击败三阶段形态的枯寂，通关终章「生命源境」，让归寂 EON 归位。' },
+  { id: 'genesis_clear', name: '归寂回响', desc: '连续击败寂影、黯潮与枯寂三位守护者，通关终章「生命源境」，让归寂 EON 归位。' },
+  { id: 'souvenir_8', name: '拾光者', desc: '在旅途中拾取 8 件纪念品。' },
+  { id: 'souvenir_all', name: '纪念堂主人', desc: '集齐五关全部 15 件纪念品。' },
+  { id: 'shop_4', name: '小小收藏家', desc: '在纪念商店购买 4 件纪念品 / 奖品。' },
+  { id: 'shop_10', name: '陈列室主人', desc: '在纪念商店购买 10 件纪念品 / 奖品。' },
+  { id: 'shop_all', name: '归途收藏家', desc: '把纪念商店的全部商品带回家。' },
 ]);
 
 export function hasBadge(save, id) {
