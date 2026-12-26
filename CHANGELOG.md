@@ -2,6 +2,51 @@
 
 本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [8.0.0 · 归途] - 2026-12-26
+
+**剧情与世界观回归，但绝不干扰游玩；伙伴只留在营地里；五关 52 段不封锁的连续旅途；终章三位守护者连战；旅者经验等级、15 件纪念品与 16 件纪念商店收藏；第五关新增蚀魂幽火 / 源核哨兵 / 归寂尖刺。** 版本号 `8.0.0`，首页徽章「8.0 · 归途」，`<title>`「Dino Adventure · 归途」。
+
+### Added（新增）
+
+- **连续旅途 · 路段系统（`src/game/Journey.js`）**：`COMBAT_ONLY = false`、`STORY_ENABLED = true`、`PARTNER_CAMP_ONLY = true`、`ARENA_LOCKS = false`、`FINAL_BOSS_COUNT = 3`。五关切分为 **52 个路段**（森林 10 / 冰洞 10 / 火山 10 / 天空 10 / 终章 12），共 **88 只路段敌人 / 4 只精英**；踏入即激活该段敌人，**不封锁走位、不强制清怪**；威胁等级 ★1–★5 逐段递增（`SEGMENT_HP_STEP = 0.04`，满级 ×1.16）；肃清奖励金币 `1 + tier`（2–6）与经验 `10 + 4 × tier`（14–30）；`run.segments / run.segmentsDone` 落盘，读档 / 检查点恢复不重复。
+- **伙伴营地（每关一座安全平台）**：`CAMPS`（森林 `camp_forest` / 冰洞 `camp_ice` / 火山 `camp_volcano` / 天空 `camp_sky` / 终章 `camp_genesis`），平台 240px 宽、带灯柱与营地旗；`CAMP_SAFE_RADIUS = 220`，`applyLevelTweaks()` 套用 `ENEMY_TWEAKS / HAZARD_TWEAKS` 并清理营地半径内的敌人、可破坏冰块、冰锥、落石与雪球起点（五关 `enemiesNear = 0`）。站上台面靠近伙伴（`CAMP_TALK_RANGE = 74`）出现「E 交谈 / E 打招呼」气泡、HUD「⌂ 营地 · 按 E 与伙伴交谈」与触屏按钮；按 `E` 首次相遇（写入 `save.companions`、**旅者经验 +15**、toast）或日常闲聊（可重复）。伙伴**不出战、不助力、不三段跳**（`_aidList()` 恒为空、`maxJumps = 2`）。
+- **纪念品 15 件**：每关 3 件（`SOUVENIRS`，如苔藓琥珀 / 林间明信片 / 巨像徽记 … 新生之芽），沿途中高台 / 石台拾取；写入 `save.collection.souvenirs` 永久收录，**首次收录 +20 经验**；累计 8 件发 `souvenir_8`「拾光者」、15 件发 `souvenir_all`「纪念堂主人」；已收录的不再生成。
+- **旅者经验等级（`src/game/Meta.js`）**：`XP`（击杀 6 / 精英 14 / 守护者 26 / 纪念品 20 / 首次结识伙伴 15 / 通关 40 + 星级 ×18 + 首通 30 / 新连击纪录每 10 +8）；`MAX_PROFILE_LEVEL = 30`，`xpForLevel(n) = 30(n−1)² + 30(n−1)`（Lv.2 = 60、Lv.3 = 180 …）；7 档称号「初行旅者 / 林间旅人 / 四力行者 / 归途守望 / 星辉旅者 / 源核贤者 / 传奇旅者」；首页旅者档案芯片、HUD `#hud-journey`（等级 + 称号 + 经验条 + 纪念品 n/15）、结算第 5 张统计卡、升级 toast / 飘字 / 粒子。
+- **纪念商店与纪念堂**：`SHOP_ITEMS` 16 件（纪念品 5 / 奖品 5 / 装饰 6，总价 **1320** 金币）；`buyShopItem()` 校验 `missing / owned / poor`，扣款写 `save.shopOwned`，解锁 `shop_4 / shop_10 / shop_all` 徽章；**只卖收藏不卖数值**。手册新增「纪念堂」「商店」页签（共 7 页签：世界地图 / 关卡选择 / 进化 / 收藏 / 故事 / 纪念堂 / 商店）+ 首页 `#btn-hall / #btn-shop` 入口；纪念堂陈列 15 张纪念品卡 + 16 张已购收藏卡（共 31 张）。
+- **终章三位守护者连战**：`FINAL_BOSSES = [回响守卫 · 寂影 24, 枯蚀使徒 · 黯潮 30, 枯寂 · THE WITHERING 36]`；标准生命 **41 / 51 / 61**，试炼 Lv.5 **72 / 89 / 107**（合计 268 ≤ 270）。过渡守护者倒下只推进顺位（`bossTier`、`bossPending.timer = 2.2s`，对话阶段冻结）：生命 +1、无敌 1.4s、清弹幕与侵蚀预警、**经验 +26**、toast 播报、播放退场对话；下一位满血登场并播自己的初醒对话。只有第三位倒下才 `bossDefeated`、解除屏障、开启新生之门、触发结局。图鉴新增 `boss_shade / boss_eclipse`，`boss_eon` 文案改为第三位。
+- **终章新怪 `wisp` 蚀魂幽火（13 只）**：30×30 追踪幽火，玩家进入巢穴 ±`range`(220) 且垂直 250px 内缓慢贴近，离开则 0.8 倍速回巢；受击僵直 0.24s 内只被击退（120 px/s）不追击。
+- **终章新怪 `sentry` 源核哨兵（5 只）**：38×44 固定炮台（s4 / s6 / s7 / s11 / s12，射程 360–400，冷却 2.6–2.0s），蓄力 0.55s 后朝玩家射 1 枚紫色弹；**不吃击退**，蓄力中受击被打断并延后 ≥0.7s；射程外用不隔空开炮。
+- **归寂尖刺 8 组（仅终章）**：`GENESIS_SPIKES / spikePhase() / drawSpikes()`；升起 1.3–1.5s、落下 1.2–1.4s、相位偏移 0 / 0.2 / 0.4 / 0.5 / 0.6 / 0.9，交错节奏；升起且 `rise > 0.55` 时造成 1 点伤害；对话阶段与其他机关一同冻结。
+- **剧情回归（70 段）**：世界旁白 5 + 区域见闻 15 + 伙伴 29 + 守护者 21；营地相遇 / 闲聊、寂影 / 黯潮 / 枯寂的初醒·执念·退场等 8.0 文案；区域见闻 `lore_*` 与瞬时台词不冻结战斗，正式剧情永远优先于见闻（`queueDialog` 中见闻让位且不计已读）。
+- **跳过剧情提示**：对话框按钮固定显示「跳过剧情 `X` ▸▸」（`<kbd>X</kbd>`）；开场动画跳过带 `X` 提示；底部键位提示追加「E 交谈 · X 跳过剧情」；`KeyE → dialog`、`KeyX → skip`；`skipStory()` 一次清空当前与队列中所有正式剧情（保留见闻 / 瞬时台词）；`E` / 点击仍可只结束当前段。
+- **数值与 buff 总闸（`Balance.js`）**：终章曲线 1.60 → **1.70**；`SEGMENT_HP_STEP = 0.04 / MAX_SEGMENT_TIER = 5 / MAX_SEGMENT_MUL = 1.16`；`MAX_BOSS_TOTAL_HP = 270`；`segmentMul / segmentHpMul / finalBossDef / finalBossBaseHp / finalBossHp / segmentClearCoins / segmentClearXp`；`checkBalanceInvariants()` 扩展（路段倍率区间、路段奖励递增、三守护者各自 ≤ 120 与合计 ≤ 270）。
+- **图鉴与徽章**：图鉴新增 `wisp / sentry / boss_shade / boss_eclipse`（共 16 条）；徽章新增 `souvenir_8 / souvenir_all / shop_4 / shop_10 / shop_all`（共 15 枚）。
+- **调试接口**：`debug.balance()`（新字段/新常量）、`gainXp / addWallet / buyItem / shop / talkPartner / skipStory / spawnEnemy / removeEnemy`；`snapshot()` 新增 `segments / segment / camp / nearCamp / souvenirs / spikes / bossTier / bossCount / bossPending / xp / shopOwned / profile` 等。
+
+### Changed（调整）
+
+- **7.0 遭遇战停用**：`ARENA_LOCKS = false`，`Game` 不再初始化 `arenas`（`this.arenas = []`），不生成封锁线 / 预警 / 波次；`CombatWaves.js` 与 `Balance.ARENA` 保留以便回退；`run.arenas` 仍被清洗保留。
+- **伙伴系统**：6.x 的途中相遇 / 出战 / 助力 / 三段跳全部停用（`PARTNER_CAMP_ONLY = true`）；`setParty` 恒为空、`_updateEncounter` 直接返回、`maxJumps = 2`；伙伴仅作为营地 NPC 出现（手册 / 字幕保留形象）。
+- **HUD**：左上第二行「旅者等级 + 称号 + 经验条 · ✦ 纪念品 n/15」；顶部中央新增路段徽章 `#hud-segment`（路段 n/N · 名称 · ★ · 剩余）与营地徽章 `#hud-camp`；Boss 血条名称在终章显示「守护者 n/3 · 名称」；触屏新增 `#btn-camp-talk`（离开战斗 / 暂停 / 结算自动收起）。
+- **首页 / 手册 / 帮助 / 设置**：版本 `8.0.0`、徽章「8.0 · 归途」、副标题「小恐龙的大冒险 · 归途」；首页新增旅者档案芯片与纪念堂 / 商店入口；手册恢复「故事」页签并新增「纪念堂」「商店」；帮助与设置改为 8.0 口径；结算面板增加旅者经验 / 纪念品统计与「守护者 3/3 · 肃清路段 n 段」文案。
+- **终章守护者**：初始 Boss 改为「回响守卫 · 寂影」（`eonTier: 1`、固定三招循环、不设阶段变形，半血只补一句执念台词）；`boss_*_phase2` 对过渡守护者仅作文本播报。
+- **存档**：`run.segments / run.segmentsDone / run.bossTier`、`save.xp / save.shopOwned`、`collection.souvenirs`；`bossHp` 按当前守护者顺位记录。
+
+### Fixed（修复）
+
+- **归寂尖刺几乎永不升起（严重）**：`_updateJourney` 用编排字段 `sp.up`（升起时长，秒）存放运行期布尔状态，导致 `spikePhase` 周期计算出错 → 新增运行期布尔 `raised`，`up` 保持数值；`snapshot.spikes[].up` 由 `Boolean(raised)` 输出。
+- **区域见闻阻塞正式剧情**：`lore_genesis_core` 等见闻占用 `dialog.active` 时，守护者初醒 / 和解 / 伙伴对话排在队尾延迟播放 → `queueDialog` 中正式剧情让见闻让位（收起见闻不计已读，新剧情插到队首立即播放）。
+- **`SaveSystem.sanitizeRun` 丢弃 `run.segmentsDone`**：终章续玩已肃清路段丢失、结算「肃清路段」统计错误 → 纳入清洗与保留（只保留本关合法路段 id）；`sanitizeCollection.souvenirs` 改为按 15 个真实纪念品 id 过滤。
+- **剧情对话阶段掉进深坑仍扣 1 点生命**：与「对话阶段豆豆不会受伤（`damagePlayer` 直接返回）」矛盾 → `respawnFromPit()` 在 `isDialoguePhase()` 时照常送回检查点但不扣血、不播报「生命 -1」，toast 改为「已回到最近的检查点」。
+- **蚀魂幽火受击击退被追击位移抵消**：受击僵直期间只被击退不追击（`hurtTimer` 0.18 → 0.24s）。
+- **触屏暂停 / 离开战斗时营地交谈按钮残留** → `setTouchVisible(false)` 与 `showPause()` 一并隐藏并复位 HUD 缓存。
+- **商店购买后关闭手册回首页钱包未刷新** → `_closeModal('adventure')` 在 `state === 'menu'` 时调用 `syncHome()`。
+
+### Tests（测试）
+
+- `tests/smoke.mjs` 重写为 8.0 版 **286 项 / 15 节**：首页与菜单（X 跳过开场、故事简介回归、旅者档案、纪念堂 / 商店、手册 7 页签）；新游戏与基础操作（世界旁白 + 对话阶段冻结、按 X 跳过、二段跳上限 2、伙伴不出战）；数值与 buff 管理（不变量、五关曲线 1.00→1.70、试炼 × 路段倍率与封顶、硬上限 3.0 / 120 / 270 / 24 / 20、三守护者血量、五关营地平台）；路段推进（52 段 / 88 敌 / 4 精英、不封锁、威胁等级、奖励落盘、刷新续玩）；伙伴营地（220px 安全区、E 首次相遇 +15 经验、闲聊、见闻让位）；剧情与跳过（70 段、按钮含 X、冻结、X / 按钮跳过、**对话阶段落坑不扣血**）；纪念品与经验（15 件、+20 经验、徽章、Lv.1–30 曲线、升级表现）；纪念商店与纪念堂（16 件、1320 金币、校验、徽章、只卖收藏）；终章三守护者（41 / 51 / 61 依次满血、换场 2.2s、最终解封）；新怪与机关（wisp 追击 / 击退 / 回巢、sentry 蓄力 / 打断 / 不吃击退、尖刺 8 组升降与伤害）；五关通关与试炼结算；暂停 / HUD / 静音 / 失败 / 重置；存档清洗与旧档兼容；手机横屏触控与竖屏提示；运行期错误（0 pageerror / 0 console.error / 0 子资源失败）。
+- 本地生产构建预览连续三轮全绿：286 / 286（第 16、17、18 轮）；线上回归 286 / 286（失败 0）；详见 `docs/8.0/DELIVERY_REPORT.md`。
+
 ## [7.0.0 · 纯战斗版] - 2026-12-25
 
 **取消伙伴与全部剧情，专注战斗**：`COMBAT_ONLY = true` 在入口短路伙伴 / 对话 / 开场动画 / 故事简介 / 结局；新增 **遭遇战系统**（五关 14 场 / 28 波 / 64 敌 / 6 精英）延长关卡时长并制造递进压力；新增 **`Balance.js` 数值与 buff 单一事实源**（关卡曲线 +15%/关、试炼 +15%/级 Lv.5 封顶、总倍率上限 3.0、Boss ≤ 120 / 精英 ≤ 24 / 小怪 ≤ 20），确保数值不崩坏。版本号 `7.0.0`，首页徽章「7.0 · 纯战斗版」。

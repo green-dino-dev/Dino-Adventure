@@ -640,3 +640,104 @@
 
 - `tests/smoke.mjs` 重写为 7.0 版 **331 项 / 10 节**（详见 `docs/7.0/DELIVERY_REPORT.md` §六）：数值不变量、五关矩阵逐只核对、遭遇战全流程、枯寂 64 → 42 → 21 三阶段、试炼、暂停 / 静音 / 失败 / 重置、损坏存档与 6.x 旧存档兼容、手机触控（二段跳上限 2）、运行期错误为零。
 - 本地连续三轮全绿；线上回归见 `docs/7.0/DELIVERY_REPORT.md`。
+
+---
+
+## 22. 8.0「归途」增补（2026-12-26）
+
+> 定位回归：**剧情与世界观的回归，但不影响游玩体验**——开场、旁白、见闻、伙伴、守护者故事全部回来，但对话是非阻塞的字幕条、只有正式剧情才冻结战斗且随时可按 `X` 跳过；伙伴回到关卡里，但只站在「营地」平台上，不出战、不助力、不三段跳；7.0 的「遭遇战封锁线」取消，改为五关 **52 段连续向前**的路段；终章从「三阶段枯寂」改为**三位独立 Boss 连战**；体量约翻倍（路段敌人、15 件纪念品、16 件纪念商店、旅者经验 Lv.1–30）；第五关新增 `wisp`（蚀魂幽火）、`sentry`（源核哨兵）与 `spikes`（归寂尖刺）。完整交付记录见 `docs/8.0/DELIVERY_REPORT.md`。
+
+### 22.1 设计原则与开关（`src/game/Balance.js`）
+
+| 开关 / 常量 | 8.0 值 | 含义 |
+| --- | --- | --- |
+| `COMBAT_ONLY` | `false` | 7.0 的纯战斗总闸关闭 |
+| `STORY_ENABLED` | `true` | 开场动画、故事简介、世界旁白 / 见闻 / 伙伴 / 守护者对话、结局全部开启 |
+| `PARTNER_CAMP_ONLY` | `true` | 伙伴只在营地：`setParty` 恒空、`_aidList()` 恒空、`maxJumps` 固定 2 |
+| `ARENA_LOCKS` | `false` | 不再初始化 7.0 遭遇战与封锁线（`CombatWaves.js` 保留、运行时停用） |
+| `FINAL_BOSS_COUNT` | `3` | 终章三位守护者依次登场 |
+| `CAMP_TALK_RANGE` | `74` | 营地交谈水平半径（判定额外放宽 +40 → 114px） |
+| `MAX_JUMPS` | `2` | 二段跳上限不变（无三段跳） |
+
+- **三条体验底线**：① 战斗可被剧情暂停，但不会被剧情伤害或卡死（对话阶段 `damagePlayer()` 返回 `false`，`respawnFromPit()` 落坑只送回检查点、不扣生命、不打断对话）；② 见闻（`lore`）与瞬时台词（`transient`）从不冻结战斗，只有 `isDialoguePhase()`（`state === 'playing' && active && !active.transient && category !== 'lore'`）才冻结；③ 正式剧情永远优先于见闻（`queueDialog()` 会让见闻让位，`_dismissActiveFiller()`）。
+- **数值仍由 `Balance.js` 单一事实源守卫**：`checkBalanceInvariants()` 在 7.0 基础上新增「终章曲线 1.70」「路段系数封顶 1.16」「三位守护者合计 ≤ 270」等校验，`debug.balance()` 返回 `invariants = []`。
+
+### 22.2 数值与 buff 管理（8.0 增补）
+
+- **关卡曲线** `LEVEL_HP_MUL`：forest 1.00 / ice 1.15 / volcano 1.30 / sky 1.45 / **genesis 1.70**（终章由 1.60 上调 0.10，重点提升第五关）。
+- **试炼**：`TRIAL_HP_STEP = 0.15`、`MAX_TRIAL_TIER = 5`（×1.00 → ×1.75，与 7.0 相同）。
+- **路段威胁系数**：`SEGMENT_HP_STEP = 0.04`、`MAX_SEGMENT_TIER = 5`、`MAX_SEGMENT_MUL = 1.16`（路段档位 1–5 → 1.00 / 1.04 / 1.08 / 1.12 / 1.16）；`segmentHpMul(level, trialTier, segTier) = min(3.0, round2(关卡 × 试炼 × 路段))`。
+- **硬上限**：`MAX_TOTAL_HP_MUL = 3.0`、`MAX_BOSS_HP = 120`、**`MAX_BOSS_TOTAL_HP = 270`**（终章三守护者合计）、`MAX_ELITE_HP = 24`、`MAX_MOB_HP = 20`；统一入口仍为 `scaleEnemyHp(base, mul, { elite, boss })`。
+- **精英** `ELITE = { hpMul: 2.2, speedMul: 1.12, cooldownMul: 0.86, dropMul: 3 }`：只出现在路段编排里（每关 0–1 只，共 4 只），不随机、不叠加。
+- **路段奖励** `SEGMENT = { clearXpBase: 10, clearXpPerTier: 4, clearCoinsBase: 1, clearCoinsPerTier: 1, killXp: 6 }`：清空一个含敌路段得金币 `1 + t`（2–6）、经验 `10 + 4t`（14–30）；无敌人路段（安全段 / 营地段）不发奖励；击杀敌人经验 6。路段肃清**不回血**，回血只来自果实、检查点、Boss 击破 +1 与每段守护者击破 +1。
+- **终章三守护者**：`FINAL_BOSSES` 基础生命 24 / 30 / 36；`finalBossHp(tier, mul) = min(MAX_BOSS_HP, round(baseHp × mul))`。
+
+五关 × 试炼 Lv.0–Lv.5 的 `enemyHpMul`（尚未乘路段系数）：
+
+| 关卡 | Lv.0 | Lv.1 | Lv.2 | Lv.3 | Lv.4 | Lv.5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 微光森林 | ×1.00 | ×1.15 | ×1.30 | ×1.45 | ×1.60 | ×1.75 |
+| 冰雪洞穴 | ×1.15 | ×1.32 | ×1.50 | ×1.67 | ×1.84 | ×2.01 |
+| 远古火山 | ×1.30 | ×1.50 | ×1.69 | ×1.89 | ×2.08 | ×2.28 |
+| 苍穹之境 | ×1.45 | ×1.67 | ×1.89 | ×2.10 | ×2.32 | ×2.54 |
+| 生命源境 | ×1.70 | ×1.95 | ×2.21 | ×2.47 | ×2.72 | ×2.98 |
+
+终章三守护者生命（`finalBossHp`）：
+
+| 试炼 | 寂影（24） | 黯潮（30） | 枯寂（36） | 合计（≤ 270） |
+| --- | --- | --- | --- | --- |
+| Lv.1（终章最低） | 48 | 60 | 72 | 180 |
+| 标准 Lv.0 | **41** | **51** | **61** | 153 |
+| Lv.5（封顶） | **72** | **89** | **107** | **268** |
+
+封顶生效点：终章 Lv.5 第 5 档路段 = 1.70 × 1.75 × 1.16 = 3.451 → **3.0**；终章 Lv.5 精英 `wisp`（基础 4）= 4 × 3.0 × 2.2 = 26.4 → **24**；同条件小怪 = 4 × 3.0 = 12 ≤ 20。
+
+### 22.3 连续路段与营地（`src/game/Journey.js`）
+
+- **路段** `SEGMENTS`：**52 段**（forest 10 / ice 10 / volcano 10 / sky 10 / genesis 12），每段有 `fromX / toX`、敌人清单（`type / x / y / hp`，可带 `elite`）与可选纪念品 / 尖刺；`tier = min(5, 1 + floor(i * 5 / count))` 逐段升档（1 → 5）。
+- **规则**：不封锁走位，踏入路段即激活并一次性生成该段敌人（`_spawnJourneySegment`，血量 `scaleEnemyHp(spec.hp, segmentHpMul(...), { elite })`）；清空后标记 `clearedSegments` 并结算金币 / 经验；进度 `run.segments / run.segmentsDone` 实时落盘，读档恢复。
+- **统计**（`totalJourneySummary()` 审计）：52 段 / **88 只路段敌人** / **4 只精英**（森林 `slime_4*`、冰洞 `frost_4*`、火山 `magma_4*`、终章 `wisp_4*`）/ **15 件纪念品** / **8 组尖刺**。
+- **五关编排**：
+
+  | 关卡 | 段数 | 路段敌人 | 精英 | 纪念品 | 尖刺 | 营地（x） | 安全段 |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 微光森林 | 10 | 20 | 1 | 3 | 0 | `camp_forest` 3940 | — |
+  | 冰雪洞穴 | 10 | 15 | 1 | 3 | 0 | `camp_ice` 2820 | 第 7 段「冰晶哨塔」 |
+  | 远古火山 | 10 | 17 | 1 | 3 | 0 | `camp_volcano` 4800 | — |
+  | 苍穹之境 | 10 | 16 | 0 | 3 | 0 | `camp_sky` 4200 | 第 10 段 |
+  | 生命源境 | 12 | 20 | 1 | 3 | 8 | `camp_genesis` 2760 | 第 9、10 段「源核前庭 / 源核大门」 |
+
+  终章路段敌人构成：`wisp` 13 只、`sentry` 5 只、`slime` 2 只（第 1–8 段以幽火 / 哨兵混编，第 9、10 段安全，第 11–12 段 3 只 `wisp` + 2 只 `sentry` 压轴）。
+- **营地** `CAMPS`（每关 1 座平台）：240px 宽台面（离地 18px，带旗与灯柱），伙伴 `moss / frost / ember / aeri / moss` 站在台上；`CAMP_SAFE_RADIUS = 220` 内不得有任何敌人、可破坏物、冰锥、落石与雪球起点——由 `ENEMY_TWEAKS` / `HAZARD_TWEAKS` 挪开原敌人与机关，`applyLevelTweaks()` 再清理营地内 solid / 冰锥 / 雪球并兜底移除威胁距离 < 220 的敌人。站上台面并靠近（水平 ≤ 114px）出现「E 交谈 / E 打招呼」气泡与 `#hud-camp`，按 `E` 触发首次相遇（`meet_*`，+15 经验、收录伙伴）或日常闲聊（`camp_*`，可重复）。
+- **纪念品** `SOUVENIRS`：每关 3 件、共 15 件（沿途高台拾取，`|dx| ≤ 28 && |dy| ≤ 36`），首次拾取 +20 经验并写入 `save.collection.souvenirs`，永久收录进「纪念堂」。
+- **归寂尖刺** `GENESIS_SPIKES`（仅终章 8 组：x 880 / 1720 / 2380 / 3540 / 4120 / 4470 / 4760 / 5300）：`spikePhase(spike, time)` 周期 = `up + down`，升起态 `t < up`；升起前 0.16s 与落下前 0.14s 为斜坡 `rise`；落下前 0.4s `warn`（绘制预警）；升起且 `rise > 0.55` 时对踩中的豆豆造成 1 点伤害（来源 `'spike'`）。`snapshot().spikes` 暴露 `{id,x,w,up,rise}`。
+
+### 22.4 终章：三位守护者连战 + 新怪与机关
+
+- **连战流程**：越过 `BOSS_TRIGGER_X = 3900` → 第一位「回响守卫 · 寂影」初醒对话 → 战斗；击败后 `_onInterimFinalBossDefeated()`：生命 +1（不超过上限）、1.4s 无敌、清弹幕与侵蚀预警、+26 经验、toast「第 n/3 位守护者…倒下了」、播退场对话（`boss_*_outro`，对话阶段冻结计时）、`bossTier = nextTier`、`bossPending = { tier, timer: 2.2 }`；计时归零且非对话阶段 → `_spawnNextFinalBoss()` 在 `x 4320 / y GROUND_TOP-144 / 124×100 / minX 4000 / maxX 4700 / drop 20` 满血生成下一位（生命 `finalBossHp(tier, enemyHpMul)`）并播其初醒对话。**只有第三位被击败**才置 `bossDefeated`、解除 `BARRIER_DEF`（x 4870）、开启 `GATE_DEF`（x 5450 / 触发 5496）并进入结局（`ENDING_FINAL_LINE`）。
+- **三守护者**（`FINAL_BOSSES`）：① `shade` 回响守卫 · 寂影（baseHp 24）；② `eclipse` 枯蚀使徒 · 黯潮（baseHp 30）；③ `wither` 枯寂 · THE WITHERING（baseHp 36，四招全开）。血条显示「守护者 n/3 · 名称」；图鉴独立条目 `boss_shade / boss_eclipse / boss_eon`（`boss_eon` 文案改为第三位「枯寂」）；徽章 `genesis_clear` 文案改为「连续击败寂影、黯潮与枯寂三位守护者」。
+- **蚀魂幽火 `wisp`**（终章 13 只，30×30）：悬停巡游，玩家进入 `|dx| ≤ 220 && |dy| ≤ 250` 时以 `speed` 追踪，否则 0.8 倍速回巢（clamp 于 `homeX ± (range + 50)`、`y ∈ [40, GROUND_TOP - h - 4]`）；受击后 0.24s 只沿 `knockDir × 120` 击退、不追击（可被击退拉开）；`getHitRect()` 收窄。
+- **源核哨兵 `sentry`**（终章 5 只，38×44，固定站位 `y = GROUND_TOP - 44`）：`range` 240–400px、冷却 `cooldown 2.0–2.6s`、蓄力 `0.55s` → 蓄力满且玩家仍在射程（`|dx| ≤ range && |dy| < 300`）时 `spawnEnemyShard()` 发射源核弹；玩家离开射程后计时锁在 `≤ 0.6s` 不空放；**蓄力中受击会打断蓄力**（`charge = 0; timer = max(timer, 0.7)`）；不吃击退（`takeDamage` 不设 `hurtTimer / knock`）；`getHitRect()` 收窄。
+- **归寂尖刺 `spikes`**（8 组，见 22.3）：场地机关，与 `wisp / sentry` 共同构成第五关的难度提升（终章路段 12 段 / 20 敌 / 1 精英 / 8 组尖刺 / 3 守护者，关卡曲线 1.70）。
+
+### 22.5 旅者经验、称号与纪念商店（`src/game/Meta.js`）
+
+- **经验来源** `XP = { kill: 6, eliteKill: 14, bossTier: 26, souvenir: 20, firstMeeting: 15, clearBase: 40, clearPerStar: 18, firstClear: 30, newMaxComboPer10: 8 }`；`addXp(save, amount)` 可连升多级，`MAX_PROFILE_LEVEL = 30`。
+- **等级曲线** `xpForLevel(n) = 30(n-1)² + 30(n-1)`：Lv.2 60 / Lv.3 180 / Lv.4 360 / Lv.5 600 / Lv.6 900 … Lv.30 26100。`profileInfo(xp)` 返回 `{ xp, level, title, titleEn, cur, need, progress, maxed }`。
+- **称号** `PROFILE_TITLES`：Lv.1 初行旅者 / Lv.3 林间旅人 / Lv.6 四力行者 / Lv.10 归途守望 / Lv.15 星辉旅者 / Lv.20 源核贤者 / Lv.26 传奇旅者。首页「旅者档案」显示 `Lv.n · 称号` 与经验条。
+- **纪念商店** `SHOP_ITEMS` 16 件、总价 **1320** 金币：纪念品 5（新芽胸针 40 / 霜语水晶球 40 / 余烬小火罐 50 / 云海风铃 50 / 源核种子 60，合 240）、奖品 5（初行奖杯 80 / 寒霜荣誉章 110 / 炉心勋章 140 / 苍穹翼饰 170 / 归寂桂冠 220，合 720）、装饰 6（营火小灯 35 / 四力罗盘 45 / 回声留声机 65 / 林间花盆 55 / 星屑罐 70 / 归途旗帜 90，合 360）。`buyShopItem(save, id)` 返回 `{ ok:false, reason:'missing'|'nosave'|'owned'|'poor' }` 或扣款成功并写 `save.shopOwned`；**只卖收藏、不卖数值**。
+- **徽章增补**（`Progression.BADGES`，共 15 枚）：`shop_4` 小小收藏家、`shop_10` 陈列室主人、`shop_all` 归途收藏家、`souvenir_8` 拾光者、`souvenir_all` 纪念堂主人；**图鉴增补**（`ENEMY_CODEX` 16 条）：`wisp`、`sentry`、`boss_shade`、`boss_eclipse`。
+- **存档字段**：`save.xp`、`save.shopOwned`、`save.collection.souvenirs`、`run.segments`、`run.segmentsDone`、`run.bossTier`、`run.bossHp`；`SaveSystem` 按真实 id 清洗纪念品 / 商店列表，旧存档缺省为空。
+
+### 22.6 剧情回归、跳过与界面
+
+- **对话总量 70 段**（`DIALOGUES`）：`story` 世界 5（含 `WORLD_LORE` 五章与 `ENDING_FINAL_LINE`）、`lore` 见闻 15、`companion` 伙伴 29（5 位首次相遇 + 营地闲聊）、`boss` 守护者 21（寂影 / 黯潮 / 枯寂 / 其它 Boss 的初醒、阶段、退场、和解）；分类文案 `DIALOGUE_CATEGORIES = { story:'世界', lore:'见闻', companion:'伙伴', boss:'守护者' }`。
+- **跳过**：键盘 `X`（`KeyX → 'skip'`）或点击字幕条右下角「**跳过剧情 `X` ▸▸**」（`#dialog-skip`）→ `skipStory() / skipActiveDialogue()`：结束当前正式剧情并清空队列中的正式剧情，见闻 / 瞬时台词不受影响；开场动画同样可用 `X` 跳过（`#btn-cinematic-skip` 内嵌 `kbd X`）；底部键位提示与帮助页写明「Esc 暂停 / E 推进对话 / X 跳过剧情」。
+- **冻结与安全**：只有正式剧情进入对话阶段；对话阶段敌人不攻击、弹幕暂停、计时与 Boss 换场计时冻结、豆豆不掉血（`damagePlayer` 返回 `false`）、落坑只送回检查点；`E` 推进当前段，`X` 全部跳过。
+- **界面**：HUD 新增 `#hud-journey`（路段进度）、`#hud-segment`（当前路段威胁 ★ 与肃清状态）、`#hud-camp`（靠近营地时「E 交谈」）；Boss 血条名「守护者 n/3 · 名称」；触屏新增「与苔苔交谈」按钮（`#btn-camp-talk`）与「跳过剧情 X」；手册 7 页签（世界地图 / 关卡选择 / 进化 / 收藏 / 故事 / 纪念堂 / 商店）；首页新增「旅者档案」「纪念堂」「纪念商店」入口；帮助 / 设置改为 8.0 口径文案；版本徽章与 `<title>` 为 8.0「归途」。
+
+### 22.7 测试与验收
+
+- `tests/smoke.mjs` 重写为 8.0 版 **286 项 / 15 节**：数值不变量与五关矩阵、52 段编排与 `totalJourneySummary()` 审计、路段激活 / 肃清 / 存档、五座营地（`enemiesNear = 0`）与 `E` 交谈、15 件纪念品拾取、终章三守护者连战（41 / 51 / 61、换场、退场对话、最终解封）、`wisp / sentry / spikes` 行为、旅者经验与商店 16 件 / 总价 1320 / 不卖数值、剧情回归与 `X` 跳过、对话阶段不掉血（含 6.8 落坑）、旧存档兼容、手机触控、运行期错误为零。
+- 本地生产构建预览连续三轮全绿（`286 / 286`，第 16、17、18 轮）；线上回归 `286 / 286（失败 0）`（详见 `docs/8.0/DELIVERY_REPORT.md` §九）。
+- 期间发现并修复的产品问题见 `docs/8.0/DELIVERY_REPORT.md` §九（含 8.0 新增的 `respawnFromPit` 对话阶段不扣血等）。

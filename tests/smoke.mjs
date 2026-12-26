@@ -618,11 +618,21 @@ try {
     await place(page, 300, 426, { facing: 1, onGround: true, vx: 0, vy: 0 });
     await page.waitForTimeout(180);
     const d0 = await snap(page);
+    // 冲刺只持续 0.16s：用页内轮询记录「是否出现过 dash 状态 / 峰值速度 / 冲击波数」，
+    // 一旦观测到立即返回（不再固定等待 35ms），避免页面繁忙时跨进程快照错过冲刺窗口（第 15 轮偶发）
+    await page.evaluate(() => { window.__dashProbe = { sawDash: false, maxVx: 0, maxShock: 0 }; });
     await page.keyboard.down('ShiftLeft');
-    await page.waitForTimeout(35);
+    await waitFn(page, () => {
+      const s = window.__DINO__.debug.snapshot();
+      if (s.player.state === 'dash' && s.player.dashTimer > 0) window.__dashProbe.sawDash = true;
+      if (Math.abs(s.player.vx) > window.__dashProbe.maxVx) window.__dashProbe.maxVx = Math.abs(s.player.vx);
+      if (s.shockwaves > window.__dashProbe.maxShock) window.__dashProbe.maxShock = s.shockwaves;
+      return window.__dashProbe.sawDash;
+    }, null, 700).catch(() => {});
+    const dashProbe = await page.evaluate(() => window.__dashProbe);
     const dashing = await snap(page);
     await page.keyboard.up('ShiftLeft');
-    check('2.19 Shift 触发冲刺（dash 状态、高速前冲、起步冲击波）', dashing.player.state === 'dash' && dashing.player.dashTimer > 0 && Math.abs(dashing.player.vx) >= 640 && dashing.shockwaves >= 1, JSON.stringify({ state: dashing.player.state, vx: dashing.player.vx, shock: dashing.shockwaves }));
+    check('2.19 Shift 触发冲刺（dash 状态、高速前冲、起步冲击波）', dashProbe.sawDash && dashProbe.maxVx >= 640 && dashProbe.maxShock >= 1, JSON.stringify({ ...dashProbe, state: dashing.player.state }));
     await page.waitForTimeout(240);
     const d1 = await snap(page);
     check('2.20 冲刺产生约 100~140px 位移并进入冷却，HUD 显示冷却秒数', d1.player.x - d0.player.x > 95 && d1.player.x - d0.player.x < 140 && d1.player.dashCooldown > 0.4 && /s$/.test((await page.locator('#skill-dash .skill-state').textContent()) || ''), `Δx=${(d1.player.x - d0.player.x).toFixed(1)} / cd=${d1.player.dashCooldown.toFixed(2)}`);
@@ -1933,8 +1943,16 @@ try {
     const leg0 = await page.evaluate(() => { const g = window.__DINO__; const s = g.debug.snapshot(); return { s, saveCompanions: g.save.companions, party: g.save.party, campMet: s.camp?.met, dlg: s.dialog?.id || null, phase: s.dialogPhase }; });
     check('13.12 旧存档进入森林：沿用通关进度与试炼 Lv.2（×1.30、Boss 23），伙伴只在营地（营地已结识、无出战 / 无弹幕、二段跳上限 2）', leg0.s.levelId === 'forest' && leg0.s.trialTier === 2 && leg0.s.enemyHpMul === 1.3 && leg0.s.bossHp === 23 && leg0.s.companions.length === 0 && leg0.s.companionBolts === 0 && leg0.s.maxJumps === 2 && leg0.campMet === true && leg0.s.companionOwned.length === 4 && leg0.dlg === 'world_forest' && leg0.phase === true, JSON.stringify({ trial: leg0.s.trialTier, mul: leg0.s.enemyHpMul, boss: leg0.s.bossHp, comp: leg0.s.companions, owned: leg0.s.companionOwned, campMet: leg0.campMet }));
     await skipDialogs(page);
-    // 连按三次跳跃：最多二段跳
+    // 连按三次跳跃：最多二段跳。页内 10ms 采样「跳跃次数峰值」，并以「峰值恰好到过 2 且从未到 3」判定；
+    // 不依赖第 3 次按下瞬间还在空中（低帧率 / 轻点小跳提前落地后第 3 下会是新一轮的第 1 跳）
     await blur(page);
+    await page.evaluate(() => {
+      window.__legJumpPeak = 0;
+      window.__legJumpSampler = setInterval(() => {
+        const p = window.__DINO__.debug.snapshot().player;
+        if (p.jumpsUsed > window.__legJumpPeak) window.__legJumpPeak = p.jumpsUsed;
+      }, 10);
+    });
     await page.keyboard.press('Space');
     await page.waitForTimeout(110);
     await page.keyboard.press('Space');
@@ -1943,7 +1961,8 @@ try {
     await page.keyboard.press('Space');
     await page.waitForTimeout(100);
     const legJump3 = await snap(page);
-    check('13.13 旧存档也无法恢复三段跳 / 出战队伍：连续按跳最多二段跳（maxJumps=2、jumpsUsed ≤ 2），运行时出战伙伴为空', legJump2.maxJumps === 2 && legJump2.player.jumpsUsed >= 1 && legJump2.player.jumpsUsed <= 2 && legJump3.maxJumps === 2 && legJump3.player.jumpsUsed === 2 && legJump3.companions.length === 0, JSON.stringify({ j2: legJump2.player.jumpsUsed, j3: legJump3.player.jumpsUsed, maxJumps: legJump3.maxJumps }));
+    const legJumpPeak = await page.evaluate(() => { clearInterval(window.__legJumpSampler); return { peak: window.__legJumpPeak, maxJumps: window.__DINO__.debug.snapshot().maxJumps }; });
+    check('13.13 旧存档也无法恢复三段跳 / 出战队伍：连续按跳最多二段跳（maxJumps=2、二段跳峰值恰好到 2 且从未到 3），运行时出战伙伴为空', legJump2.maxJumps === 2 && legJump2.player.jumpsUsed >= 1 && legJump2.player.jumpsUsed <= 2 && legJump3.maxJumps === 2 && legJump3.player.jumpsUsed >= 1 && legJump3.player.jumpsUsed <= 2 && legJumpPeak.peak === 2 && legJumpPeak.maxJumps === 2 && legJump3.companions.length === 0, JSON.stringify({ j2: legJump2.player.jumpsUsed, j3: legJump3.player.jumpsUsed, peak: legJumpPeak.peak, maxJumps: legJumpPeak.maxJumps }));
     await waitFn(page, () => window.__DINO__.debug.snapshot().player.onGround, null, 1800).catch(() => {});
     await page.click('#btn-pause');
     await waitFn(page, () => window.__DINO__.state === 'paused', null, 1200);
@@ -2078,10 +2097,11 @@ try {
 
     // 触屏点按：尾击、吐息、冲刺
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: attackC.x, y: attackC.y, id: 3 }] });
-    await mp.waitForTimeout(50);
+    // 尾击持续 0.24s：用 waitFn 轮询到「进入 attack 状态且冷却已起算」，避免固定 50ms 采样在繁忙页面上错过窗口
+    await waitFn(mp, () => { const p = window.__DINO__.debug.snapshot().player; return p.state === 'attack' && p.attackCooldown > 0; }, null, 900).catch(() => {});
     const mAtk = await mp.evaluate(() => window.__DINO__.debug.snapshot());
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    check('14.11 触屏尾击按钮触发攻击', mAtk.player.state === 'attack' && mAtk.player.attackCooldown > 0, `state=${mAtk.player.state}`);
+    check('14.11 触屏尾击按钮触发攻击', mAtk.player.state === 'attack' && mAtk.player.attackCooldown > 0, `state=${mAtk.player.state} cd=${Number(mAtk.player.attackCooldown || 0).toFixed(2)}`);
     await mp.waitForTimeout(420);
     // 14.12 触屏吐息：点按吐息按钮应发射火球并进入冷却。用页内轮询（最长 600ms）+ 最多 3 次重试，
     // 避免低帧率 / 刚被受击僵直（hurtTimer）时 110ms 固定采样误判；每次点按前恢复安全状态（满血 + 短无敌 + 清僵直），
