@@ -812,3 +812,70 @@
 
 - `tests/smoke.mjs` 升级为 9.0 版：**301 项 / 15 节**；新增开场动画自动播放 / 跳过 / 重播 / 刷新不复播、首页 8 卡与无 `#btn-level-*`、任务板字段、手册关卡入口与锁定标记、纪念堂 31 卡 31 图标与剪影详情、商店 16 卡 16 图标与「看实物」、详情内购买即时刷新、剧情锁走位（`→ / J / K / Shift` 520ms 不动不攻不跳不掉血、`storyIdle / frozen`）、敌人预生成 / 沉睡免疫 / 踏入唤醒 / 全员唤醒、终章 `bossPending.total = 2.2`、旧存档缺 `openingSeenV2` 自动补播与写入等断言。
 - 本地生产构建预览连续三轮全绿（301 / 301 × 3（第 7、8、9 轮，每轮 301 / 301，EXIT=0））；线上回归 301 / 301（失败 0）。详见 `docs/9.0/DELIVERY_REPORT.md` §七。
+---
+
+## 24. 9.1「心火」增补（2026-12-26）
+
+> 主题：**先见焰焰，再战巨龙；互动之后，祝福同行一关。** 仅重排火山关空间顺序 + 把「与营地伙伴互动」从纯叙事升级为本关增益；不改任何数值上限、不改 8.0 / 9.0 玩法基线、不引入伙伴出战。
+
+### 24.1 火山关顺序修正（`VolcanoLevel.js` / `Journey.js`）
+
+| 项目 | 9.0 | 9.1 | 设计理由 |
+| --- | --- | --- | --- |
+| 营地 `camp_volcano` x / w / y | 4800 / 240 / 404 | **4400 / 240 / 404** | 营地挪到熔岩巨龙前面，玩家顺路先遇到焰焰 |
+| 焰焰 `partnerX` | 4900 | **4520** | 站在高台中央 |
+| 熔岩巨龙 `boss.x` / `minX` / `maxX` | 4460 / — / 5040 | **4950 / 4780 / 5100** | 王座位于营地之后（`ENEMY_TWEAKS.volcano.boss.maxX = 5100`） |
+| `BOSS_TRIGGER_X` | 4290 | **4720** | 越过高台（4400–4640）之后才唤醒巨龙 |
+| `BARRIER_DEF.x` | 5040 | **5260** | 熔岩屏障移到王座竞技场末尾，击败巨龙后解除 |
+| 检查点 `cp_3.x` | 4950 | **4400** | 存档 / 复活落在营地入口，不再跳进 Boss 身边 |
+| 落石 `rock_8` | 4460 | **5020** | 原位置落入新营地 220px 安全区，移到竞技场内 |
+| `ember_4` | cx 4060, range 340 | **cx 3960, range 260** | 威胁半径 `260 + 60 = 320`，到焰焰 4520 距离 560，安全余量 240 ≥ 220 |
+| 路段 `volcano_s10` | magma(4210, 4160, 4270) | **magma(4090, 4020, 4200, 4, { elite: true }) + bat(4050, 200, 2)** | 精英岩浆怪 `reachR = 4200 + 80 = 4280`，距 4520 余量 240 ≥ 220；`bat` 威胁半径 `60 + 70 = 130`，距 4050 为 470 → 余量 340 ≥ 220 |
+
+- **顺序流**：`火山口前（… magma_3 / ember_4 / bat_3 / s10）→ cp_3 4400 与营地高台 4400–4640（焰焰 4520）→ 触发线 4720 → 熔岩巨龙王座 4780–5100 → 屏障 5260 → 平台 / 金币 / 火山口之门 6020`。
+- **安全半径不变**：`Journey.CAMP_SAFE_RADIUS = 220`、`Balance.CAMP_TALK_RANGE = 74`；`5.3 / 5.4` 对五关（含全部路段敌人、机关、冰锥、落石、雪球）仍全绿。
+- **不改**：`GATE_DEF`（6020 / triggerX 6064）、`VOLCANO_WORLD_WIDTH = 6200`、区域 `crater 3800–6200`、其余检查点 / 机关 / 平台 / 金币 / 纪念品 / 果实 / 喷口坐标、`Dialogues.js` 文案。
+
+### 24.2 营地祝福（`Balance.js` / `Game.js` / `SaveSystem.js` / `GameUI.js`）
+
+**开关与状态**
+
+- `Balance.CAMP_BLESSING = true`（新导出）；`PARTNER_CAMP_ONLY = true` 保持——祝福不是「伙伴同行」，伙伴不出战、不入队、不绘制。
+- `Game.campBuff`：`'moss' | 'frost' | 'ember' | 'aeri' | null`；`getHudInfo().blessing` 返回 `{ partnerId, partnerName, key, name, cooldown, desc, left } | null`；`debug.snapshot()` 新增 `campBuff / blessing`；`debug.balance()` 新增 `campBlessing`。
+
+**授予（`talkToPartner()` → `_grantCampBlessing(camp)`）**
+
+- 首次相遇（`met=false` → `meet_*`）与日常闲聊（`met=true` → `camp_*`）都会授予；重复互动只维持同一祝福，不叠加、不切换。
+- 授予效果：`campBuff = campDef.partnerId`；`companionTimers[id] = aid.key === 'heal' ? 1.2 : 0.8`（`jump` 直接 `_refreshMaxJumps()`）；`_eonEvent('blessing:' + id)`；对应音效；漂浮字 `${aid.name}！`；`spawnBurst` 粒子；toast「获得X的营地祝福「Y」！本关内持续生效。」；`_syncRun()`；`_updateHud()`。
+
+**四伙伴祝福（复用 4.0 `aid` 定义，不新增数值）**
+
+| 伙伴 | `aid.key` | 祝福名 | 本关效果 |
+| --- | --- | --- | --- |
+| 苔苔 | `heal` | 生命之叶 | 每 24 秒，生命未满时 +1 生命 |
+| 霜霜 | `shield` | 霜晶庇护 | 每 20 秒，1.2 秒护盾抵挡下一次伤害 |
+| 焰焰 | `bolt` | 余烬援护 | 每 10 秒，向最近敌人 / 守护者射出 1 枚追踪余烬弹（1 点伤害） |
+| 云云 | `jump` | 风之托举 | 本关内 `maxJumps +1`（最高三段跳） |
+
+**结算接入**
+
+- `_aidList()`：`COMBAT_ONLY → []`；`PARTNER_CAMP_ONLY → CAMP_BLESSING && campBuff ? [campBuff] : []`。
+- `_updateCompanions(dt)`：`COMBAT_ONLY` 清空返回；`PARTNER_CAMP_ONLY` 下先清空 `activeCompanions / guestCompanions` 再结算 `_aidList()`；`_updateCompanionBolts(dt)` 仅 `COMBAT_ONLY` 早退。
+- `updatePlaying()`：在 `_updateEonFields(dt)` 之后调用 `_updateCompanions(dt)` 与 `_updateCompanionBolts(dt)`（仅在 `playing` 且非正式对话阶段，遵循「剧情阶段冻结战斗与计时」）。
+- `_refreshMaxJumps()`：`maxJumps = MAX_JUMPS + (CAMP_BLESSING && campBuff === 'aeri' ? 1 : 0)`。
+
+**生命期与存档**
+
+- `_startFreshRun()` 新局 `campBuff = null`；`_beginGame()` 重置；`_initJourney()` 仅在 `CAMP_BLESSING && run.campBuff === campDef.partnerId` 时恢复；`returnToHome()` 清空。
+- `_syncRun()` 写 `run.campBuff = CAMP_BLESSING ? campBuff || null : null`；`SaveSystem.sanitizeRun()` 校验 `raw.campBuff === getCamp(levelId).partnerId`，否则 `null`（旧档 / 脏档安全）。
+- 结论：**只在当前这一关生效**；回首页、重开本关、换关即清；同一局内再次互动（闲聊）保持祝福。
+
+**HUD 与文案**
+
+- `#hud-blessing.blessing-chip`：显示 `余烬援护 · 焰焰` 等「祝福名 · 伙伴名」，`title` 为「营地祝福「X」（伙伴）：说明」，无祝福隐藏；橙红描边 + `✦`，复用 `camp-chip-pop` 入场，含小屏与 `prefers-reduced-motion` 适配。
+- 帮助弹层「伙伴营地 · 营地祝福」条目与 `help-tips`「营地祝福」条目；设置提示、meta、`<title>`、徽章、Logo 副标统一「9.1 · 心火」；`package.json 9.1.0`。
+
+### 24.3 测试与回归
+
+- `tests/smoke.mjs`：**309 项 / 15 节**。新增 `1.17c`、`5.15`（数值顺序）、`5.16`（运行时布局）、`5.16b`（4660 沉睡 / 4740 唤醒）、`5.17`（互动前无祝福）、`5.18`（首次互动获祝福 + HUD + toast + XP + 落盘 + 不出战）、`5.19`（余烬弹自动发射 + 命中 -1 + 进入冷却）、`5.20`（回首页 / 重开清空）；适配 `1.1 / 1.2 / 1.18`、`3.13`、`11.x wakeAt.volcano 4740`、`13.6`、`13.8`（新 `cp_3` 复活点 4300–4500）。
+- 本地生产构建预览连续三轮全绿 **309 / 309 × 3**；线上回归 **309 / 309（失败 0）**；线上 `index.html / css / js` 与 `dist/` 校验一致。详见 `docs/9.1/DELIVERY_REPORT.md`。

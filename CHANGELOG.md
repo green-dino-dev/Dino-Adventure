@@ -2,6 +2,35 @@
 
 本项目的所有重要变更都会记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [9.1.0 · 心火] - 2026-12-26
+
+**火山关顺序修正：焰焰的营地挪到熔岩巨龙前面（先遇见焰焰、再踏入王座迎战巨龙），触发线 / 屏障 / 检查点 / 落石 / 余烬怪随迁；新增「营地祝福」——与营地伙伴互动（首次相遇或日常闲聊）后，本关立即获得该伙伴的助力（生命之叶 / 霜晶庇护 / 余烬援护 / 风之托举），HUD 显示祝福徽章，祝福仅在本关生效、回首页 / 重开 / 换关即清，伙伴仍不出战、不入队。** 版本号 `9.1.0`，首页徽章「9.1 · 心火」，`<title>`「Dino Adventure · 心火」，副标「小恐龙的大冒险 · 心火」，标语仍为 `THE JOURNEY SHINES — A Tiny Dinosaur, A Big Adventure.`。
+
+### Added（新增）
+
+- **营地祝福 `Balance.CAMP_BLESSING = true`**：`Game.campBuff`（伙伴 id 或 `null`）记录当前生效的营地祝福；`Game._grantCampBlessing(camp)` 在 `talkToPartner()` 成功（`meet_*` 首次相遇或 `camp_*` 日常闲聊）后授予——设 `campBuff = campDef.partnerId`、初始计时（治疗 1.2s / 其余 0.8s，云云即时 `_refreshMaxJumps()`）、播放对应伙伴音效、漂浮字 `${aid.name}！`、粒子、toast「获得X的营地祝福「Y」！本关内持续生效。」并落盘。
+- **四伙伴通用祝福**：苔苔「生命之叶」每 24 秒回复 1 点生命 / 霜霜「霜晶庇护」每 20 秒披上 1.2 秒护盾 / 焰焰「余烬援护」每 10 秒向最近敌人或守护者射出 1 枚追踪余烬弹（1 点伤害）/ 云云「风之托举」本关内额外 +1 次空中跳跃（最高三段跳）。
+- **HUD 营地祝福徽章 `#hud-blessing`**：`.blessing-chip`（橙红描边 + `✦` + 复用 `camp-chip-pop` 入场动画），显示「祝福名 · 伙伴名」（如 `余烬援护 · 焰焰`），`title` 说明「营地祝福「余烬援护」（焰焰）：每 10 秒……」，`aria-label` 同步；无祝福时隐藏。
+- **帮助与设置文案**：操作说明「伙伴营地 · 营地祝福」条目改写（四祝福、本关生效、重开或换关即清、伙伴不出战不入队）、`help-tips` 新增「营地祝福」条目；设置提示标注「9.1 · 心火」与营地祝福说明。
+- **调试接口**：`getHudInfo().blessing`（`{ partnerId, partnerName, key, name, cooldown, desc, left } | null`）、`debug.snapshot()` 新增 `campBuff / blessing`、`debug.balance()` 新增 `campBlessing`。
+
+### Changed（调整）
+
+- **火山关重排（`VolcanoLevel.js` / `Journey.js`）**：营地 `camp_volcano` 4800→**4400**（平台 4400–4640）、焰焰 `partnerX` 4900→**4520**；熔岩巨龙 4460→**4950**（活动范围 **4780–5100**，`ENEMY_TWEAKS.volcano.boss.maxX = 5100`）；`BOSS_TRIGGER_X` 4290→**4720**；`BARRIER_DEF.x` 5040→**5260**；检查点 `cp_3` 4950→**4400**；落石 `rock_8` 4460→**5020**；`ember_4` 中心 4060→**3960**、巡程 340→**260**；第 10 段 `volcano_s10` 岩浆怪 4210→**4090（4020–4200 精英）+ `bat(4050, 200, 2)`**；其余点位、`GATE_DEF`（6020 / 6064）、世界宽度 6200 不变；营地 220px 安全半径保持无敌人 / 无机关。
+- **结算接线**：`_aidList()` 在 `PARTNER_CAMP_ONLY` 下返回 `CAMP_BLESSING && campBuff ? [campBuff] : []`；`_updateCompanions()` 在 `PARTNER_CAMP_ONLY` 下先清空 `activeCompanions / guestCompanions`（仍不出战、不入队）再结算祝福；`updatePlaying()` 在 `_updateEonFields()` 之后调用 `_updateCompanions(dt)` 与 `_updateCompanionBolts(dt)`；`_refreshMaxJumps()` 计入云云祝福；`_updateCompanionBolts()` 仅保留 `COMBAT_ONLY` 早退。
+- **生命期**：`_startFreshRun()` 新局 `campBuff: null`；`_beginGame()` 重置；`_initJourney()` 仅当 `run.campBuff === campDef.partnerId` 时恢复；`returnToHome()` 清空；`_syncRun()` 写入 `run.campBuff`；`SaveSystem.sanitizeRun()` 校验 `campBuff` 必须是本关伙伴 id，否则置 `null`。
+- **版本**：`package.json` `9.1.0`；`index.html` `<title>`「Dino Adventure · 心火」、徽章「9.1 · 心火」、副标「小恐龙的大冒险 · 心火」、meta description / 设置提示同步 9.1。
+
+### Fixed（修复）
+
+- **火山关焰焰站在熔岩巨龙后面**：营地从 4800–5040（Boss 4460 之后）移到 4400–4640（Boss 4950 之前），触发线 / 屏障 / 检查点 / 落石 / 余烬怪与第 10 段同步重排，不再出现「先打 Boss 再遇见营地伙伴」的顺序错位，也避免营地 / 落石 / 巡逻怪落入新营地安全区。
+- **与营地伙伴互动后没有任何实际增益**：过去 `talkToPartner()` 只播对话与经验；9.1 起首次相遇或闲聊即刻授予本关营地祝福并可在 HUD 看到，余烬援护等效果实际参与战斗结算（余烬弹命中造成 1 点伤害）。
+
+### Tests（测试）
+
+- `tests/smoke.mjs` 升为 9.1 版，共 **309 项 / 15 节**：版本口径 `1.1 / 1.2 / 1.18` 与 `1.17c`（帮助条目）；`3.13` 追加 `campBlessing`；新增 `5.15`（火山新顺序数值）、`5.16`（运行时布局）、`5.16b`（4660 沉睡 / 4740 唤醒）、`5.17`（互动前无祝福）、`5.18`（首次互动获祝福 + HUD + toast + 落盘 + 不出战）、`5.19`（余烬弹自动发射命中 -1）、`5.20`（回首页 / 重开清空）；适配 `11.x wakeAt.volcano` 4330→4740、`13.6`（`campBuff` 清洗为 `null`）、`13.8`（新 `cp_3` 复活点 x 范围 4300–4500）。
+- 本地生产构建预览连续三轮全绿 **309 / 309 × 3**；线上回归 **309 / 309（失败 0）**；详见 `docs/9.1/DELIVERY_REPORT.md`。
+
 ## [9.0.0 · 星程] - 2026-12-26
 
 **找回 3.0 的 34 秒开场动画（自动播放一次 + 首页随时重播 + `X` 跳过）；首页重排为「清晰明了」的冒险任务板 + 8 张功能入口卡，五关大模块移入冒险手册「世界地图 / 关卡选择」；过剧情时豆豆锁在原地并做东张西望 / 眨眼 / 眯眼笑 / 小跳的可爱待机；路段敌人提前站在场景里沉睡（`z z`）、踏入路段才醒来，终章守护者降临前地面亮起「归寂法阵」并 2.2 秒倒计时；33 件收藏全部拥有独立的实物 SVG 图标，纪念堂 / 商店卡片可点开大图看实物 / 线索并在详情内直接购买。** 版本号 `9.0.0`，首页徽章「9.0 · 星程」，`<title>`「Dino Adventure · 星程」，副标「小恐龙的大冒险 · 星程」，标语 `THE JOURNEY SHINES — A Tiny Dinosaur, A Big Adventure.`。
