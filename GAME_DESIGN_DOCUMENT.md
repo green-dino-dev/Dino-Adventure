@@ -741,3 +741,74 @@
 - `tests/smoke.mjs` 重写为 8.0 版 **286 项 / 15 节**：数值不变量与五关矩阵、52 段编排与 `totalJourneySummary()` 审计、路段激活 / 肃清 / 存档、五座营地（`enemiesNear = 0`）与 `E` 交谈、15 件纪念品拾取、终章三守护者连战（41 / 51 / 61、换场、退场对话、最终解封）、`wisp / sentry / spikes` 行为、旅者经验与商店 16 件 / 总价 1320 / 不卖数值、剧情回归与 `X` 跳过、对话阶段不掉血（含 6.8 落坑）、旧存档兼容、手机触控、运行期错误为零。
 - 本地生产构建预览连续三轮全绿（`286 / 286`，第 16、17、18 轮）；线上回归 `286 / 286（失败 0）`（详见 `docs/8.0/DELIVERY_REPORT.md` §九）。
 - 期间发现并修复的产品问题见 `docs/8.0/DELIVERY_REPORT.md` §九（含 8.0 新增的 `respawnFromPit` 对话阶段不扣血等）。
+
+---
+
+## 23. 9.0「星程」增补（2026-12-26）
+
+> 体验向打磨版本：**找回开场动画、首页清晰化、剧情更可爱、敌人不再偷袭、收藏看得见摸得着**。数值与 8.0 完全一致（`Balance.js` 未改动：`COMBAT_ONLY=false / STORY_ENABLED=true / PARTNER_CAMP_ONLY=true / ARENA_LOCKS=false / FINAL_BOSS_COUNT=3`，关卡曲线 1.00→1.70、试炼 0.15/级、路段 0.04/档、硬上限 3.0 / 120 / 270 / 24 / 20、玩家上限 7 / 4 / 0.67 / 2 全部保留）；没有新增付费点与数值商品。完整交付记录见 `docs/9.0/DELIVERY_REPORT.md`。
+
+### 23.1 信息架构：首页只做「出发」与「看进度」
+
+| 区域 | 9.0 内容 | 8.0 对比 |
+| --- | --- | --- |
+| 品牌区 | `DINO ADVENTURE` 标志 + 「小恐龙的大冒险 · 星程」+ 版本徽章「9.0 · 星程」+ 标语 `THE JOURNEY SHINES — A Tiny Dinosaur, A Big Adventure.` | 文案更新为 9.0 |
+| 档案条 | 金币钱包 / 豆豆进化阶段 / 旅者 `Lv.n · 称号` 与经验条 | 不变 |
+| 主按钮 | 「开始冒险」/「继续游戏」（进行中存档段数与金币） | 不变 |
+| 冒险任务板 `#home-record.task-board` | 头部（冒险任务 · QUEST / 已通关世界 n/5）→ 目标区（`当前目标 / 下一站 / 旅程完成` 标签、关卡名、`VERDANTIA · 第一章 · 远古翡翠森林`、状态徽章、关卡简介、出发提示或进行中提示）→ 5 格统计（旅者档案 / 纪念品 n/15 / 商店收藏 n/16 / 累计金币 / 已通关次数）→ 冒险日志（最佳纪录或首通引导） | 取代 8.0 首页的记录文本 + 关卡大模块 |
+| 功能入口 `.menu-hub` | 8 张 `.hub-card`：世界地图、进化、收藏、纪念堂、纪念商店、开场动画、操作说明、设置（每张含图标 + 名称 + 用途说明，整卡可点） | 8.0 首页直接铺 5 个关卡按钮 + 2 个入口；9.0 把入口收拢为 8 张等大卡片 |
+| 键位提示 | `←→ 移动 · 空格 跳跃 · Shift 冲刺 · ↓+J 尾击 · K 吐息 · Esc 暂停` | 不变 |
+
+- **五关入口移入手册**：`#btn-level-{forest|ice|volcano|sky|genesis}` 只存在于冒险手册「关卡选择」页签的关卡卡片底部——已通关显示「重玩本关 / 已通关」，可挑战显示「进入关卡（`NEW`）」，未解锁显示「未解锁 + `LOCKED`」并带 `.is-locked`、`#<id>-lock-tag`、`#<id>-level-sub`；点击走 `enter-level`（未解锁 toast、已解锁 `game.newGame(id)`）。世界地图页签的节点 `enter-world` 保持可用。
+- **响应式**：桌面 1280×720 面板底 658px < 舞台底 711px；手机横屏 844×390 面板底约 366px < 390px，8 张卡 2 行排满；`body.is-touch .hub-card` 高度 52px 便于点按。
+
+### 23.2 开场动画回归（`startCinematic / finishCinematic / openingSeenV2`）
+
+- `Game.startCinematic()`：仅 `state === 'menu'` 守卫；`cinematic.active = true; time = 0;` → `ui.showCinematic()`。
+- 自动播放条件（`GameUI.init`）：`!COMBAT_ONLY && (!save.openingSeen || !save.openingSeenV2)`。全新存档与第一次进入 9.0 的旧存档（缺 `openingSeenV2` → 清洗为 `false`）都会自动播一次；已经看过 9.0 片头（两者皆 `true`）的直接进首页。
+- `finishCinematic()`：仅在 `wasActive` 时写 `save.openingSeen = save.openingSeenV2 = true` 并持久化；关闭遮罩、复位 `menuTime`。
+- 跳过：键盘 `X`（`skipCinematic()`）或右下角 `#btn-cinematic-skip`（含 `<kbd>X</kbd>`），文案「跳过动画 `X` ▸」。
+- 重播：首页「开场动画」卡 `#btn-replay-cinematic` → `game.startCinematic()`；重播同样可跳过，且不会清空任何进度。
+- 调试：`debug.cinematic()` → `{ active, time, duration, seen, seenV2 }`。
+
+### 23.3 剧情体验：锁走位 + 可爱待机（`Dinosaur.js` / `Renderer.drawDino`）
+
+- **为什么锁**：正式剧情（`isDialoguePhase()`）期间敌人停手、计时冻结；若豆豆还能移动 / 跳跃，玩家可以趁对话直接跑过整段敌人与机关——8.0 的「剧情不打断」于是变成了「借剧情跳过关卡」。
+- **锁法**（`Dinosaur.update`，`storyLock` 由 `Game` 传入）：
+  - 吞掉 `attack / fire / dash / shield / jump` 及跳跃缓冲，并清空 `attackTimer / breathTimer / jumpBufferTimer`；
+  - 水平输入 `move = 0`，地面摩擦 `2600`（快速停稳），禁止滑翔；空中进入剧情时照常受重力落地；
+  - `storyIdle = Boolean(storyLock && control && onGround && |vx| ≤ 20)`；`getVisualState()` 仍返回 `idle`（不新增状态机分支）。
+- **可爱待机**（`drawDino(ctx, dino, time, opts)` 的 `opts.storyIdle`，6.2 秒一个循环）：
+  1. `storyLook`（0.35–1.25s）：头部倾斜 `-0.065 rad × storyLook`，瞳孔 `lookX = -2`，像在左顾右盼看风景；
+  2. `storyBlink`：两次短促眨眼；
+  3. `storyHappy`：眼睛弯成月牙的眯眼笑；
+  4. `hop = 4.4px`：原地轻轻一跳（仅绘制偏移，不影响物理与碰撞）。
+- 该待机只在 `storyIdle` 时叠加，普通站立 / 跑动 / 战斗 / 受伤表现不变。
+
+### 23.4 敌人可见性：沉睡态 + 唤醒 + 终章法阵
+
+- **设计原则**：所有路段敌人「先在场、后开战」——玩家永远能先看见怪物在哪、有几只、是不是精英，再决定接近还是绕开；没有任何敌人凭空出现在身边。
+- **预生成**（`Game._initJourney` 末尾）：对每个 `!seg.cleared` 的路段调用 `_spawnJourneySegment(seg)`（已激活 = 清醒）或 `_spawnJourneySegment(seg, { dormant: true })`；`seg.spawned = true`，`seg.dormant` 记录该段沉睡数。森林开局 = 基础 8 只（清醒）+ 路段 20 只（s1 的 2 只清醒、s2–s10 的 18 只沉睡）。
+- **沉睡态 `Enemy.dormant`**：
+  - `update()` 直接返回；`draw()` 半透明（≈0.72）+ 轻微上下浮动 + 头顶 `_drawDormantMarks()` 两枚像素 `z z`（白字 + 深色描边，1.9× / 1.35× 两档交替上浮淡出）；精英再叠金冠 `_drawEliteMark(ctx, time, true)`；
+  - `Game` 侧拦截：`_hitEnemy`（`source === 'debug'` 例外）、近战 / 冲刺 / 火球 / 接触伤害 / 伙伴索敌与伙伴弹体 / HUD `_segmentHud` 剩余计数全部跳过 `dormant`；
+  - `snapshot().enemiesAlive[].dormant` 可观测。
+- **唤醒**（`Game._updateJourney` 踏入路段）：`seg.activated = true` → `runSegments.add` → `_wakeJourneySegment(seg)`：`awakeFromDormant()`（`dormant = false`、`wakeFlash = 0.4`、`timer = max(timer, 0.75)`、`charge = 0`）+ 头顶「!」+ 小星屑 + `camera.addShake(2, 0.1)` + toast「路段 n/N · 名称（威胁 ★…）」。反应时间 ≥ 0.75s，玩家不会一踏入就被贴脸。
+- **终章召唤预警**：`bossPending = { tier, timer: 2.2, total: 2.2 }`；`Renderer._drawBossSummon(ctx, pending, time)` 在 `x = 4382` 地面绘制「归寂法阵」（旋转双层法阵环 + 四力符文点 + 上升光柱 + 深色标签「归寂法阵 · 守护者即将降临 X.Xs」）；对话阶段计时冻结；归零后 `_spawnNextFinalBoss()` 正常登场。击败语句 toast 追加「留意地面法阵！」。
+- **性能**：`Renderer.renderGame()` 只绘制镜头 `[cam.x − 140, cam.x + view.width + 140]` 内的存活敌人，避免为屏外几十只沉睡敌人做无效绘制。
+
+### 23.5 实物收集：33 件独立图标与详情弹层（`src/ui/ItemArt.js` / `GameUI`）
+
+- **图标**：`ART` 33 项（15 纪念品 + 16 商店商品），统一 `viewBox="0 0 64 64"`，深色描边 `#2b1a0e` + 圆角造型 + 渐变 / 高光；`itemArtSvg(id)` 返回带 `.item-art-svg` 类的 `<svg>`（未知 id 回退礼盒）；`UI_ICONS` 为首页 8 张功能卡图标。
+- **纪念堂**：31 张卡全部是按钮（`.hall-card`），左侧 48×48 `.hall-ico` 放实物图标：已获得 = 彩色实物 `is-on`；未获得 = 虚线浅底 + 灰色剪影（`grayscale(1) brightness(0) opacity(.36)`）+ 「？？？」+ 线索文案 + 「点开看线索 ▸」。
+- **纪念商店**：16 张 `.shop-card` 的 `.shop-ico.shop-inspect` 与 `.shop-name.shop-inspect` 可点开详情；底部 `.shop-card-actions` = 「看实物」+「购买 · N 金币 / 金币不足 · N / ✓ 已收藏」。
+- **详情弹层 `#overlay-item`**（`.overlay-top`，位于手册之上）：
+  - 纪念品：`.item-show-souvenir` 142px 大图 + 柔光 + 角标（`实 物` / `剪 影`）；标题（已收录为名称 + 世界标签，未收录为「？？？」+ 世界标签）；状态（`✓ 已收录` / `尚未拾取`）与 `纪念品 n/15`；描述或线索；来源 / 编号；按钮（已收录「收好，继续冒险」；未收录「前往微光森林…」+「继续探索」）。
+  - 商店收藏：`.item-show-item` 大图 + 角标（类别 / 尚未收藏）；标题 + 类别；状态（`✓ 已收藏` / `可购买` / `金币不足`）+ 价格 + 现有金币；描述；类别 / 来源 / 「只作收藏与陈列，不影响战斗数值」；按钮：已拥有「✓ 已在纪念堂收藏」+「收好」；未拥有 `.btn-item-buy`「带回家 · N 金币」（不足时禁用并写「金币不足 · 需要 N 金币」）+「回商店看看」。
+  - 交互：`Esc` / 遮罩 / 右上角关闭 → 只关详情（手册保留）；`回商店看看` → 关详情并回到商店页签；`前往…` → 已解锁时直接开新局，未解锁 toast；`带回家` 成功后 `_refreshItemDetail()` + `_renderAdventure()` + `syncHome()`，弹层即时变已收藏态。
+- **数据不变**：`SOUVENIRS`（15）、`SHOP_ITEMS`（16，总价 1320，只卖收藏不卖数值）、`XP` / `PROFILE_TITLES` 等 8.0 数据全部未改动。
+
+### 23.6 测试与验收
+
+- `tests/smoke.mjs` 升级为 9.0 版：**301 项 / 15 节**；新增开场动画自动播放 / 跳过 / 重播 / 刷新不复播、首页 8 卡与无 `#btn-level-*`、任务板字段、手册关卡入口与锁定标记、纪念堂 31 卡 31 图标与剪影详情、商店 16 卡 16 图标与「看实物」、详情内购买即时刷新、剧情锁走位（`→ / J / K / Shift` 520ms 不动不攻不跳不掉血、`storyIdle / frozen`）、敌人预生成 / 沉睡免疫 / 踏入唤醒 / 全员唤醒、终章 `bossPending.total = 2.2`、旧存档缺 `openingSeenV2` 自动补播与写入等断言。
+- 本地生产构建预览连续三轮全绿（301 / 301 × 3（第 7、8、9 轮，每轮 301 / 301，EXIT=0））；线上回归 301 / 301（失败 0）。详见 `docs/9.0/DELIVERY_REPORT.md` §七。
